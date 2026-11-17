@@ -51,7 +51,10 @@ import {
     isVisitStatus,
     refusedTransition,
 } from './visit.statuses.ts';
-import { publishVisitCancelled } from './visit.events.ts';
+import {
+    publishVisitCancelled,
+    publishVisitRegistered,
+} from './visit.events.ts';
 import { lockChargeForChange } from '@core/foundation/billing/index.ts';
 
 export const visitNumberReference = `${moduleId}.visit-number`;
@@ -830,9 +833,10 @@ export class Visits {
                       queue_prefix: z.string().nullable(),
                       document_code: z.string().nullable(),
                       cluster_ids: z.array(z.string()),
+                      kind: z.string(),
                   }),
                   `select s.id, s.operating_unit_id, s.mode_antrean as queue_mode, s.awalan_antrean as queue_prefix,
-                          s.kode_no_bukti as document_code, ${sectionClustersSql} as cluster_ids
+                          s.kode_no_bukti as document_code, ${sectionClustersSql} as cluster_ids, s.jenis as kind
                    from sim_m_section s where s.tenant_id = $1 and s.id = $2 and s.aktif and s.deleted_at is null`,
                   [this.workspace.tenantId, sectionId],
               )
@@ -1043,6 +1047,15 @@ export class Visits {
                     updated_at: stamp,
                 });
             await this.copyPayerToPatient(patient.id, payer, stamp);
+            await publishVisitRegistered(
+                this.db,
+                this.workspace.tenantId,
+                legalEntityId,
+                section.operating_unit_id,
+                id,
+                registrationNumber,
+                section.kind,
+            );
         });
         return {
             status: 201,

@@ -11,6 +11,7 @@ export type Context = {
     // Masuk lewat SSO; null bila SSO tidak disetel.
     sso: Sso | null;
     request: Request;
+    appKey?: Uint8Array;
     errorHeaders: Record<string, string>;
 };
 export const bodyInput = z.object({ body: z.unknown() });

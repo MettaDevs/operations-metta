@@ -11,6 +11,37 @@ import { moduleId } from '../../module.ts';
 export const visitCompleted = `${moduleId}.visit.completed.v1` as const;
 export const visitCancelled = `${moduleId}.visit.cancelled.v1` as const;
 export const visitReopened = `${moduleId}.visit.reopened.v1` as const;
+const visitChanged = `${moduleId}.visit.changed.v1` as const;
+
+export async function publishVisitRegistered(
+    db: Database,
+    tenantId: string,
+    legalEntityId: string,
+    orgUnitId: string,
+    id: string,
+    number: string,
+    sectionKind: string,
+) {
+    await publishEvent(db, {
+        type: `${moduleId}.visit.registered.v1`,
+        tenantId,
+        legalEntityId,
+        orgUnitId,
+        data: {
+            visit_id: id,
+            registration_number: number,
+            section_kind: sectionKind,
+        },
+    });
+}
+
+export async function publishVisitChanged(
+    db: Database,
+    tenantId: string,
+    visitId: string,
+) {
+    await publishVisitChange(db, visitChanged, tenantId, visitId);
+}
 
 const visitSchema = z.object({
     visit_id: z.string(),
@@ -115,7 +146,7 @@ export async function publishVisitReopened(
 
 async function publishVisitChange(
     db: Database,
-    type: typeof visitCancelled | typeof visitReopened,
+    type: typeof visitCancelled | typeof visitReopened | typeof visitChanged,
     tenantId: string,
     visitId: string,
 ): Promise<void> {

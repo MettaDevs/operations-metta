@@ -91,6 +91,9 @@ import { page as foundationPricingChargeComponentChargeComponentsPage } from './
 import { page as foundationPricingPriceGroupPriceGroupsPage } from './foundation/pricing/price-group/price-groups.page.tsx';
 import { page as foundationPurchasingReceiptReceiptsPage } from './foundation/purchasing/receipt/receipts.page.tsx';
 import { page as foundationPurchasingVendorVendorsPage } from './foundation/purchasing/vendor/vendors.page.tsx';
+import { page as foundationSatusehatDashboardPage } from './foundation/satusehat/dashboard.page.tsx';
+import { page as foundationSatusehatEncountersPage } from './foundation/satusehat/encounters.page.tsx';
+import { page as foundationSatusehatSettingsPage } from './foundation/satusehat/settings.page.tsx';
 import { page as platformAccessAccessPage } from './platform/access/access.page.tsx';
 import { page as platformAccessRolesPage } from './platform/access/roles.page.tsx';
 import { page as platformAccessSecurityConfigurationPage } from './platform/access/security-configuration.page.tsx';
@@ -1002,6 +1005,28 @@ const foundationPurchasingVendorVendorsRoute = createRoute({
     staticData: { title: foundationPurchasingVendorVendorsPage.title },
 });
 
+const foundationSatusehatDashboardRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: foundationSatusehatDashboardPage.path,
+    component: foundationSatusehatDashboardPage.component,
+    staticData: { title: foundationSatusehatDashboardPage.title },
+});
+
+const foundationSatusehatEncountersRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: foundationSatusehatEncountersPage.path,
+    component: foundationSatusehatEncountersPage.component,
+    staticData: { title: foundationSatusehatEncountersPage.title },
+});
+
+const foundationSatusehatSettingsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: foundationSatusehatSettingsPage.path,
+    component: foundationSatusehatSettingsPage.component,
+    validateSearch: foundationSatusehatSettingsPage.validateSearch,
+    staticData: { title: foundationSatusehatSettingsPage.title },
+});
+
 const platformAccessAccessRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: platformAccessAccessPage.path,
@@ -1208,6 +1233,9 @@ const routeTree = rootRoute.addChildren([
         foundationPricingPriceGroupPriceGroupsRoute,
         foundationPurchasingReceiptReceiptsRoute,
         foundationPurchasingVendorVendorsRoute,
+        foundationSatusehatDashboardRoute,
+        foundationSatusehatEncountersRoute,
+        foundationSatusehatSettingsRoute,
         platformAccessAccessRoute,
         platformAccessRolesRoute,
         platformAccessSecurityConfigurationRoute,

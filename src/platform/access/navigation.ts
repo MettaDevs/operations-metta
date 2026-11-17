@@ -474,8 +474,58 @@ export const billingArea: NavigationAreaEntry = {
     ],
 };
 
+export const satusehatArea: NavigationAreaEntry = {
+    id: 'satusehat',
+    label: 'SATUSEHAT',
+    icon: 'shield-plus',
+    groups: [
+        {
+            id: 'dashboard',
+            label: 'Dashboard',
+            icon: 'layout-dashboard',
+            items: [
+                {
+                    id: 'dashboard',
+                    label: 'Dashboard',
+                    href: '/satusehat/dashboard',
+                },
+            ],
+        },
+        {
+            id: 'encounters',
+            label: 'Pengiriman',
+            icon: 'clipboard-list',
+            items: [
+                {
+                    id: 'encounters',
+                    label: 'Pengiriman Encounter',
+                    href: '/satusehat/encounters',
+                    permission: 'core.satusehat.read',
+                },
+            ],
+        },
+        {
+            id: 'settings',
+            label: 'Pengaturan',
+            icon: 'settings',
+            items: [
+                {
+                    id: 'settings',
+                    label: 'Pengaturan koneksi',
+                    href: '/satusehat/settings',
+                    permission: 'core.satusehat.update',
+                },
+            ],
+        },
+    ],
+};
+
 // Aplikasi milik Core di katalog, berurutan seperti di rail.
-export const coreAreas: NavigationAreaEntry[] = [sysAdminArea, billingArea];
+export const coreAreas: NavigationAreaEntry[] = [
+    sysAdminArea,
+    billingArea,
+    satusehatArea,
+];
 
 export type NavigationItem = {
     id: string;

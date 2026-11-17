@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { publishVisitChanged } from '../../registration/visit/visit.events.ts';
 import type { Workspace } from '@core/platform/access/index.ts';
 import {
     nowSql,
@@ -886,6 +887,11 @@ export class MedicalRecords {
                 );
             if (discharge)
                 await this.discharges.write(destination.id, discharge, stamp);
+            await publishVisitChanged(
+                this.db,
+                this.workspace.tenantId,
+                destination.visit_id,
+            );
         });
         return this.present(await this.destination(destinationId, false));
     }

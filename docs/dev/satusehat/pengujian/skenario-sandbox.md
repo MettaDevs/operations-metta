@@ -12,16 +12,16 @@ Catat jalur uji kontrak HTTP, simulasi lokal, atau transaksi Operations Metta pa
 
 ## Status bukti
 
-Status per 16 November 2026 mengikuti bukti yang tercatat di backlog.
+Status per 17 November 2026 mengikuti bukti yang tercatat di backlog.
 
 | Skenario | Bukti yang ada | Yang masih perlu diuji |
 | --- | --- | --- |
-| SB-00 untuk fixture demo | OAuth berhasil. Organization aktif, satu Location dibuat dan dibaca balik, Patient dummy cocok dengan filter gabungan, dan Practitioner dummy dibaca langsung per IHS. Keempat referensi sudah dipetakan ke fixture lokal. | Uji konfigurasi backend dan lookup otomatis Practitioner lewat NIK sebelum dipakai pada alur otomatis. |
-| SB-01 untuk Encounter awal | POST manual sintetis HTTP 201 dan GET HTTP 200 mengonfirmasi `arrived`, `AMB`, identifier, serta empat referensi fixture. | Jalankan dari NoReg dan transaksi Metta. Kirim hasil klinis yang berlaku, PUT Encounter yang sama ke `finished`, dan kirim Composition. |
+| SB-00 untuk fixture demo | OAuth dan validasi Organization, Location, Patient, dan Practitioner lulus. Endpoint Metta juga mengembalikan HTTP 200 pada tes koneksi dan status `verified` untuk kedua IHS dummy yang sudah diketahui. | Uji lookup otomatis Practitioner lewat NIK sebelum dipakai pada alur otomatis. |
+| SB-01 untuk kunjungan tanpa resep | Worker mengirim Encounter, dua Condition, delapan Observation, dan Composition dari satu NoReg Metta. Baca balik Sandbox mengonfirmasi status `finished` dan `final` serta kecocokan referensi. | Uji variasi klinis yang berlaku dan pemisahan kredensial dengan dua akun Sandbox nyata. Dua koneksi dalam satu legal entity sudah diuji dengan respons simulasi. |
 | SB-02 sampai SB-09 | Skenario dan kriteria lulus tersedia. | Jalankan skenario yang berlaku untuk cakupan fasyankes. Catat status per resource. |
 | SB-10 | Rute v2, request, dan bentuk respons ditelusuri dari Juknis serta Postman. | Uji CHLink, verifikasi persetujuan, SHLink, pembatasan akses, dan alur darurat sesuai lingkungan. |
 
-[Bukti SB-00](backlog-rawat-jalan-tanpa-resep.md#pemetaan-fixture-sebelum-uji-encounter) · [Bukti Encounter awal](backlog-rawat-jalan-tanpa-resep.md#bukti-uji-encounter-awal-di-sandbox)
+[Bukti SB-00](backlog-rawat-jalan-tanpa-resep.md#pemetaan-fixture-sebelum-uji-encounter) · [Bukti Encounter dari worker Metta](backlog-rawat-jalan-tanpa-resep.md#bukti-uji-worker-metta-di-sandbox)
 
 ## Persiapan dan kriteria umum
 

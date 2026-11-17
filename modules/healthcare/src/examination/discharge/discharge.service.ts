@@ -15,7 +15,10 @@ import {
     validation,
 } from '@core/platform/http/index.ts';
 import { moduleId } from '../../module.ts';
-import { publishVisitReopened } from '../../registration/visit/visit.events.ts';
+import {
+    publishVisitChanged,
+    publishVisitReopened,
+} from '../../registration/visit/visit.events.ts';
 import {
     examinationNumberReference,
     nextQueueNumber,
@@ -627,6 +630,11 @@ export class Discharges {
                 `update sim_tr_pemeriksaan set updated_at = $3
                  where tenant_id = $1 and tujuan_id = $2 and deleted_at is null`,
                 [this.tenantId, destination.id, stamp],
+            );
+            await publishVisitChanged(
+                this.db,
+                this.tenantId,
+                destination.visit_id,
             );
         });
     }

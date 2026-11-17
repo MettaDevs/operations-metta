@@ -283,8 +283,12 @@ export class Workspace {
 
     // Fitur Core tidak dijaga satu izin untuk seluruh app seperti module. Setiap route memeriksa izinnya sendiri
     // lewat guard(), sama dengan gate `core` di CoreERP, jadi anggota tanpa izin Core tetap punya tenant aktif.
-    static core(db: Database, session: Session): Promise<Workspace> {
-        return this.open(db, session, 'core', 'core', false);
+    static core(
+        db: Database,
+        session: Session,
+        policyCode = 'core',
+    ): Promise<Workspace> {
+        return this.open(db, session, 'core', policyCode, false);
     }
 
     private static async open(

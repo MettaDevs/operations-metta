@@ -3,6 +3,7 @@ import { base, ok } from '../http/index.ts';
 import {
     coreAreas,
     navigationGroupSchema,
+    satusehatArea,
     visibleNavigation,
 } from './navigation.ts';
 import { Workspace } from './workspace.ts';
@@ -115,7 +116,11 @@ export function shellRoutes() {
                     },
                     navigation: visibleNavigation(
                         [
-                            ...coreAreas,
+                            ...coreAreas.filter(
+                                (area) =>
+                                    area !== satusehatArea ||
+                                    usable.has('healthcare'),
+                            ),
                             ...moduleAreas.filter((area) =>
                                 usable.has(area.id),
                             ),

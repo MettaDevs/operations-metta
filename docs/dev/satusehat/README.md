@@ -4,9 +4,9 @@
 >
 > **Acuan utama** [Selamat Datang](https://satusehat.kemkes.go.id/platform/docs/id/playbook/) (disunting 2025-07-23) · [Resume Medis - Rawat Jalan](https://satusehat.kemkes.go.id/platform/docs/id/interoperability/rme-rawat-jalan/) (v7.0, rilis 2026-01-10, disunting 2026-08-04) · [Juknis SSRME](https://docs.google.com/presentation/d/1Rs1quod5brLXnp8ToCQd_-9lw3XFLr_Obi8zC6n7bwQ/edit) (v2.0, rilis 2026-09-01)
 
-> **Status pengujian 16 November 2026.** OAuth, pemetaan identitas fixture, pembuatan Location, dan Encounter awal `arrived` sudah terbukti di Sandbox. Pengiriman dari transaksi Metta, finalisasi Encounter, Composition, farmasi, dan SSRME masih menunggu uji. [Status bukti Sandbox](pengujian/skenario-sandbox.md#status-bukti)
+> **Status pengujian 17 November 2026.** Satu kunjungan rawat jalan sintetis dari Metta telah diterima Sandbox sampai resume. Baca balik mengonfirmasi dua Condition, delapan Observation, Encounter `finished`, dan Composition `final`. Worker memakai koneksi fasyankes yang dicatat pada registrasi. [Status bukti Sandbox](pengujian/skenario-sandbox.md#status-bukti)
 
-Metta menyimpan data klinis, sebagian kode SATUSEHAT, dan event internal. RJ-00 mencatat transaksi klinis dan outbox Operations sebagai dasar desain. Pemicu pengiriman setelah commit dan penyimpanan ID balikan masih perlu dibuktikan dari transaksi aplikasi. [README Healthcare](../../../modules/healthcare/README.md#pendaftaran-kunjungan) · [Event dan outbox](../../../src/platform/events/index.ts) · [Hasil RJ-00](pengujian/backlog-rawat-jalan-tanpa-resep.md#hasil-uji-rj-00-sampai-rj-05)
+Metta menyimpan data klinis, pemetaan kode SATUSEHAT, dan event internal. Pendaftaran serta perubahan status kunjungan memicu pengiriman melalui worker setelah commit. Hasil kirim dapat ditelusuri dari NoReg ke ID setiap resource. [README Healthcare](../../../modules/healthcare/README.md#pendaftaran-kunjungan) · [Operasional pengiriman](operasional/pengiriman-fhir.md)
 
 Pekerjaan awal Rawat Jalan membedakan dua jalur integrasi.
 

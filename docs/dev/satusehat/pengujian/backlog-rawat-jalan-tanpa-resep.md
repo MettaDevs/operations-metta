@@ -56,7 +56,19 @@ Berkas lokal `%LOCALAPPDATA%\Metta\SATUSEHAT\outpatient-sandbox.json` menyimpan 
 
 Identifier kunjungan sintetis untuk uji ini adalah `METTA-RJ-ARRIVED-20261116084033-4B0525` dengan `period.start` pada 16 November 2026 pukul 16.40.03 WITA. ID Encounter dan bukti baca balik tersimpan di `%LOCALAPPDATA%\Metta\SATUSEHAT\outpatient-encounter-sandbox.json`. Berkas pemetaan menunjuk ke bukti tersebut.
 
-Uji ini menyiapkan payload secara manual dari empat referensi fixture. Bukti bahwa pengiriman berawal dari NoReg dan transaksi Operations Metta masih menunggu fixture klinis RJ-06 dan pengirim RJ-07. Pembaruan ke `finished` dan pengiriman `Composition` adalah pekerjaan berikutnya dalam skenario kunjungan utuh.
+Uji ini menyiapkan payload secara manual dari empat referensi fixture. Pengujian melalui transaksi Metta dicatat di bagian berikut.
+
+## Bukti uji worker Metta di Sandbox
+
+Pada 17 November 2026, pengujian memakai runtime Operations Metta dengan PostgreSQL terpisah, pasien dan nakes sintetis lokal, serta IHS dummy Sandbox yang sudah dipetakan. Endpoint tes koneksi mengembalikan HTTP 200 dan Organization yang sesuai. Endpoint cek IHS pasien dan nakes mengembalikan HTTP 200 serta status `verified` untuk ID yang sudah diketahui.
+
+Pendaftaran melalui API Metta menghasilkan NoReg `U95396-REG-00000001` dan job berstatus `queued`. Worker `src/satusehat-worker.ts` mengubah status job menjadi `sent` dalam satu percobaan dan menyimpan ID Encounter berakhiran `95816`. `GET /Encounter/{id}` di Sandbox memberi HTTP 200. ID, NoReg, status `arrived`, kelas `AMB`, serta referensi Patient, Practitioner, Location, dan Organization cocok.
+
+Bukti awal tersimpan di `%LOCALAPPDATA%\Metta\SATUSEHAT\outpatient-worker-sandbox-20261117.json`.
+
+Uji lengkap pada 17 November 2026 memakai NoReg `U24716-REG-00000001`. Worker memakai koneksi unit kerja fasyankes yang dikunci saat pendaftaran. Sandbox menerima dua Condition (keluhan utama dan diagnosis) serta delapan Observation tanda vital. Encounter berakhiran `76a96` tetap memakai ID yang sama saat berubah dari `arrived` ke `finished`. Composition berakhiran `03c04` dapat dibaca kembali berstatus `final` dan menunjuk kedua Condition serta seluruh Observation. Bukti tersimpan di `%LOCALAPPDATA%\Metta\SATUSEHAT\outpatient-standard-worker-sandbox-20261117.json`.
+
+Uji dua fasyankes pada satu legal entity menggunakan respons simulasi. Uji langsung di atas memakai satu set kredensial Sandbox.
 
 ## A. Akses dan identitas
 
