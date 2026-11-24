@@ -45,6 +45,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/inventory/funding-sources'],
     layout: 'app',
     title: 'Sumber dana',
+    usageCategory: 'list',
     validateSearch: z.object({ q: z.string().max(200).optional() }),
     component: FundingSourcesPage,
 });

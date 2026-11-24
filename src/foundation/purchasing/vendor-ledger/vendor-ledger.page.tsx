@@ -496,6 +496,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/purchasing/vendor-ledger'],
     layout: 'app',
     title: 'Utang vendor',
+    usageCategory: 'report',
     validateSearch: z.object({
         q: z.string().max(200).optional(),
         all: z.literal('1').optional(),

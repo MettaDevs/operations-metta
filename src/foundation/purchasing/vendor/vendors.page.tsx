@@ -187,6 +187,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/purchasing/vendors', '/purchasing/vendors'],
     layout: 'app',
     title: 'Vendor',
+    usageCategory: 'list',
     validateSearch: searchSchema,
     component: VendorsPage,
 });

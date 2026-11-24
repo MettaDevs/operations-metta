@@ -307,6 +307,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/inventory/stock-counts'],
     layout: 'app',
     title: 'Opname stok',
+    usageCategory: 'task',
     validateSearch: searchSchema,
     component: StockCountsPage,
 });

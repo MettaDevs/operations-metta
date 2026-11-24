@@ -726,6 +726,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/inventory/item-ledger-entries'],
     layout: 'app',
     title: 'Kartu stok',
+    usageCategory: 'report',
     validateSearch: searchSchema,
     component: ItemLedgerEntriesPage,
 });

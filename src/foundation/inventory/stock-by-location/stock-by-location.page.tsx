@@ -380,6 +380,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/inventory/stock-by-location'],
     layout: 'app',
     title: 'Stok per lokasi',
+    usageCategory: 'report',
     validateSearch: searchSchema,
     component: StockByLocationPage,
 });

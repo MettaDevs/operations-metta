@@ -45,6 +45,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/inventory/procurement-programs'],
     layout: 'app',
     title: 'Program pengadaan',
+    usageCategory: 'list',
     validateSearch: z.object({ q: z.string().max(200).optional() }),
     component: ProcurementProgramsPage,
 });

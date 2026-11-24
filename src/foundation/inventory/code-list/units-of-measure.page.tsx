@@ -28,6 +28,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/inventory/units-of-measure'],
     layout: 'app',
     title: 'Satuan',
+    usageCategory: 'list',
     validateSearch: z.object({ q: z.string().max(200).optional() }),
     component: UnitsOfMeasurePage,
 });

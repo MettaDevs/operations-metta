@@ -327,6 +327,7 @@ export const page = definePage({
     path: '/billing/payments',
     layout: 'app',
     title: 'Pembayaran',
+    usageCategory: 'task',
     validateSearch: searchSchema,
     component: PaymentsPage,
 });

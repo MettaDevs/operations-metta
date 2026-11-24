@@ -424,6 +424,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/purchasing/requisitions'],
     layout: 'app',
     title: 'Permintaan pembelian',
+    usageCategory: 'task',
     validateSearch: searchSchema,
     component: RequisitionsPage,
 });

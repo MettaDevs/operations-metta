@@ -635,6 +635,7 @@ export const page = definePage({
     path: '/pharmacy/dispensing/prescriptions',
     layout: 'app',
     title: 'Antrean resep',
+    usageCategory: 'task',
     validateSearch: searchSchema,
     component: PrescriptionsPage,
 });

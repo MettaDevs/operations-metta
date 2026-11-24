@@ -331,6 +331,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/inventory/locations'],
     layout: 'app',
     title: 'Lokasi',
+    usageCategory: 'list',
     validateSearch: searchSchema,
     component: LocationsPage,
 });

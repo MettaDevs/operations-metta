@@ -497,6 +497,7 @@ export const page = definePage({
     previousPaths: ['/settings/global-address-book'],
     layout: 'app',
     title: 'Buku alamat',
+    usageCategory: 'list',
     validateSearch: searchSchema,
     component: GlobalAddressBookPage,
 });

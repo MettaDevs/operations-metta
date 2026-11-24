@@ -15,7 +15,13 @@ export { CurrencyLookup } from './currency-lookup.tsx';
 export { LineUnitLookup } from './line-unit-lookup.tsx';
 export { FormErrorHeader } from './form-error-header.tsx';
 export type { ErrorAction } from '../error-action/index.ts';
-export { definePage, defineRecordPage, type RecordPages } from './page.ts';
+export {
+    definePage,
+    defineRecordPage,
+    pageUsageCategories,
+    type PageUsageCategory,
+    type RecordPages,
+} from './page.ts';
 export {
     AddressRegionFields,
     draftPayload,

@@ -398,6 +398,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/inventory/adjustments'],
     layout: 'app',
     title: 'Penyesuaian stok',
+    usageCategory: 'task',
     validateSearch: searchSchema,
     component: AdjustmentsPage,
 });

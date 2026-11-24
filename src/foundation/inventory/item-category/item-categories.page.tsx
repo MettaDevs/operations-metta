@@ -266,6 +266,7 @@ export const page = definePage({
     previousPaths: ['/sysadmin/inventory/item-categories'],
     layout: 'app',
     title: 'Kategori barang',
+    usageCategory: 'list',
     validateSearch: searchSchema,
     component: ItemCategoriesPage,
 });
