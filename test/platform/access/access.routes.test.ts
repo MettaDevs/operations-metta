@@ -7,7 +7,6 @@ import {
     createMember,
     createTenant,
     createUser,
-    entitle,
 } from '../../support/tenant-fixtures.ts';
 
 // Perilaku acuan: InvitationAccessTest (bagian keanggotaan dan penjaga Owner), RoleHierarchyTest, SodConflictTest,
@@ -112,7 +111,6 @@ describe.skipIf(!process.env.DB_HOST)('access administration', () => {
 
     beforeAll(async () => {
         tenantId = await createTenant(pool, 'PT Uji Akses');
-        await entitle(pool, tenantId, 'purchasing');
         await pool.unsafe(
             `insert into app_data_policies (code, app_id, name, protected_permissions, requires_legal_entity,
                  requires_operating_unit, allows_descendants, created_at, updated_at)

@@ -163,8 +163,12 @@ describe.skipIf(!process.env.DB_HOST)('installModule', () => {
                 )
             ).map((row) => row.duty_code);
 
-        expect(await ownerDuties()).not.toContain('core.inventory-item.manage');
-        expect(await ownerDuties()).not.toContain('core.purchase-order.manage');
+        const initialDuties = await ownerDuties();
+        expect(initialDuties).toContain('core.vendor.manage');
+        expect(initialDuties).toContain('core.inventory-item.manage');
+        expect(initialDuties).toContain('core.inventory-setup.manage');
+        expect(initialDuties).not.toContain('core.inventory-transfer.manage');
+        expect(initialDuties).not.toContain('core.purchase-order.manage');
 
         for (const moduleId of ['inventory', 'purchasing']) {
             await installModule(settings, source, {
@@ -180,10 +184,10 @@ describe.skipIf(!process.env.DB_HOST)('installModule', () => {
         }
 
         const duties = await ownerDuties();
-        expect(duties).toContain('core.inventory-item.manage');
         expect(duties).toContain('core.inventory-transfer.manage');
+        expect(duties).toContain('core.inventory-adjustment.manage');
         expect(duties).toContain('core.purchase-order.manage');
-        expect(duties).toContain('core.vendor.manage');
+        expect(duties).toContain('core.purchase-invoice.manage');
 
         const installed = (
             await runtime.unsafe<{ module_id: string }[]>(

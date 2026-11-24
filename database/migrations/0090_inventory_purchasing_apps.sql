@@ -1,5 +1,6 @@
 -- Baris permissions, security_privileges, app_number_sequence_references, dan party_roles tetap ber-app_id 'core'
--- agar rilis N-1 (Workspace.core()) tetap kompatibel saat rollback.
+-- agar rilis N-1 (Workspace.core()) tetap kompatibel saat rollback. Duty shared master (core.vendor.*,
+-- core.inventory-item.*, core.inventory-setup.*) juga tetap 'core' agar tersedia tanpa entitlement satu aplikasi transaksi.
 
 INSERT INTO public.apps (
     id,
@@ -61,13 +62,9 @@ WHERE tenant_id IS NULL
       'core.inventory-count.count',
       'core.inventory-count.inquire',
       'core.inventory-count.manage',
-      'core.inventory-item.inquire',
-      'core.inventory-item.manage',
       'core.inventory-period.inquire',
       'core.inventory-period.manage',
       'core.inventory-report.inquire',
-      'core.inventory-setup.inquire',
-      'core.inventory-setup.manage',
       'core.inventory-transfer.inquire',
       'core.inventory-transfer.manage',
       'core.inventory-transfer.request',
@@ -89,8 +86,6 @@ WHERE tenant_id IS NULL
       'core.purchase-receipt.manage',
       'core.purchase-requisition.manage',
       'core.purchase-requisition.request',
-      'core.vendor.inquire',
-      'core.vendor.manage',
       'core.vendor-payment.inquire',
       'core.vendor-payment.manage'
   );

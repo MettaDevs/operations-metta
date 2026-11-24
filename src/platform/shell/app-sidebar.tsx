@@ -23,10 +23,12 @@ const HOVER_INTENT_MS = 125;
 export function AppSidebar({
     navigation,
     uninstalledApps,
+    activeAreaId,
     style,
 }: {
     navigation: ShellData['navigation'];
     uninstalledApps: ShellData['uninstalled_apps'];
+    activeAreaId?: string;
     // Lebar rail dan submenu. Di layar sempit Sidebar dirender sebagai Sheet di luar SidebarProvider, jadi variabel
     // lebarnya harus ikut sampai ke sana; tanpa itu rail melebar mengikuti labelnya dan submenu terpotong.
     style: CSSProperties;
@@ -60,7 +62,8 @@ export function AppSidebar({
         setPinnedId(null);
     }
 
-    const activeProduct = areaOf(navigation, path) ?? navigation[0];
+    const activeProduct =
+        areaOf(navigation, path, activeAreaId) ?? navigation[0];
     const groups = activeProduct?.groups ?? [];
     const selectedGroup =
         groups.find((group) =>

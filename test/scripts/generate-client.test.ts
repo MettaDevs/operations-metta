@@ -139,7 +139,8 @@ const movedScreens: [string, string][] = [
     ['/sysadmin/purchasing/requisitions', '/purchasing/requisitions'],
     ['/sysadmin/purchasing/vendor-ledger', '/purchasing/vendor-ledger'],
     ['/sysadmin/purchasing/vendor-payments', '/purchasing/vendor-payments'],
-    ['/sysadmin/purchasing/vendors', '/purchasing/vendors'],
+    ['/sysadmin/purchasing/vendors', '/sysadmin/address-book/vendors'],
+    ['/purchasing/vendors', '/sysadmin/address-book/vendors'],
 ];
 
 test('every old screen URL redirects to the page that moved, and the route tree carries the redirect', async () => {

@@ -121,6 +121,20 @@ export const sysAdminArea: NavigationAreaEntry = {
                     href: '/sysadmin/address-book/duplicate-check',
                     permission: 'core.organization.read',
                 },
+                {
+                    id: 'vendors',
+                    label: 'Vendor',
+                    href: '/sysadmin/address-book/vendors',
+                    section: 'Vendor',
+                    permission: 'core.vendor.read',
+                },
+                {
+                    id: 'payment-terms',
+                    label: 'Termin pembayaran',
+                    href: '/purchasing/payment-terms',
+                    section: 'Vendor',
+                    permission: 'core.payment-terms.read',
+                },
             ],
         },
         {
@@ -617,33 +631,81 @@ export const purchasingArea: NavigationAreaEntry = {
             ],
         },
         {
-            id: 'vendor',
-            label: 'Vendor',
-            icon: 'building-2',
-            items: [
-                {
-                    id: 'vendors',
-                    label: 'Vendor',
-                    href: '/purchasing/vendors',
-                    permission: 'core.vendor.read',
-                },
-            ],
-        },
-        {
             id: 'setup',
             label: 'Setup',
             icon: 'settings',
             items: [
                 {
+                    id: 'vendors',
+                    label: 'Vendor',
+                    href: '/sysadmin/address-book/vendors',
+                    section: 'Vendor',
+                    permission: 'core.vendor.read',
+                },
+                {
                     id: 'payment-terms',
                     label: 'Termin pembayaran',
                     href: '/purchasing/payment-terms',
+                    section: 'Vendor',
                     permission: 'core.payment-terms.read',
+                },
+                {
+                    id: 'items',
+                    label: 'Barang',
+                    href: '/inventory/items',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-item.read',
+                },
+                {
+                    id: 'item-units',
+                    label: 'Satuan barang',
+                    href: '/inventory/item-units',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-item.read',
+                },
+                {
+                    id: 'locations',
+                    label: 'Lokasi',
+                    href: '/inventory/locations',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-location.read',
+                },
+                {
+                    id: 'units-of-measure',
+                    label: 'Satuan',
+                    href: '/inventory/units-of-measure',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-unit.read',
+                },
+                {
+                    id: 'funding-sources',
+                    label: 'Sumber dana',
+                    href: '/inventory/funding-sources',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-funding-source.read',
+                },
+                {
+                    id: 'procurement-programs',
+                    label: 'Program pengadaan',
+                    href: '/inventory/procurement-programs',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-procurement-program.read',
                 },
             ],
         },
     ],
 };
+
+export const sharedMasterPaths: ReadonlySet<string> = new Set([
+    '/sysadmin/address-book/vendors',
+    '/purchasing/payment-terms',
+    '/inventory/items',
+    '/inventory/item-units',
+    '/inventory/locations',
+    '/inventory/units-of-measure',
+    '/inventory/funding-sources',
+    '/inventory/procurement-programs',
+]);
 
 export const entitledCoreApps: readonly EntitledCoreAppDefinition[] = [
     {

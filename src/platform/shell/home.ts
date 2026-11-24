@@ -48,15 +48,22 @@ export function activeMenuHref(
     return deepest;
 }
 
-// Area yang memuat halaman di alamat ini.
+// Area yang memuat halaman di alamat ini. Halaman master bersama yang tampil di beberapa area bertahan di
+// preferredAreaId agar rail tidak melompat ke area lain.
 export function areaOf<T extends Area>(
     navigation: readonly T[],
     pathname: string,
+    preferredAreaId?: string | null,
 ): T | undefined {
-    return navigation.find((area) =>
+    const matches = navigation.filter((area) =>
         area.groups.some((group) =>
             group.items.some((item) => underMenu(item.href, pathname)),
         ),
+    );
+    return (
+        (preferredAreaId
+            ? matches.find((area) => area.id === preferredAreaId)
+            : undefined) ?? matches[0]
     );
 }
 

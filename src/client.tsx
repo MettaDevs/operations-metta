@@ -1535,6 +1535,10 @@ const routeTree = rootRoute.addChildren([
         '/sysadmin/purchasing/vendors',
         foundationPurchasingVendorVendorsPage.path,
     ),
+    previousPathRoute(
+        '/purchasing/vendors',
+        foundationPurchasingVendorVendorsPage.path,
+    ),
     previousPathRoute('/settings/access', platformAccessAccessPage.path),
     previousPathRoute('/settings/roles', platformAccessRolesPage.path),
     previousPathRoute(

@@ -4,6 +4,8 @@ import {
     billingArea,
     coreAreas,
     entitledCoreApps,
+    purchasingArea,
+    sharedMasterPaths,
     sysAdminArea,
     visibleNavigation,
 } from '../../../src/platform/access/navigation.ts';
@@ -213,7 +215,7 @@ test('an entry carries its sidebar section title, and the title goes with the en
     ]);
 });
 
-test('every menu entry opens a page that exists, under the area prefix', () => {
+test('every menu entry opens a page that exists, under the area prefix or as a shared master', () => {
     const paths = new Set(pageFiles().map((file) => readPage(file).path));
     for (const area of [
         ...coreAreas,
@@ -221,23 +223,36 @@ test('every menu entry opens a page that exists, under the area prefix', () => {
     ])
         for (const group of area.groups)
             for (const item of group.items) {
-                expect(paths.has(item.href.split('?')[0]!)).toBe(true);
-                expect(item.href.startsWith(`/${area.id}/`)).toBe(true);
+                const path = item.href.split('?')[0]!;
+                expect(paths.has(path)).toBe(true);
+                expect(
+                    path.startsWith(`/${area.id}/`) ||
+                        sharedMasterPaths.has(path),
+                ).toBe(true);
             }
 });
 
-test('every entitled Core app page lives in its foundation capability of Core', () => {
+test('every entitled Core app page lives in its foundation capability or is a shared master', () => {
     const pages = new Map(
         pageFiles().map((file) => [readPage(file).path, file]),
     );
     for (const app of entitledCoreApps)
         for (const group of app.area.groups)
             for (const item of group.items) {
+                if (sharedMasterPaths.has(item.href)) continue;
                 const file = pages.get(item.href)?.split(/[\\/]/) ?? [];
                 expect(
                     file.slice(file.indexOf('src'), file.indexOf('src') + 3),
                 ).toEqual(['src', 'foundation', app.id]);
             }
+});
+
+test('Vendor lives inside Pembelian Setup instead of its own rail group', () => {
+    expect(purchasingArea.groups.map((group) => group.id)).not.toContain(
+        'vendor',
+    );
+    const setup = purchasingArea.groups.find((group) => group.id === 'setup');
+    expect(setup?.items.map((item) => item.id)).toContain('vendors');
 });
 
 test('every Kasir page lives in the billing capability of Core', () => {
@@ -259,6 +274,7 @@ test('the Sys Admin sidebar groups follow the Core feature folders that hold the
     );
     for (const group of sysAdminArea.groups)
         for (const item of group.items) {
+            if (sharedMasterPaths.has(item.href)) continue;
             const file = pages.get(item.href)?.split(/[\\/]/) ?? [];
             // src/platform/<folder>/... atau src/foundation/<folder>/...
             expect(file[file.indexOf('src') + 2]).toBe(group.id);

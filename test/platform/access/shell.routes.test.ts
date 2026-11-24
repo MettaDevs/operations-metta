@@ -402,6 +402,12 @@ describe.skipIf(!process.env.DB_HOST)('shell data', () => {
         expect(
             withoutEntitlement.navigation[0]?.groups.map((group) => group.id),
         ).not.toContain('purchasing');
+        const addressBook = withoutEntitlement.navigation[0]?.groups.find(
+            (group) => group.id === 'address-book',
+        );
+        expect(addressBook?.items.map((item) => item.href)).toContain(
+            '/sysadmin/address-book/vendors',
+        );
         expect(withoutEntitlement.uninstalled_apps).toEqual([]);
 
         await entitle(pool, tenant, 'inventory');

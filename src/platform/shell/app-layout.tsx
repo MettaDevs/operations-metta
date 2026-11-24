@@ -6,7 +6,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { shellQuery } from './api.ts';
 import { AppSidebar } from './app-sidebar.tsx';
 import { AppSidebarHeader } from './app-sidebar-header.tsx';
-import { areaOf, rememberArea } from './home.ts';
+import { areaOf, readLastArea, rememberArea } from './home.ts';
 import { useDocumentTitle } from './use-document-title.ts';
 import { RecordDialogs } from './record-dialogs.tsx';
 
@@ -31,8 +31,8 @@ export function AppLayout(): ReactNode {
     const [defaultOpen] = useState(sidebarOpen);
     useDocumentTitle(shell.auth.membership?.tenant_name ?? null);
     const pathname = useLocation({ select: (location) => location.pathname });
-    const areaId = areaOf(shell.navigation, pathname)?.id;
     const userId = shell.auth.user.id;
+    const areaId = areaOf(shell.navigation, pathname, readLastArea(userId))?.id;
     // Area yang sedang dibuka menjadi halaman awal berikutnya (home.ts).
     useEffect(() => {
         if (areaId) rememberArea(userId, areaId);
@@ -65,6 +65,7 @@ export function AppLayout(): ReactNode {
             <AppSidebar
                 navigation={shell.navigation}
                 uninstalledApps={shell.uninstalled_apps}
+                activeAreaId={areaId}
                 style={sidebarStyle}
             />
             <SidebarInset className="h-svh min-w-0 overflow-hidden bg-muted/30 p-2">
