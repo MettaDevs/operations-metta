@@ -72,7 +72,7 @@ Bedanya dengan Business Central: yang diperiksa party orang, bukan perusahaan. I
 
 ## Vendor
 
-Vendor milik Core di `src/foundation/purchasing/vendor/`, layarnya `/sysadmin/purchasing/vendors`, padanan Vendor di Business Central.
+Vendor milik Core di `src/foundation/purchasing/vendor/`, layarnya `/purchasing/vendors`, padanan Vendor di Business Central.
 
 - Satu baris `vendors` adalah akun vendor per legal entity. Identitasnya party organisasi dengan peran `vendor` milik `core`. Nama diubah di party-nya, dalam transaksi yang sama dengan baris vendor.
 - Nomor vendor terbit dari reference `core.vendor-number` lewat number sequence, di dalam transaksi pembuatan.
