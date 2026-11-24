@@ -21,7 +21,9 @@
         "check:boundaries": "bun scripts/check-boundaries.ts",
         "check:ui": "bun scripts/check-ui.ts",
         "migrate": "bun src/migrate.ts",
-        "dev:setup": "bun scripts/dev-setup.ts"
+        "dev:setup": "bun scripts/dev-setup.ts",
+        "worktrees:prune": "bun scripts/prune-worktrees.ts",
+        "worktrees:prune:dry": "bun scripts/prune-worktrees.ts --dry-run"
     },
     "dependencies": {
         "@operations-metta/ui": "workspace:*",

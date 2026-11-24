@@ -5,6 +5,8 @@ export default tseslint.config(
     // src/client.tsx ditulis scripts/generate-client.ts, bukan tangan.
     {
         ignores: [
+            '.worktrees/**',
+            '.claude/**',
             'dist/**',
             'docs/**',
             'parity/**',
