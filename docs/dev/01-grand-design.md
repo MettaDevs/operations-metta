@@ -72,7 +72,7 @@ Susunannya meniru Business Central: System Application, Business Foundation, lal
 
 Ketergantungan hanya ke bawah. Platform tidak meng-import Foundation; yang perlu bereaksi saat organisasi lahir didaftarkan oleh berkas proses, misalnya `registerOrganizationDefaults()` di `src/main.ts`. Module memakai Core hanya lewat `index.ts` sebuah kemampuan dengan awalan `@core/`. Core meng-import module hanya dari berkas proses di akar `src/`. Module tidak pernah meng-import module lain.
 
-`bun run check:boundaries` menegakkan aturan impor itu. Platform yang meng-import Foundation belum diperiksa skrip, jadi dijaga di review. Lapis hanya susunan kode: ia tidak pernah muncul di nama tabel, kode permission, nama event, atau URL.
+`bun run check:boundaries` menegakkan aturan impor itu. Platform yang meng-import Foundation belum diperiksa skrip, jadi dijaga di review. Lapis hanya susunan kode: ia tidak pernah muncul di nama tabel, kode permission, nama event, atau URL. Lapis kode juga tidak menentukan batas entitlement maupun batas aplikasi di Shell: kemampuan operasional di Foundation dapat dipisah menjadi aplikasi ber-entitlement sendiri di katalog control plane, sementara master bersama lintas aplikasi tetap ber-`app_id = 'core'` dan dapat diakses dinamis dari lebih dari satu aplikasi tanpa memaksa tenant membeli aplikasi transaksi lain. Rincian prinsipnya di [Gate penemuan dan keputusan module](18-module-discovery-and-decision-gate.md#pemisahan-batas-kode-entitlement-dan-navigasi).
 
 ## Module
 
