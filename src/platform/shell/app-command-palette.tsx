@@ -9,6 +9,7 @@ import {
 import { useNavigate } from '@tanstack/react-router';
 import type { ShellData } from './api.ts';
 import { productIcon } from './navigation-icons.ts';
+import { useOpenPageOverlay } from './page-overlays.tsx';
 
 // Pencarian halaman (Ctrl+K), dipindah dari app-command-palette CoreERP. Isinya menu yang sama dengan rail, jadi
 // halaman yang tidak boleh dibuka anggota ini juga tidak muncul di sini.
@@ -22,6 +23,7 @@ export function AppCommandPalette({
     onOpenChange: (open: boolean) => void;
 }) {
     const navigate = useNavigate();
+    const openPageOverlay = useOpenPageOverlay();
     const seen = new Set<string>();
     const items = navigation
         .flatMap((area) =>
@@ -62,7 +64,14 @@ export function AppCommandPalette({
                                 keywords={[item.label, item.section]}
                                 onSelect={() => {
                                     onOpenChange(false);
-                                    void navigate({ href: item.href });
+                                    if (openPageOverlay) {
+                                        openPageOverlay({
+                                            href: item.href,
+                                            title: item.label,
+                                        });
+                                    } else {
+                                        void navigate({ href: item.href });
+                                    }
                                 }}
                             >
                                 <item.icon />
