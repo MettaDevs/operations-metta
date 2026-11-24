@@ -799,6 +799,18 @@ describe.skipIf(!process.env.DB_HOST)('worker menjalankan operasi', () => {
             name: 'Layanan kesehatan',
             description: 'Pasien, cara bayar, dan pelayanan klinik.',
         });
+        expect(report.modules).toContainEqual({
+            id: 'inventory',
+            name: 'Inventory',
+            description:
+                'Pengelolaan barang, stok per lokasi, mutasi, penyesuaian, dan opname stok.',
+        });
+        expect(report.modules).toContainEqual({
+            id: 'purchasing',
+            name: 'Pembelian',
+            description:
+                'Permintaan pembelian, purchase order, penerimaan barang, faktur, nota kredit, dan pembayaran ke vendor.',
+        });
         const bySlug = (slug: string) =>
             report.environments.find(
                 (environment) => environment.tenant_slug === slug,
@@ -976,4 +988,87 @@ describe.skipIf(!process.env.DB_HOST)('worker menjalankan operasi', () => {
         ).toBe('failed');
         expect(reports.at(-1)?.failure_message).toContain('tidak-ada');
     }, 120_000);
+
+    test('sync_entitlements memasang dan mencabut aplikasi Core inventory serta purchasing', async () => {
+        const request = await parameters();
+        expect(
+            await runOperation(
+                settings,
+                source,
+                recorder().client,
+                claimed('provision', request),
+            ),
+        ).toBe('succeeded');
+        const environment = postgres({
+            host: settings.DB_HOST,
+            port: settings.DB_PORT,
+            database: request.database,
+            username: settings.DB_USERNAME,
+            password: settings.DB_PASSWORD,
+            max: 1,
+            onnotice: () => {},
+        });
+        const entitlements = async () =>
+            z
+                .array(
+                    z.object({
+                        app_id: z.string(),
+                        status: z.string(),
+                    }),
+                )
+                .parse(
+                    await environment.unsafe(
+                        `select app_id, status from tenant_app_entitlements
+                         where tenant_id = $1 order by app_id`,
+                        [request.tenant.id],
+                    ),
+                );
+        const sync = (modules: unknown[]) =>
+            runOperation(
+                settings,
+                source,
+                recorder().client,
+                claimed('sync_entitlements', {
+                    tenant_id: request.tenant.id,
+                    database: request.database,
+                    modules,
+                }),
+            );
+        try {
+            expect(
+                await sync([
+                    { module_id: 'inventory', ends_on: null },
+                    { module_id: 'purchasing', ends_on: null },
+                ]),
+            ).toBe('succeeded');
+            expect(await entitlements()).toEqual([
+                { app_id: 'inventory', status: 'active' },
+                { app_id: 'purchasing', status: 'active' },
+            ]);
+            const installations = (
+                await environment.unsafe<{ module_id: string }[]>(
+                    `select module_id from core_module_installations
+                     where tenant_id = $1 and status = 'installed' order by module_id`,
+                    [request.tenant.id],
+                )
+            ).map((row) => row.module_id);
+            expect(installations).toEqual(['inventory', 'purchasing']);
+
+            expect(
+                await sync([{ module_id: 'inventory', ends_on: null }]),
+            ).toBe('succeeded');
+            expect(await entitlements()).toEqual([
+                { app_id: 'inventory', status: 'active' },
+                { app_id: 'purchasing', status: 'revoked' },
+            ]);
+
+            expect(await sync([])).toBe('succeeded');
+            expect(await entitlements()).toEqual([
+                { app_id: 'inventory', status: 'revoked' },
+                { app_id: 'purchasing', status: 'revoked' },
+            ]);
+        } finally {
+            await environment.end();
+        }
+    }, 180_000);
 });

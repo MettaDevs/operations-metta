@@ -9,6 +9,7 @@ import {
     createUser,
     entitle,
     grantAllOrganizations,
+    recordInstallation,
 } from '../../support/tenant-fixtures.ts';
 
 type Organization = { id: string; name: string; classification: string };
@@ -379,5 +380,71 @@ describe.skipIf(!process.env.DB_HOST)('shell data', () => {
             org_units: [],
         });
         expect(data.navigation).toEqual([]);
+    });
+
+    test('Inventory and Pembelian show in navigation only when entitled and installed, and otherwise appear as uninstalled or absent', async () => {
+        const tenant = await createTenant(pool, 'Klinik Uji App Core');
+        const staff = await createMember(pool, tenant, [
+            'core.organization.inquire',
+            'core.inventory-item.inquire',
+            'core.vendor.inquire',
+        ]);
+        const viewer = browser();
+        await viewer.login(staff.email, staff.password);
+
+        const withoutEntitlement = await shell(viewer);
+        expect(withoutEntitlement.navigation.map((area) => area.id)).toEqual([
+            'sysadmin',
+        ]);
+        expect(
+            withoutEntitlement.navigation[0]?.groups.map((group) => group.id),
+        ).not.toContain('inventory');
+        expect(
+            withoutEntitlement.navigation[0]?.groups.map((group) => group.id),
+        ).not.toContain('purchasing');
+        expect(withoutEntitlement.uninstalled_apps).toEqual([]);
+
+        await entitle(pool, tenant, 'inventory');
+        await entitle(pool, tenant, 'purchasing');
+        const entitledOnly = await shell(viewer);
+        expect(entitledOnly.navigation.map((area) => area.id)).toEqual([
+            'sysadmin',
+        ]);
+        expect(entitledOnly.uninstalled_apps).toEqual([
+            { id: 'inventory', label: 'Inventory', icon: 'package' },
+            { id: 'purchasing', label: 'Pembelian', icon: 'truck' },
+        ]);
+
+        await recordInstallation(pool, tenant, 'inventory');
+        await recordInstallation(pool, tenant, 'purchasing');
+        const installed = await shell(viewer);
+        expect(installed.uninstalled_apps).toEqual([]);
+        expect(
+            installed.navigation.map((area) => ({
+                id: area.id,
+                label: area.label,
+                icon: area.icon,
+                href: area.href,
+            })),
+        ).toEqual([
+            {
+                id: 'sysadmin',
+                label: 'Sys Admin',
+                icon: 'settings',
+                href: '/sysadmin/dashboard',
+            },
+            {
+                id: 'inventory',
+                label: 'Inventory',
+                icon: 'package',
+                href: '/inventory/dashboard',
+            },
+            {
+                id: 'purchasing',
+                label: 'Pembelian',
+                icon: 'truck',
+                href: '/purchasing/dashboard',
+            },
+        ]);
     });
 });
