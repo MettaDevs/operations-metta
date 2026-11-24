@@ -246,7 +246,7 @@ function AdjustmentForm({
         editing,
         dirty,
         recordUrl: document
-            ? `/sysadmin/inventory/adjustments?document=${document.id}`
+            ? `/inventory/adjustments?document=${document.id}`
             : undefined,
     });
 

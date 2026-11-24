@@ -39,7 +39,7 @@ import type { Item } from './item-lookup.tsx';
 // Daftar barang (Items di BC). Barang yang dibuka tersimpan di URL (?item=), supaya tautan dari layar lain dan tombol
 // Bagikan di kartu membuka barang yang sama.
 
-const route = getRouteApi('/_app/sysadmin/inventory/items');
+const route = getRouteApi('/_app/inventory/items');
 const ALL = 'all';
 const searchSchema = z.object({
     q: z.string().max(200).optional(),
@@ -435,7 +435,8 @@ function ItemsPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/items',
+    path: '/inventory/items',
+    previousPaths: ['/sysadmin/inventory/items'],
     layout: 'app',
     title: 'Barang',
     validateSearch: searchSchema,

@@ -31,7 +31,7 @@ import {
 // Opname stok (Physical Inventory Orders di BC): draf, selesai dihitung, diposting, atau dibatalkan. Dokumen dibuka
 // lewat `?document=<id>`, supaya layar lain, misalnya kartu stok, bisa menautkan opnamenya langsung.
 
-const route = getRouteApi('/_app/sysadmin/inventory/stock-counts');
+const route = getRouteApi('/_app/inventory/stock-counts');
 type Row = ApiBody<'inventoryStockCountList'>['data'][number];
 const searchSchema = z.object({
     q: z.string().max(200).optional(),
@@ -303,7 +303,8 @@ function StockCountsPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/stock-counts',
+    path: '/inventory/stock-counts',
+    previousPaths: ['/sysadmin/inventory/stock-counts'],
     layout: 'app',
     title: 'Opname stok',
     validateSearch: searchSchema,

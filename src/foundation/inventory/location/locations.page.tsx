@@ -32,7 +32,7 @@ import {
 
 // Daftar lokasi (Locations di BC): gudang, apotek, dan lokasi transit milik legal entity yang aktif.
 
-const route = getRouteApi('/_app/sysadmin/inventory/locations');
+const route = getRouteApi('/_app/inventory/locations');
 const ALL = 'all';
 const searchSchema = z.object({
     q: z.string().max(200).optional(),
@@ -327,7 +327,8 @@ function LocationsPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/locations',
+    path: '/inventory/locations',
+    previousPaths: ['/sysadmin/inventory/locations'],
     layout: 'app',
     title: 'Lokasi',
     validateSearch: searchSchema,

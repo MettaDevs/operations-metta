@@ -152,7 +152,7 @@ export function PostedTransferCard({
                 {orderLink && (
                     <Button asChild variant="ghost" size="command">
                         <Link
-                            to="/sysadmin/inventory/transfer-orders"
+                            to="/inventory/transfer-orders"
                             search={{ q: document.transfer_order.number }}
                         >
                             <ClipboardList aria-hidden="true" />

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { entitledCoreApps } from '../access/index.ts';
 import type { DatabaseSettings } from '../config/index.ts';
 import type { MigrationSource } from '../migration/index.ts';
 import { installModule } from './install-module.service.ts';
@@ -43,9 +44,16 @@ export async function syncEntitlements(
 ): Promise<void> {
     if (request.database !== null)
         assertEnvironmentDatabase(settings, request.database);
+    const knownAppIds = [
+        ...new Set([
+            ...source.modules.keys(),
+            ...entitledCoreApps.map((app) => app.id),
+        ]),
+    ];
+    const knownAppIdSet = new Set(knownAppIds);
     const unknown = request.modules
         .map((module) => module.module_id)
-        .filter((id) => !source.modules.has(id));
+        .filter((id) => !knownAppIdSet.has(id));
     if (unknown.length)
         throw new Error(
             `Module ${unknown.join(', ')} tidak dibawa rilis host ini, jadi tidak bisa dipasang.`,
@@ -76,7 +84,7 @@ export async function syncEntitlements(
         await sql`update tenant_app_entitlements
             set status = 'revoked', updated_at = now() at time zone 'utc'
             where tenant_id = ${request.tenant_id} and status = 'active'
-              and app_id in ${sql([...source.modules.keys()])}
+              and app_id in ${sql(knownAppIds)}
               ${kept.length ? sql`and app_id not in ${sql(kept)}` : sql``}`;
     } finally {
         await sql.end();
@@ -94,13 +102,11 @@ export type CatalogModule = {
     description: string | null;
 };
 
-// Module yang boleh dijual dari image ini: setiap modules/<id>/module.json yang module-nya punya migration. Dilaporkan ke
-// control plane sebagai katalog module.
 export function readModuleCatalog(
     root: string,
     source: MigrationSource,
 ): CatalogModule[] {
-    return [...source.modules.keys()]
+    const modules = [...source.modules.keys()]
         .filter((id) => existsSync(join(root, 'modules', id, 'module.json')))
         .map((id) => ({
             id: moduleIdSchema.parse(id),
@@ -113,4 +119,10 @@ export function readModuleCatalog(
                 ),
             ),
         }));
+    const entitledCore = entitledCoreApps.map(({ id, name, description }) => ({
+        id: moduleIdSchema.parse(id),
+        name,
+        description,
+    }));
+    return [...modules, ...entitledCore];
 }

@@ -37,7 +37,7 @@ import { VendorPaymentSuggestionDialog } from './vendor-payment-suggestion-dialo
 
 // Pembayaran ke vendor (Payment Journal BC).
 
-const route = getRouteApi('/_app/sysadmin/purchasing/vendor-payments');
+const route = getRouteApi('/_app/purchasing/vendor-payments');
 type Row = ApiBody<'purchasingVendorPaymentList'>['data'][number];
 const noPermissions: VendorPaymentPermissions = {
     update: false,
@@ -306,7 +306,8 @@ function VendorPaymentRecord({ id }: { id: string }): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/purchasing/vendor-payments',
+    path: '/purchasing/vendor-payments',
+    previousPaths: ['/sysadmin/purchasing/vendor-payments'],
     layout: 'app',
     title: 'Pembayaran ke vendor',
     validateSearch: z.object({ q: z.string().max(200).optional() }),

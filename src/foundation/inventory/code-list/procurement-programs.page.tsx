@@ -7,7 +7,7 @@ import { CodeListScreen, type CodeListSource } from './code-list-screen.tsx';
 // Program pengadaan (mProgramPengadaan sistem lama), misalnya program malaria atau imunisasi: dicatat per baris
 // penerimaan dan melekat pada stok yang masuk.
 
-const route = getRouteApi('/_app/sysadmin/inventory/procurement-programs');
+const route = getRouteApi('/_app/inventory/procurement-programs');
 
 const procurementPrograms: CodeListSource = {
     title: 'Program pengadaan',
@@ -41,7 +41,8 @@ function ProcurementProgramsPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/procurement-programs',
+    path: '/inventory/procurement-programs',
+    previousPaths: ['/sysadmin/inventory/procurement-programs'],
     layout: 'app',
     title: 'Program pengadaan',
     validateSearch: z.object({ q: z.string().max(200).optional() }),

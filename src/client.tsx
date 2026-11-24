@@ -74,6 +74,7 @@ import { page as foundationInventoryCodeListFundingSourcesPage } from './foundat
 import { page as foundationInventoryCodeListProcurementProgramsPage } from './foundation/inventory/code-list/procurement-programs.page.tsx';
 import { page as foundationInventoryCodeListReasonCodesPage } from './foundation/inventory/code-list/reason-codes.page.tsx';
 import { page as foundationInventoryCodeListUnitsOfMeasurePage } from './foundation/inventory/code-list/units-of-measure.page.tsx';
+import { page as foundationInventoryDashboardDashboardPage } from './foundation/inventory/dashboard/dashboard.page.tsx';
 import { page as foundationInventoryInventoryPeriodInventoryPeriodsPage } from './foundation/inventory/inventory-period/inventory-periods.page.tsx';
 import { page as foundationInventoryItemCategoryItemCategoriesPage } from './foundation/inventory/item-category/item-categories.page.tsx';
 import { page as foundationInventoryItemLedgerItemLedgerEntriesPage } from './foundation/inventory/item-ledger/item-ledger-entries.page.tsx';
@@ -94,6 +95,7 @@ import {
 import { page as foundationNumberSequenceNumberSequencesPage } from './foundation/number-sequence/number-sequences.page.tsx';
 import { page as foundationPricingChargeComponentChargeComponentsPage } from './foundation/pricing/charge-component/charge-components.page.tsx';
 import { page as foundationPricingPriceGroupPriceGroupsPage } from './foundation/pricing/price-group/price-groups.page.tsx';
+import { page as foundationPurchasingDashboardDashboardPage } from './foundation/purchasing/dashboard/dashboard.page.tsx';
 import { page as foundationPurchasingPaymentTermsPaymentTermsPage } from './foundation/purchasing/payment-terms/payment-terms.page.tsx';
 import {
     page as foundationPurchasingPurchaseCreditMemoPurchaseCreditMemosPage,
@@ -872,6 +874,13 @@ const foundationInventoryCodeListUnitsOfMeasureRoute = createRoute({
     staticData: { title: foundationInventoryCodeListUnitsOfMeasurePage.title },
 });
 
+const foundationInventoryDashboardDashboardRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: foundationInventoryDashboardDashboardPage.path,
+    component: foundationInventoryDashboardDashboardPage.component,
+    staticData: { title: foundationInventoryDashboardDashboardPage.title },
+});
+
 const foundationInventoryInventoryPeriodInventoryPeriodsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: foundationInventoryInventoryPeriodInventoryPeriodsPage.path,
@@ -1036,6 +1045,13 @@ const foundationPricingPriceGroupPriceGroupsRoute = createRoute({
     component: foundationPricingPriceGroupPriceGroupsPage.component,
     validateSearch: foundationPricingPriceGroupPriceGroupsPage.validateSearch,
     staticData: { title: foundationPricingPriceGroupPriceGroupsPage.title },
+});
+
+const foundationPurchasingDashboardDashboardRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: foundationPurchasingDashboardDashboardPage.path,
+    component: foundationPurchasingDashboardDashboardPage.component,
+    staticData: { title: foundationPurchasingDashboardDashboardPage.title },
 });
 
 const foundationPurchasingPaymentTermsPaymentTermsRoute = createRoute({
@@ -1344,6 +1360,7 @@ const routeTree = rootRoute.addChildren([
         foundationInventoryCodeListProcurementProgramsRoute,
         foundationInventoryCodeListReasonCodesRoute,
         foundationInventoryCodeListUnitsOfMeasureRoute,
+        foundationInventoryDashboardDashboardRoute,
         foundationInventoryInventoryPeriodInventoryPeriodsRoute,
         foundationInventoryItemCategoryItemCategoriesRoute,
         foundationInventoryItemLedgerItemLedgerEntriesRoute,
@@ -1361,6 +1378,7 @@ const routeTree = rootRoute.addChildren([
         foundationNumberSequenceNumberSequencesRoute,
         foundationPricingChargeComponentChargeComponentsRoute,
         foundationPricingPriceGroupPriceGroupsRoute,
+        foundationPurchasingDashboardDashboardRoute,
         foundationPurchasingPaymentTermsPaymentTermsRoute,
         foundationPurchasingPurchaseCreditMemoPurchaseCreditMemosRoute,
         foundationPurchasingPurchaseInvoicePurchaseInvoicesRoute,
@@ -1402,8 +1420,120 @@ const routeTree = rootRoute.addChildren([
         modulesHealthcareSrcPatientPatientPatientsPage.path,
     ),
     previousPathRoute(
+        '/sysadmin/inventory/adjustments',
+        foundationInventoryAdjustmentAdjustmentsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/funding-sources',
+        foundationInventoryCodeListFundingSourcesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/procurement-programs',
+        foundationInventoryCodeListProcurementProgramsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/reason-codes',
+        foundationInventoryCodeListReasonCodesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/units-of-measure',
+        foundationInventoryCodeListUnitsOfMeasurePage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/periods',
+        foundationInventoryInventoryPeriodInventoryPeriodsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/item-categories',
+        foundationInventoryItemCategoryItemCategoriesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/item-ledger-entries',
+        foundationInventoryItemLedgerItemLedgerEntriesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/item-units',
+        foundationInventoryItemUnitItemUnitsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/items',
+        foundationInventoryItemItemsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/locations',
+        foundationInventoryLocationLocationsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/setup',
+        foundationInventorySetupInventorySetupPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/stock-by-location',
+        foundationInventoryStockByLocationStockByLocationPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/stock-counts',
+        foundationInventoryStockCountStockCountsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/item-tracking-codes',
+        foundationInventoryTrackingCodeItemTrackingCodesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/transfer-orders',
+        foundationInventoryTransferTransferOrdersPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/transfer-receipts',
+        foundationInventoryTransferTransferReceiptsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/transfer-shipments',
+        foundationInventoryTransferTransferShipmentsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/warehouse-employees',
+        foundationInventoryWarehouseEmployeeWarehouseEmployeesPage.path,
+    ),
+    previousPathRoute(
         '/settings/number-sequences',
         foundationNumberSequenceNumberSequencesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/payment-terms',
+        foundationPurchasingPaymentTermsPaymentTermsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/credit-memos',
+        foundationPurchasingPurchaseCreditMemoPurchaseCreditMemosPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/invoices',
+        foundationPurchasingPurchaseInvoicePurchaseInvoicesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/orders',
+        foundationPurchasingPurchaseOrderPurchaseOrdersPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/receipts',
+        foundationPurchasingReceiptReceiptsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/requisitions',
+        foundationPurchasingRequisitionRequisitionsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/vendor-ledger',
+        foundationPurchasingVendorLedgerVendorLedgerPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/vendor-payments',
+        foundationPurchasingVendorPaymentVendorPaymentsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/vendors',
+        foundationPurchasingVendorVendorsPage.path,
     ),
     previousPathRoute('/settings/access', platformAccessAccessPage.path),
     previousPathRoute('/settings/roles', platformAccessRolesPage.path),

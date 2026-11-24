@@ -35,7 +35,7 @@ import type { AmountDecimals } from '../../currency/index.ts';
 
 // Penerimaan barang dari vendor (Purchase Receipts di BC). Draf, diposting, atau dibatalkan postingnya.
 
-const route = getRouteApi('/_app/sysadmin/purchasing/receipts');
+const route = getRouteApi('/_app/purchasing/receipts');
 type Row = ApiBody<'purchasingReceiptList'>['data'][number];
 const searchSchema = z.object({ q: z.string().max(200).optional() });
 const noPermissions: ReceiptPermissions = {
@@ -299,7 +299,8 @@ function ReceiptRecord({ id }: { id: string }): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/purchasing/receipts',
+    path: '/purchasing/receipts',
+    previousPaths: ['/sysadmin/purchasing/receipts'],
     layout: 'app',
     title: 'Penerimaan barang',
     validateSearch: searchSchema,

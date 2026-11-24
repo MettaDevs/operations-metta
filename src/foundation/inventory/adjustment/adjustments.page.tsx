@@ -41,7 +41,7 @@ import {
 // Daftar penyesuaian stok legal entity yang aktif. Dokumen dibuka lewat `?document=<id>`, supaya layar lain, misalnya
 // kartu stok, bisa menautkan dokumennya langsung.
 
-const route = getRouteApi('/_app/sysadmin/inventory/adjustments');
+const route = getRouteApi('/_app/inventory/adjustments');
 const ALL = 'all';
 const searchSchema = z.object({
     q: z.string().max(200).optional(),
@@ -394,7 +394,8 @@ function AdjustmentsPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/adjustments',
+    path: '/inventory/adjustments',
+    previousPaths: ['/sysadmin/inventory/adjustments'],
     layout: 'app',
     title: 'Penyesuaian stok',
     validateSearch: searchSchema,

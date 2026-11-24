@@ -20,7 +20,7 @@ import {
     type PeriodPermissions,
 } from './inventory-period-card.tsx';
 
-const route = getRouteApi('/_app/sysadmin/inventory/periods');
+const route = getRouteApi('/_app/inventory/periods');
 const searchSchema = z.object({ q: z.string().max(200).optional() });
 
 type Open = { kind: 'record'; period: InventoryPeriod } | { kind: 'new' };
@@ -181,7 +181,8 @@ function InventoryPeriodsPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/periods',
+    path: '/inventory/periods',
+    previousPaths: ['/sysadmin/inventory/periods'],
     layout: 'app',
     title: 'Periode persediaan',
     validateSearch: searchSchema,

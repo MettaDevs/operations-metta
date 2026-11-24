@@ -32,7 +32,7 @@ import { stockByLocationTable } from './stock-by-location-table.ts';
 // Stok per lokasi per tanggal (Inventory - Availability di BC), dengan batch, kedaluwarsa, nilai, dan total per barang.
 // Lokasi transit hanya tampil bila dipilih sebagai saringan lokasi.
 
-const route = getRouteApi('/_app/sysadmin/inventory/stock-by-location');
+const route = getRouteApi('/_app/inventory/stock-by-location');
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const expiryLabels = {
     all: 'Semua',
@@ -376,7 +376,8 @@ function StockByLocationPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/stock-by-location',
+    path: '/inventory/stock-by-location',
+    previousPaths: ['/sysadmin/inventory/stock-by-location'],
     layout: 'app',
     title: 'Stok per lokasi',
     validateSearch: searchSchema,

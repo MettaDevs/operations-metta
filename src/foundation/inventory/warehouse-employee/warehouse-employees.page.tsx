@@ -35,7 +35,7 @@ import {
 // Petugas lokasi (Warehouse Employees di BC): siapa bekerja di lokasi stok mana. Lokasi yang ditandai khusus petugas
 // hanya terlihat dan bisa dikerjakan petugasnya.
 
-const route = getRouteApi('/_app/sysadmin/inventory/warehouse-employees');
+const route = getRouteApi('/_app/inventory/warehouse-employees');
 const searchSchema = z.object({
     q: z.string().max(200).optional(),
     location: z.string().max(100).optional(),
@@ -380,7 +380,8 @@ function LocationEmployeesFrame({
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/warehouse-employees',
+    path: '/inventory/warehouse-employees',
+    previousPaths: ['/sysadmin/inventory/warehouse-employees'],
     layout: 'app',
     title: 'Petugas lokasi',
     validateSearch: searchSchema,

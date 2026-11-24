@@ -31,7 +31,7 @@ import {
 
 // Amprah antar lokasi (Transfer Orders di BC): draf, diajukan, selesai, atau dibatalkan.
 
-const route = getRouteApi('/_app/sysadmin/inventory/transfer-orders');
+const route = getRouteApi('/_app/inventory/transfer-orders');
 type Row = ApiBody<'inventoryTransferOrderList'>['data'][number];
 const searchSchema = z.object({ q: z.string().max(200).optional() });
 const noPermissions: TransferOrderPermissions = {
@@ -257,7 +257,8 @@ function TransferOrdersPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/transfer-orders',
+    path: '/inventory/transfer-orders',
+    previousPaths: ['/sysadmin/inventory/transfer-orders'],
     layout: 'app',
     title: 'Amprah',
     validateSearch: searchSchema,

@@ -18,7 +18,7 @@ import { VendorCard, type Vendor } from './vendor-card.tsx';
 
 // Vendor (Vendors di BC): pihak luar tempat barang dibeli, per legal entity.
 
-const route = getRouteApi('/_app/sysadmin/purchasing/vendors');
+const route = getRouteApi('/_app/purchasing/vendors');
 const searchSchema = z.object({ q: z.string().max(200).optional() });
 
 function VendorsPage(): ReactNode {
@@ -183,7 +183,8 @@ function VendorsPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/purchasing/vendors',
+    path: '/purchasing/vendors',
+    previousPaths: ['/sysadmin/purchasing/vendors'],
     layout: 'app',
     title: 'Vendor',
     validateSearch: searchSchema,

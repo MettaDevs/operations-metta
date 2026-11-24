@@ -12,7 +12,7 @@
             { "kind": "production", "name": "Produksi" },
             { "kind": "demo", "name": "Demo" }
         ],
-        "modules": ["healthcare", "pharmacy"],
+        "modules": ["healthcare", "pharmacy", "inventory", "purchasing"],
         "sample": {
             "legal_entities": [
                 {
