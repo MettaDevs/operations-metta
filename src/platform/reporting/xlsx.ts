@@ -174,30 +174,44 @@ function relativeTarget(from: string, to: string): string {
 }
 
 class Package {
+    private readonly written = new Map<string, string>();
+    private readonly removed = new Set<string>();
+
     constructor(private readonly zip: PizZip) {}
 
     paths(): string[] {
-        return Object.keys(this.zip.files).filter(
-            (path) => !this.zip.files[path]?.dir,
+        const names = new Set(
+            Object.keys(this.zip.files).filter(
+                (path) => !this.zip.files[path]?.dir && !this.removed.has(path),
+            ),
         );
+        for (const path of this.written.keys()) names.add(path);
+        return [...names];
     }
 
     has(path: string): boolean {
-        return this.zip.file(path) !== null;
+        if (this.removed.has(path)) return false;
+        return this.written.has(path) || this.zip.file(path) !== null;
     }
 
     read(path: string): string {
+        const pending = this.written.get(path);
+        if (pending !== undefined) return pending;
+        if (this.removed.has(path))
+            throw new Error(`Bagian ${path} tidak ada di workbook.`);
         const file = this.zip.file(path);
         if (!file) throw new Error(`Bagian ${path} tidak ada di workbook.`);
         return file.asText();
     }
 
     write(path: string, xml: string): void {
-        this.zip.file(path, xml);
+        this.removed.delete(path);
+        this.written.set(path, xml);
     }
 
     remove(path: string): void {
-        this.zip.remove(path);
+        this.written.delete(path);
+        this.removed.add(path);
     }
 
     relationships(part: string): Relationship[] {
@@ -278,6 +292,8 @@ class Package {
     }
 
     bytes(): Uint8Array {
+        for (const path of this.removed) this.zip.remove(path);
+        for (const [path, xml] of this.written) this.zip.file(path, xml);
         return this.zip.generate({
             type: 'uint8array',
             compression: 'DEFLATE',
@@ -286,24 +302,39 @@ class Package {
 
     async bytesAsync(): Promise<Uint8Array> {
         const encoder = new TextEncoder();
-        const entries = await Promise.all(
-            this.paths().map(async (path) => {
-                const file = this.zip.file(path);
-                const raw = file ? file.asUint8Array() : new Uint8Array(0);
-                const name = encoder.encode(path);
-                const crc = Bun.hash.crc32(raw) >>> 0;
-                const compressed = await deflateRawAsync(raw);
-                return { name, rawLength: raw.byteLength, crc, compressed };
-            }),
-        );
-        return buildZip(entries);
+        const tasks: Promise<{
+            name: Uint8Array;
+            rawLength: number;
+            crc: number;
+            compressed: Uint8Array;
+        }>[] = [];
+        for (const path of this.paths()) {
+            const pending = this.written.get(path);
+            const raw =
+                pending !== undefined
+                    ? Buffer.from(pending, 'utf8')
+                    : (this.zip.file(path)?.asUint8Array() ??
+                      new Uint8Array(0));
+            const name = encoder.encode(path);
+            const crc = Bun.hash.crc32(raw) >>> 0;
+            tasks.push(
+                deflateRawAsync(raw).then((compressed) => ({
+                    name,
+                    rawLength: raw.byteLength,
+                    crc,
+                    compressed,
+                })),
+            );
+            if (raw.byteLength > 1_000_000) await yieldTick();
+        }
+        return buildZip(await Promise.all(tasks));
     }
 }
 
-const yieldBatch = 2_000;
+const yieldBatch = 1_000;
 const yieldTick = () =>
     new Promise<void>((resolve) => {
-        setImmediate(resolve);
+        setTimeout(resolve, 0);
     });
 
 function deflateRawAsync(raw: Uint8Array): Promise<Uint8Array> {

@@ -192,10 +192,10 @@ function rowChains(root: object, path: readonly string[]): RowChain[] {
     return chains;
 }
 
-const yieldBatch = 2_000;
+const yieldBatch = 1_000;
 const yieldTick = () =>
     new Promise<void>((resolve) => {
-        setImmediate(resolve);
+        setTimeout(resolve, 0);
     });
 
 export function workbookData(
