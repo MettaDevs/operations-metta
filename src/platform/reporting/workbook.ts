@@ -232,6 +232,28 @@ export function workbookData(
     };
 }
 
+async function rowChainsAsync(
+    root: object,
+    path: readonly string[],
+): Promise<RowChain[]> {
+    let chains: RowChain[] = [{ holder: root, rows: [], at: '' }];
+    for (const key of path) {
+        const next: RowChain[] = [];
+        for (const { holder, rows, at } of chains) {
+            const where = at ? `${at}.${key}` : key;
+            const list = linesValue(Reflect.get(holder, key), where);
+            for (let index = 0; index < list.length; index++) {
+                const lineAt = `${where}[${index}]`;
+                const row = recordValue(list[index], lineAt);
+                next.push({ holder: row, rows: [...rows, row], at: lineAt });
+                if ((next.length & 1023) === 0) await yieldTick();
+            }
+        }
+        chains = next;
+    }
+    return chains;
+}
+
 export async function workbookDataAsync(
     shape: WorkbookShape,
     values: unknown,
@@ -251,7 +273,7 @@ export async function workbookDataAsync(
     );
     const tables = new Map<string, Cell[][]>();
     for (const table of shape.tables) {
-        const chains = rowChains(root, table.path);
+        const chains = await rowChainsAsync(root, table.path);
         const out: Cell[][] = new Array<Cell[]>(chains.length);
         for (let index = 0; index < chains.length; index++) {
             const { rows, at } = chains[index]!;

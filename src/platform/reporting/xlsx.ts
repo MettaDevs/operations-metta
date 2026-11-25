@@ -174,7 +174,7 @@ function relativeTarget(from: string, to: string): string {
 }
 
 class Package {
-    private readonly written = new Map<string, string>();
+    private readonly written = new Map<string, string | Uint8Array>();
     private readonly removed = new Set<string>();
 
     constructor(private readonly zip: PizZip) {}
@@ -196,7 +196,10 @@ class Package {
 
     read(path: string): string {
         const pending = this.written.get(path);
-        if (pending !== undefined) return pending;
+        if (pending !== undefined)
+            return typeof pending === 'string'
+                ? pending
+                : new TextDecoder().decode(pending);
         if (this.removed.has(path))
             throw new Error(`Bagian ${path} tidak ada di workbook.`);
         const file = this.zip.file(path);
@@ -207,6 +210,11 @@ class Package {
     write(path: string, xml: string): void {
         this.removed.delete(path);
         this.written.set(path, xml);
+    }
+
+    writeBytes(path: string, bytes: Uint8Array): void {
+        this.removed.delete(path);
+        this.written.set(path, bytes);
     }
 
     remove(path: string): void {
@@ -312,7 +320,9 @@ class Package {
             const pending = this.written.get(path);
             const raw =
                 pending !== undefined
-                    ? Buffer.from(pending, 'utf8')
+                    ? typeof pending === 'string'
+                        ? Buffer.from(pending, 'utf8')
+                        : pending
                     : (this.zip.file(path)?.asUint8Array() ??
                       new Uint8Array(0));
             const name = encoder.encode(path);
@@ -680,25 +690,55 @@ function tableSheetData(
     return parts.join('');
 }
 
-async function tableSheetDataAsync(
+async function tableSheetBytesAsync(
+    prefix: string,
+    suffix: string,
     table: WorkbookTable,
     rows: readonly (readonly Cell[])[],
     styles: EngineStyles,
-): Promise<string> {
+): Promise<Uint8Array> {
     const columns = table.columns.map((_, index) => columnName(index));
     const header = table.columns
         .map((column, index) =>
             textCell(`${columns[index]!}1`, column.name, styles.general),
         )
         .join('');
-    const parts = new Array<string>(rows.length + 2);
-    parts[0] = `<sheetData><row r="1">${header}</row>`;
-    for (let index = 0; index < rows.length; index++) {
-        parts[index + 1] = rowXml(index + 2, rows[index]!, columns, styles);
-        if ((index + 1) % yieldBatch === 0) await yieldTick();
+    const chunks: Uint8Array[] = [
+        Buffer.from(`${prefix}<sheetData><row r="1">${header}</row>`, 'utf8'),
+    ];
+    for (let start = 0; start < rows.length; start += yieldBatch) {
+        const end = Math.min(start + yieldBatch, rows.length);
+        const batch = new Array<string>(end - start);
+        for (let index = start; index < end; index++)
+            batch[index - start] = rowXml(
+                index + 2,
+                rows[index]!,
+                columns,
+                styles,
+            );
+        chunks.push(Buffer.from(batch.join(''), 'utf8'));
+        if (end < rows.length) await yieldTick();
     }
-    parts[rows.length + 1] = '</sheetData>';
-    return parts.join('');
+    chunks.push(Buffer.from(`</sheetData>${suffix}`, 'utf8'));
+    return Buffer.concat(chunks);
+}
+
+function splitSheetTemplate(
+    xml: string,
+    range: string,
+): { prefix: string; suffix: string } {
+    const sized = /<dimension\b[^>]*\/>/.test(xml)
+        ? xml.replace(/<dimension\b[^>]*\/>/, `<dimension ref="${range}"/>`)
+        : xml;
+    const match =
+        /<sheetData\b[^>]*\/>|<sheetData\b[^>]*>[\s\S]*?<\/sheetData>/.exec(
+            sized,
+        );
+    if (!match) return { prefix: sized, suffix: '' };
+    return {
+        prefix: sized.slice(0, match.index),
+        suffix: sized.slice(match.index + match[0].length),
+    };
 }
 
 function tableColumnsXml(
@@ -1034,7 +1074,6 @@ async function writeTablesAsync(
     for (const table of shape.tables) {
         const rows = data.tables.get(table.name) ?? [];
         const range = tableRange(table, rows.length);
-        const sheetData = await tableSheetDataAsync(table, rows, styles);
         const found = tables.get(table.name.toLowerCase());
         if (!found) {
             const tablePath = book.pack.freePath(
@@ -1047,21 +1086,25 @@ async function writeTablesAsync(
             book.pack.declare(tablePath, contentType('table'));
             const sheet = book.addSheet(table.name, '', true);
             const relation = book.pack.relate(sheet.path, 'table', tablePath);
-            book.pack.write(
+            const { prefix, suffix } = splitSheetTemplate(
+                tableSheetXml('<sheetData/>', range, relation),
+                range,
+            );
+            book.pack.writeBytes(
                 sheet.path,
-                tableSheetXml(sheetData, range, relation),
+                await tableSheetBytesAsync(prefix, suffix, table, rows, styles),
             );
             owned.add(sheet.path);
             continue;
         }
         owned.add(found.sheet.path);
-        book.pack.write(
+        const { prefix, suffix } = splitSheetTemplate(
+            book.pack.read(found.sheet.path),
+            range,
+        );
+        book.pack.writeBytes(
             found.sheet.path,
-            replaceSheetData(
-                book.pack.read(found.sheet.path),
-                sheetData,
-                range,
-            ),
+            await tableSheetBytesAsync(prefix, suffix, table, rows, styles),
         );
         book.pack.write(
             found.path,
