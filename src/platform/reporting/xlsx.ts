@@ -392,7 +392,9 @@ function buildZip(
     }
     const centralStart = offset;
     for (let index = 0; index < entries.length; index++) {
-        const entry = entries[index]!;
+        const entry = entries[index];
+        const localOffset = offsets[index];
+        if (!entry || localOffset === undefined) continue;
         view.setUint32(offset, 0x02014b50, true);
         view.setUint16(offset + 4, 20, true);
         view.setUint16(offset + 6, 20, true);
@@ -402,7 +404,7 @@ function buildZip(
         view.setUint32(offset + 20, entry.compressed.byteLength, true);
         view.setUint32(offset + 24, entry.rawLength, true);
         view.setUint16(offset + 28, entry.name.byteLength, true);
-        view.setUint32(offset + 42, offsets[index]!, true);
+        view.setUint32(offset + 42, localOffset, true);
         offset += 46;
         output.set(entry.name, offset);
         offset += entry.name.byteLength;
@@ -679,14 +681,19 @@ function tableSheetData(
     const columns = table.columns.map((_, index) => columnName(index));
     const header = table.columns
         .map((column, index) =>
-            textCell(`${columns[index]!}1`, column.name, styles.general),
+            textCell(
+                `${columns[index] ?? columnName(index)}1`,
+                column.name,
+                styles.general,
+            ),
         )
         .join('');
-    const parts = new Array<string>(rows.length + 2);
-    parts[0] = `<sheetData><row r="1">${header}</row>`;
-    for (let index = 0; index < rows.length; index++)
-        parts[index + 1] = rowXml(index + 2, rows[index]!, columns, styles);
-    parts[rows.length + 1] = '</sheetData>';
+    const parts: string[] = [`<sheetData><row r="1">${header}</row>`];
+    for (let index = 0; index < rows.length; index++) {
+        const row = rows[index];
+        if (row) parts.push(rowXml(index + 2, row, columns, styles));
+    }
+    parts.push('</sheetData>');
     return parts.join('');
 }
 
@@ -700,7 +707,11 @@ async function tableSheetBytesAsync(
     const columns = table.columns.map((_, index) => columnName(index));
     const header = table.columns
         .map((column, index) =>
-            textCell(`${columns[index]!}1`, column.name, styles.general),
+            textCell(
+                `${columns[index] ?? columnName(index)}1`,
+                column.name,
+                styles.general,
+            ),
         )
         .join('');
     const chunks: Uint8Array[] = [
@@ -708,14 +719,11 @@ async function tableSheetBytesAsync(
     ];
     for (let start = 0; start < rows.length; start += yieldBatch) {
         const end = Math.min(start + yieldBatch, rows.length);
-        const batch = new Array<string>(end - start);
-        for (let index = start; index < end; index++)
-            batch[index - start] = rowXml(
-                index + 2,
-                rows[index]!,
-                columns,
-                styles,
-            );
+        const batch: string[] = [];
+        for (let index = start; index < end; index++) {
+            const row = rows[index];
+            if (row) batch.push(rowXml(index + 2, row, columns, styles));
+        }
         chunks.push(Buffer.from(batch.join(''), 'utf8'));
         if (end < rows.length) await yieldTick();
     }
@@ -726,7 +734,7 @@ async function tableSheetBytesAsync(
 function splitSheetTemplate(
     xml: string,
     range: string,
-): { prefix: string; suffix: string } {
+): { prefix: string; suffix: string } | null {
     const sized = /<dimension\b[^>]*\/>/.test(xml)
         ? xml.replace(/<dimension\b[^>]*\/>/, `<dimension ref="${range}"/>`)
         : xml;
@@ -734,7 +742,7 @@ function splitSheetTemplate(
         /<sheetData\b[^>]*\/>|<sheetData\b[^>]*>[\s\S]*?<\/sheetData>/.exec(
             sized,
         );
-    if (!match) return { prefix: sized, suffix: '' };
+    if (!match) return null;
     return {
         prefix: sized.slice(0, match.index),
         suffix: sized.slice(match.index + match[0].length),
@@ -806,16 +814,9 @@ function tableSheetXml(
 }
 
 function replaceSheetData(xml: string, sheetData: string, range: string) {
-    const withData = xml.replace(
-        /<sheetData\b[^>]*\/>|<sheetData\b[^>]*>[\s\S]*?<\/sheetData>/,
-        sheetData,
-    );
-    return /<dimension\b[^>]*\/>/.test(withData)
-        ? withData.replace(
-              /<dimension\b[^>]*\/>/,
-              `<dimension ref="${range}"/>`,
-          )
-        : withData;
+    const parts = splitSheetTemplate(xml, range);
+    if (!parts) return xml;
+    return `${parts.prefix}${sheetData}${parts.suffix}`;
 }
 
 function addTableSheet(
@@ -1086,26 +1087,40 @@ async function writeTablesAsync(
             book.pack.declare(tablePath, contentType('table'));
             const sheet = book.addSheet(table.name, '', true);
             const relation = book.pack.relate(sheet.path, 'table', tablePath);
-            const { prefix, suffix } = splitSheetTemplate(
+            const parts = splitSheetTemplate(
                 tableSheetXml('<sheetData/>', range, relation),
                 range,
             );
-            book.pack.writeBytes(
-                sheet.path,
-                await tableSheetBytesAsync(prefix, suffix, table, rows, styles),
-            );
+            if (parts)
+                book.pack.writeBytes(
+                    sheet.path,
+                    await tableSheetBytesAsync(
+                        parts.prefix,
+                        parts.suffix,
+                        table,
+                        rows,
+                        styles,
+                    ),
+                );
             owned.add(sheet.path);
             continue;
         }
         owned.add(found.sheet.path);
-        const { prefix, suffix } = splitSheetTemplate(
+        const parts = splitSheetTemplate(
             book.pack.read(found.sheet.path),
             range,
         );
-        book.pack.writeBytes(
-            found.sheet.path,
-            await tableSheetBytesAsync(prefix, suffix, table, rows, styles),
-        );
+        if (parts)
+            book.pack.writeBytes(
+                found.sheet.path,
+                await tableSheetBytesAsync(
+                    parts.prefix,
+                    parts.suffix,
+                    table,
+                    rows,
+                    styles,
+                ),
+            );
         book.pack.write(
             found.path,
             rewrittenTableXml(book.pack.read(found.path), table, range),

@@ -246,7 +246,7 @@ async function rowChainsAsync(
                 const lineAt = `${where}[${index}]`;
                 const row = recordValue(list[index], lineAt);
                 next.push({ holder: row, rows: [...rows, row], at: lineAt });
-                if ((next.length & 1023) === 0) await yieldTick();
+                if (next.length % yieldBatch === 0) await yieldTick();
             }
         }
         chains = next;
@@ -274,17 +274,18 @@ export async function workbookDataAsync(
     const tables = new Map<string, Cell[][]>();
     for (const table of shape.tables) {
         const chains = await rowChainsAsync(root, table.path);
-        const out: Cell[][] = new Array<Cell[]>(chains.length);
+        const out: Cell[][] = [];
         for (let index = 0; index < chains.length; index++) {
-            const { rows, at } = chains[index]!;
-            const cells: Cell[] = new Array<Cell>(table.columns.length);
-            for (let col = 0; col < table.columns.length; col++) {
-                const column = table.columns[col]!;
+            const chain = chains[index];
+            if (!chain) continue;
+            const { rows, at } = chain;
+            const cells: Cell[] = [];
+            for (const column of table.columns) {
                 const row = rows[rows.length - 1 - column.rowsUp];
                 if (!row) throw new Error(`Baris induk ${at} tidak ada.`);
-                cells[col] = cell(column, row, at);
+                cells.push(cell(column, row, at));
             }
-            out[index] = cells;
+            out.push(cells);
             if ((index + 1) % yieldBatch === 0) await yieldTick();
         }
         tables.set(table.name, out);

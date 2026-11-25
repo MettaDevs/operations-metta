@@ -143,19 +143,13 @@ describe.skipIf(!process.env.DB_HOST)('report printing', () => {
     });
 
     test('waiting on the PDF renderer does not hold the database connection', async () => {
-        let markReached!: () => void;
-        let finishRender!: () => void;
-        const reached = new Promise<void>((resolve) => {
-            markReached = resolve;
-        });
-        const allowFinish = new Promise<void>((resolve) => {
-            finishRender = resolve;
-        });
+        const reached = Promise.withResolvers<undefined>();
+        const allowFinish = Promise.withResolvers<undefined>();
         const renderer = Bun.serve({
             port: 0,
             async fetch() {
-                markReached();
-                await allowFinish;
+                reached.resolve(undefined);
+                await allowFinish.promise;
                 return new Response('%PDF-1.4\n%%EOF\n', {
                     status: 200,
                     headers: { 'content-type': 'application/pdf' },
@@ -172,17 +166,17 @@ describe.skipIf(!process.env.DB_HOST)('report printing', () => {
                 single,
             );
             const printing = reader.get(receipt(paymentId, 'format=pdf'));
-            await reached;
+            await reached.promise;
             const shell = await reader.get('/api/v1/shell');
             expect(shell.status).toBe(200);
-            finishRender();
+            allowFinish.resolve(undefined);
             const pdf = await printing;
             expect(pdf.status).toBe(200);
             expect(pdf.headers.get('content-type')).toBe('application/pdf');
         } finally {
-            finishRender();
+            allowFinish.resolve(undefined);
             await single.close();
-            renderer.stop(true);
+            await renderer.stop(true);
         }
     });
 

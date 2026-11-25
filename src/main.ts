@@ -207,8 +207,6 @@ export const router = {
 export type Router = typeof router;
 
 export function createApplication(config: Config) {
-    // Pool database runtime: peta alamat, dan data lingkungan yang memakai database bersama. Lingkungan dengan
-    // database sendiri mendapat pool-nya saat pertama kali dibuka.
     const pool = createPool(config);
     const maxEnvironmentPools = Math.max(
         2,
@@ -252,9 +250,28 @@ export function createApplication(config: Config) {
         environmentPools.set(databaseName, entry);
         return entry;
     }
-    function poolForDatabase(databaseName: string | null) {
-        if (!databaseName) return pool;
-        return poolEntry(databaseName).sql;
+    async function withEnvironmentPool<T>(
+        databaseName: string | null,
+        work: (sql: ReturnType<typeof createPool>) => Promise<T>,
+    ): Promise<T> {
+        if (!databaseName) return work(pool);
+        if (
+            !environmentPools.has(databaseName) &&
+            environmentPools.size >= maxEnvironmentPools
+        )
+            await evictIdlePools(maxEnvironmentPools - 1);
+        const entry = poolEntry(databaseName);
+        entry.active++;
+        try {
+            return await work(entry.sql);
+        } finally {
+            entry.active--;
+            if (
+                entry.active === 0 &&
+                environmentPools.size > maxEnvironmentPools
+            )
+                void evictIdlePools();
+        }
     }
     async function reserveFor(route: EnvironmentRoute | null) {
         const databaseName = route?.database_name ?? null;
@@ -289,7 +306,7 @@ export function createApplication(config: Config) {
         }
     }
     const sso = config.sso
-        ? new Sso(config.sso, config, pool, poolForDatabase)
+        ? new Sso(config.sso, config, pool, withEnvironmentPool)
         : null;
     const json = (status: number, body: object) =>
         Response.json(body, {
@@ -349,18 +366,29 @@ export function createApplication(config: Config) {
                     address.environment,
                 );
                 if (found) {
+                    const previous = cached?.route.database_name ?? null;
                     routeCache.set(key, {
                         route: found,
                         expiresAt: now + routeCacheTtlMs,
                     });
+                    if (previous && previous !== found.database_name) {
+                        const stillReferenced = [...routeCache.values()].some(
+                            (entry) =>
+                                entry.expiresAt > now &&
+                                entry.route.database_name === previous,
+                        );
+                        if (!stillReferenced)
+                            closeEnvironmentPoolIfIdle(previous);
+                    }
                     return found;
                 }
                 routeCache.delete(key);
                 if (cached) {
                     const stillReferenced = [...routeCache.values()].some(
                         (entry) =>
+                            entry.expiresAt > now &&
                             entry.route.database_name ===
-                            cached.route.database_name,
+                                cached.route.database_name,
                     );
                     if (!stillReferenced)
                         closeEnvironmentPoolIfIdle(cached.route.database_name);
@@ -439,16 +467,21 @@ export function createApplication(config: Config) {
             let session: Session | undefined;
             let released = false;
             let savedCookies: string[] | undefined;
-            const releaseDb = async () => {
+            const releaseConnection = async (saveSession: boolean) => {
                 if (released) return;
                 released = true;
                 try {
-                    if (session) savedCookies = await session.save();
+                    if (saveSession && session)
+                        savedCookies = await session.save();
                 } finally {
-                    await db.actor(null);
-                    lease.done();
+                    try {
+                        await db.actor(null);
+                    } finally {
+                        lease.done();
+                    }
                 }
             };
+            const releaseDb = () => releaseConnection(true);
             let response: Response;
             try {
                 session = await Session.open(
@@ -517,11 +550,7 @@ export function createApplication(config: Config) {
                     );
                 }
             } finally {
-                if (!released) {
-                    released = true;
-                    await db.actor(null);
-                    lease.done();
-                }
+                await releaseConnection(false);
             }
             response.headers.set('Cache-Control', 'no-cache, private');
             response.headers.set(correlationHeader, db.correlationId);

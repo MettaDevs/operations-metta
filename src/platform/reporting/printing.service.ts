@@ -440,6 +440,7 @@ export class Printing {
                 );
             }
             case 'xlsx': {
+                await this.context.releaseDb?.();
                 const shape = reportShape(report.fields);
                 const values = { ...record.values, ...engineValues(engine) };
                 if (workbookRowCount(shape, values) > maxWorkbookRows)
@@ -449,7 +450,6 @@ export class Printing {
                         `Data laporan ini lebih dari ${formatDecimal(String(maxWorkbookRows), 'id')} baris dan terlalu besar untuk diunduh langsung. Persempit periode atau saringannya.`,
                     );
                 const formats = cellFormats(documentLocale);
-                await this.context.releaseDb?.();
                 const data = await workbookDataAsync(
                     shape,
                     values,
