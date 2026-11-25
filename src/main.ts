@@ -256,6 +256,11 @@ export function createApplication(config: Config) {
     }
     // Alamat di bawah domain dasar yang tidak menunjuk lingkungan tercatat dijawab 404, begitu pula alamat lain saat
     // domain dasar diisi, supaya tidak ada request yang jatuh ke database runtime tanpa tenant.
+    const routeCacheTtlMs = 5_000;
+    const routeCache = new Map<
+        string,
+        { route: EnvironmentRoute; expiresAt: number }
+    >();
     async function resolve(
         request: Request,
     ): Promise<EnvironmentRoute | null | 'not-found'> {
@@ -270,14 +275,26 @@ export function createApplication(config: Config) {
                 return 'not-found';
             case 'unknown':
                 return 'not-found';
-            case 'environment':
-                return (
-                    (await findRoute(
-                        pool,
-                        address.tenantSlug,
-                        address.environment,
-                    )) ?? 'not-found'
+            case 'environment': {
+                const key = `${address.tenantSlug}:${address.environment}`;
+                const now = Date.now();
+                const cached = routeCache.get(key);
+                if (cached && cached.expiresAt > now) return cached.route;
+                const found = await findRoute(
+                    pool,
+                    address.tenantSlug,
+                    address.environment,
                 );
+                if (found) {
+                    routeCache.set(key, {
+                        route: found,
+                        expiresAt: now + routeCacheTtlMs,
+                    });
+                    return found;
+                }
+                routeCache.delete(key);
+                return 'not-found';
+            }
             default: {
                 const unknown: never = address;
                 throw new Error(`Alamat tidak dikenal: ${String(unknown)}`);
