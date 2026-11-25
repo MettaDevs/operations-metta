@@ -207,70 +207,175 @@ export const router = {
 export type Router = typeof router;
 
 export function createApplication(config: Config) {
+    type PoolEntry = {
+        sql: ReturnType<typeof createPool>;
+        active: number;
+        openSlots: number;
+        draining: boolean;
+    };
     const pool = createPool(config);
-    const maxEnvironmentPools = Math.max(
-        2,
-        Math.floor((80 - config.DB_POOL_SIZE) / config.DB_POOL_SIZE),
+    const maxEnvironmentSlots = Math.max(
+        config.DB_POOL_SIZE,
+        80 - config.DB_POOL_SIZE,
     );
-    const environmentPools = new Map<
-        string,
-        { sql: ReturnType<typeof createPool>; active: number }
-    >();
-    async function evictIdlePools(limit = maxEnvironmentPools): Promise<void> {
-        const closing: Promise<void>[] = [];
+    let usedEnvironmentSlots = 0;
+    const environmentPools = new Map<string, PoolEntry>();
+    const poolWaiters: (() => void)[] = [];
+    let evicting: Promise<void> | null = null;
+    const wakeWaiters = () => {
+        while (poolWaiters.length) poolWaiters.shift()?.();
+    };
+    const waitForSlot = () =>
+        new Promise<void>((resolve) => {
+            poolWaiters.push(resolve);
+        });
+    const hasIdlePool = (exclude?: string) => {
+        for (const [name, entry] of environmentPools)
+            if (name !== exclude && entry.active === 0) return true;
+        return false;
+    };
+    const markLruDraining = (exclude?: string) => {
+        for (const entry of environmentPools.values())
+            if (entry.draining) return;
         for (const [name, entry] of environmentPools) {
-            if (environmentPools.size <= limit) break;
-            if (entry.active > 0) continue;
-            environmentPools.delete(name);
-            closing.push(entry.sql.end({ timeout: 2 }).catch(() => undefined));
+            if (name === exclude) continue;
+            entry.draining = true;
+            return;
         }
-        if (closing.length) await Promise.all(closing);
+    };
+    async function evictIdleForSlots(needed: number): Promise<void> {
+        if (evicting) {
+            await evicting;
+            return;
+        }
+        const run = async () => {
+            const victims: [string, PoolEntry][] = [];
+            let planned = 0;
+            for (const [name, entry] of environmentPools) {
+                if (
+                    usedEnvironmentSlots - planned + needed <=
+                    maxEnvironmentSlots
+                )
+                    break;
+                if (entry.active > 0) continue;
+                environmentPools.delete(name);
+                victims.push([name, entry]);
+                planned += entry.openSlots;
+            }
+            if (!victims.length) return;
+            await Promise.all(
+                victims.map(([, entry]) =>
+                    entry.sql.end({ timeout: 2 }).catch(() => undefined),
+                ),
+            );
+            usedEnvironmentSlots -= planned;
+            wakeWaiters();
+        };
+        evicting = run().finally(() => {
+            evicting = null;
+        });
+        await evicting;
     }
     function closeEnvironmentPoolIfIdle(databaseName: string | null): void {
         if (!databaseName) return;
         const entry = environmentPools.get(databaseName);
         if (!entry || entry.active > 0) return;
         environmentPools.delete(databaseName);
-        void entry.sql.end({ timeout: 2 }).catch(() => undefined);
+        void entry.sql
+            .end({ timeout: 2 })
+            .catch(() => undefined)
+            .finally(() => {
+                usedEnvironmentSlots -= entry.openSlots;
+                wakeWaiters();
+            });
     }
-    function poolEntry(databaseName: string) {
-        let entry = environmentPools.get(databaseName);
-        if (entry) {
-            environmentPools.delete(databaseName);
-            environmentPools.set(databaseName, entry);
-            return entry;
+    async function acquireEnvironmentEntry(
+        databaseName: string,
+    ): Promise<PoolEntry> {
+        for (;;) {
+            const existing = environmentPools.get(databaseName);
+            if (existing && !existing.draining) {
+                if (existing.active < existing.openSlots) {
+                    environmentPools.delete(databaseName);
+                    environmentPools.set(databaseName, existing);
+                    existing.active++;
+                    return existing;
+                }
+                if (existing.openSlots < config.DB_POOL_SIZE) {
+                    if (usedEnvironmentSlots + 1 <= maxEnvironmentSlots) {
+                        environmentPools.delete(databaseName);
+                        environmentPools.set(databaseName, existing);
+                        existing.openSlots++;
+                        usedEnvironmentSlots++;
+                        existing.active++;
+                        return existing;
+                    }
+                    if (hasIdlePool(databaseName)) {
+                        await evictIdleForSlots(1);
+                        continue;
+                    }
+                    markLruDraining(databaseName);
+                    await waitForSlot();
+                    continue;
+                }
+                await waitForSlot();
+                continue;
+            }
+            if (!existing) {
+                if (usedEnvironmentSlots + 1 <= maxEnvironmentSlots) {
+                    const entry: PoolEntry = {
+                        sql: createPool({
+                            ...config,
+                            DB_DATABASE: databaseName,
+                        }),
+                        active: 1,
+                        openSlots: 1,
+                        draining: false,
+                    };
+                    usedEnvironmentSlots++;
+                    environmentPools.set(databaseName, entry);
+                    return entry;
+                }
+                if (hasIdlePool()) {
+                    await evictIdleForSlots(1);
+                    continue;
+                }
+                markLruDraining();
+                await waitForSlot();
+                continue;
+            }
+            await waitForSlot();
         }
-        entry = {
-            sql: createPool({
-                ...config,
-                DB_DATABASE: databaseName,
-            }),
-            active: 0,
-        };
-        environmentPools.set(databaseName, entry);
-        return entry;
+    }
+    function releaseEnvironmentEntry(name: string, entry: PoolEntry): void {
+        entry.active--;
+        if (
+            entry.active === 0 &&
+            entry.draining &&
+            environmentPools.get(name) === entry
+        ) {
+            environmentPools.delete(name);
+            void entry.sql
+                .end({ timeout: 2 })
+                .catch(() => undefined)
+                .finally(() => {
+                    usedEnvironmentSlots -= entry.openSlots;
+                    wakeWaiters();
+                });
+            return;
+        }
+        wakeWaiters();
     }
     async function withEnvironmentPool<T>(
         databaseName: string | null,
         work: (sql: ReturnType<typeof createPool>) => Promise<T>,
     ): Promise<T> {
         if (!databaseName) return work(pool);
-        if (
-            !environmentPools.has(databaseName) &&
-            environmentPools.size >= maxEnvironmentPools
-        )
-            await evictIdlePools(maxEnvironmentPools - 1);
-        const entry = poolEntry(databaseName);
-        entry.active++;
+        const entry = await acquireEnvironmentEntry(databaseName);
         try {
             return await work(entry.sql);
         } finally {
-            entry.active--;
-            if (
-                entry.active === 0 &&
-                environmentPools.size > maxEnvironmentPools
-            )
-                void evictIdlePools();
+            releaseEnvironmentEntry(databaseName, entry);
         }
     }
     async function reserveFor(route: EnvironmentRoute | null) {
@@ -279,29 +384,18 @@ export function createApplication(config: Config) {
             const connection = await pool.reserve();
             return { connection, done: () => connection.release() };
         }
-        if (
-            !environmentPools.has(databaseName) &&
-            environmentPools.size >= maxEnvironmentPools
-        )
-            await evictIdlePools(maxEnvironmentPools - 1);
-        const entry = poolEntry(databaseName);
-        entry.active++;
+        const entry = await acquireEnvironmentEntry(databaseName);
         try {
             const connection = await entry.sql.reserve();
             return {
                 connection,
                 done: () => {
                     connection.release();
-                    entry.active--;
-                    if (
-                        entry.active === 0 &&
-                        environmentPools.size > maxEnvironmentPools
-                    )
-                        void evictIdlePools();
+                    releaseEnvironmentEntry(databaseName, entry);
                 },
             };
         } catch (error) {
-            entry.active--;
+            releaseEnvironmentEntry(databaseName, entry);
             throw error;
         }
     }
