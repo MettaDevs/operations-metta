@@ -141,6 +141,7 @@ export class Session {
         private readonly valkey: ValkeySessions | null,
         // Id yang sesinya dimuat dari penyimpanan di request ini, atau null bila sesinya lahir di request ini.
         private readonly storedId: string | null,
+        private readonly storedPayload: string | null,
         public id: string,
         public data: z.infer<typeof sessionSchema>,
         public user: z.infer<typeof userSchema> | null,
@@ -181,6 +182,7 @@ export class Session {
         // id yang sudah dihapus logout tidak pernah dibuat ulang oleh request lain yang masih membawa cookie lamanya.
         let data: z.infer<typeof sessionSchema> = { _token: randomToken() };
         let storedId: string | null = null;
+        let storedPayload: string | null = null;
         if (sessionId && /^[A-Za-z0-9]{40}$/.test(sessionId)) {
             const payload = await this.payload(db, config, valkey, sessionId);
             if (payload !== null) {
@@ -193,6 +195,9 @@ export class Session {
                     if (parsed.success) {
                         data = parsed.data;
                         storedId = sessionId;
+                        storedPayload = Buffer.from(
+                            JSON.stringify(data),
+                        ).toString('base64');
                     }
                 } catch {
                     // Payload yang rusak dibaca sebagai sesi baru.
@@ -222,6 +227,7 @@ export class Session {
             cipher,
             valkey,
             storedId,
+            storedPayload,
             storedId ?? randomToken(),
             data,
             user ?? null,
@@ -476,10 +482,16 @@ export class Session {
         payload: string,
         existing: boolean,
     ): Promise<boolean> {
+        const touchOnly =
+            existing &&
+            payload === this.storedPayload &&
+            !this.db.inTransaction;
         const written = await this.db.execute(
-            existing
-                ? 'update sessions set user_id=$2,ip_address=$3,user_agent=$4,payload=$5,last_activity=$6 where id=$1'
-                : 'insert into sessions(id,user_id,ip_address,user_agent,payload,last_activity) values($1,$2,$3,$4,$5,$6)',
+            touchOnly
+                ? "update sessions set user_id=$2,ip_address=$3,user_agent=$4,payload=$5,last_activity=$6 where id=$1 and set_config('synchronous_commit','off',true)='off'"
+                : existing
+                  ? 'update sessions set user_id=$2,ip_address=$3,user_agent=$4,payload=$5,last_activity=$6 where id=$1'
+                  : 'insert into sessions(id,user_id,ip_address,user_agent,payload,last_activity) values($1,$2,$3,$4,$5,$6)',
             [
                 this.id,
                 this.user?.id ?? null,
@@ -494,7 +506,9 @@ export class Session {
             this.config.SESSION_LOTTERY_HITS
         ) {
             await this.db.execute(
-                'delete from sessions where last_activity<$1',
+                this.db.inTransaction
+                    ? 'delete from sessions where last_activity<$1'
+                    : "delete from sessions where last_activity<$1 and set_config('synchronous_commit','off',true)='off'",
                 [
                     Math.floor(Date.now() / 1000) -
                         this.config.SESSION_LIFETIME * 60,
