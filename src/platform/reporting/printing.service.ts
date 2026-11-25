@@ -430,10 +430,11 @@ export class Printing {
                     ),
                 };
                 const docx = fillDocx(layout.document, view);
+                if (output === 'docx')
+                    return attachment(docx, record.fileName, output);
+                await this.context.releaseDb?.();
                 return attachment(
-                    output === 'docx'
-                        ? docx
-                        : await this.pdf(docx, record.fileName),
+                    await this.pdf(docx, record.fileName),
                     record.fileName,
                     output,
                 );

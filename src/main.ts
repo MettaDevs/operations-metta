@@ -347,6 +347,18 @@ export function createApplication(config: Config) {
                 requestCorrelationId(request),
             );
             let session: Session | undefined;
+            let released = false;
+            let savedCookies: string[] | undefined;
+            const releaseDb = async () => {
+                if (released) return;
+                released = true;
+                try {
+                    if (session) savedCookies = await session.save();
+                } finally {
+                    await db.actor(null);
+                    connection.release();
+                }
+            };
             let response: Response;
             try {
                 session = await Session.open(
@@ -362,6 +374,7 @@ export function createApplication(config: Config) {
                     session,
                     sso,
                     renderer: config.renderer,
+                    releaseDb,
                     request,
                     errorHeaders: {},
                 };
@@ -380,7 +393,7 @@ export function createApplication(config: Config) {
                     ...context.errorHeaders,
                 }))
                     response.headers.set(name, value);
-                for (const cookie of await session.save())
+                for (const cookie of savedCookies ?? (await session.save()))
                     response.headers.append('Set-Cookie', cookie);
             } catch (error) {
                 if (error instanceof HttpFailure) {
@@ -414,8 +427,11 @@ export function createApplication(config: Config) {
                     );
                 }
             } finally {
-                await db.actor(null);
-                connection.release();
+                if (!released) {
+                    released = true;
+                    await db.actor(null);
+                    connection.release();
+                }
             }
             response.headers.set('Cache-Control', 'no-cache, private');
             response.headers.set(correlationHeader, db.correlationId);
