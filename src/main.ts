@@ -216,7 +216,7 @@ export function createApplication(config: Config) {
     const pool = createPool(config);
     const maxEnvironmentSlots = Math.max(
         config.DB_POOL_SIZE,
-        80 - config.DB_POOL_SIZE,
+        config.DB_MAX_CONNECTIONS - config.DB_POOL_SIZE,
     );
     let usedEnvironmentSlots = 0;
     const environmentPools = new Map<string, PoolEntry>();

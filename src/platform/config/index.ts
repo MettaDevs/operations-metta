@@ -34,6 +34,7 @@ const environmentSchema = z.object({
     SESSION_LOTTERY_HITS: z.coerce.number().int().min(0).default(2),
     SESSION_LOTTERY_OUT_OF: z.coerce.number().int().positive().default(100),
     DB_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
+    DB_MAX_CONNECTIONS: z.coerce.number().int().min(1).max(1000).default(80),
     TRACE_FILE: z.string().optional(),
     SESSION_BACKEND: z.enum(['database', 'valkey']).default('database'),
     VALKEY_HOST: z.string().min(1).default('valkey'),
