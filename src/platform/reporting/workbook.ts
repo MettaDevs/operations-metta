@@ -192,6 +192,12 @@ function rowChains(root: object, path: readonly string[]): RowChain[] {
     return chains;
 }
 
+const yieldBatch = 2_000;
+const yieldTick = () =>
+    new Promise<void>((resolve) => {
+        setImmediate(resolve);
+    });
+
 export function workbookData(
     shape: WorkbookShape,
     values: unknown,
@@ -224,6 +230,44 @@ export function workbookData(
             ]),
         ),
     };
+}
+
+export async function workbookDataAsync(
+    shape: WorkbookShape,
+    values: unknown,
+    locale: Locale,
+): Promise<WorkbookData> {
+    const root = recordValue(values, '');
+    const cell = (column: WorkbookColumn, row: object, at: string) =>
+        cellOf(
+            column.spec,
+            Reflect.get(row, column.fieldKey),
+            at ? `${at}.${column.fieldKey}` : column.fieldKey,
+            locale,
+            column.words,
+        );
+    const names = new Map(
+        shape.names.map((name) => [name.name, cell(name, root, '')]),
+    );
+    const tables = new Map<string, Cell[][]>();
+    for (const table of shape.tables) {
+        const chains = rowChains(root, table.path);
+        const out: Cell[][] = new Array<Cell[]>(chains.length);
+        for (let index = 0; index < chains.length; index++) {
+            const { rows, at } = chains[index]!;
+            const cells: Cell[] = new Array<Cell>(table.columns.length);
+            for (let col = 0; col < table.columns.length; col++) {
+                const column = table.columns[col]!;
+                const row = rows[rows.length - 1 - column.rowsUp];
+                if (!row) throw new Error(`Baris induk ${at} tidak ada.`);
+                cells[col] = cell(column, row, at);
+            }
+            out[index] = cells;
+            if ((index + 1) % yieldBatch === 0) await yieldTick();
+        }
+        tables.set(table.name, out);
+    }
+    return { names, tables };
 }
 
 export function workbookRowCount(shape: WorkbookShape, values: unknown) {

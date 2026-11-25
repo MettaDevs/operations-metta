@@ -1,3 +1,4 @@
+import { deflateRaw } from 'node:zlib';
 import PizZip from 'pizzip';
 import type { Cell, Locale } from './format.ts';
 import {
@@ -282,6 +283,95 @@ class Package {
             compression: 'DEFLATE',
         });
     }
+
+    async bytesAsync(): Promise<Uint8Array> {
+        const encoder = new TextEncoder();
+        const entries = await Promise.all(
+            this.paths().map(async (path) => {
+                const file = this.zip.file(path);
+                const raw = file ? file.asUint8Array() : new Uint8Array(0);
+                const name = encoder.encode(path);
+                const crc = Bun.hash.crc32(raw) >>> 0;
+                const compressed = await deflateRawAsync(raw);
+                return { name, rawLength: raw.byteLength, crc, compressed };
+            }),
+        );
+        return buildZip(entries);
+    }
+}
+
+const yieldBatch = 2_000;
+const yieldTick = () =>
+    new Promise<void>((resolve) => {
+        setImmediate(resolve);
+    });
+
+function deflateRawAsync(raw: Uint8Array): Promise<Uint8Array> {
+    return new Promise((resolve, reject) => {
+        deflateRaw(raw, (error, result) => {
+            if (error) reject(error);
+            else resolve(new Uint8Array(result));
+        });
+    });
+}
+
+function buildZip(
+    entries: readonly {
+        name: Uint8Array;
+        rawLength: number;
+        crc: number;
+        compressed: Uint8Array;
+    }[],
+): Uint8Array {
+    let localSize = 0;
+    let centralSize = 0;
+    for (const entry of entries) {
+        localSize += 30 + entry.name.byteLength + entry.compressed.byteLength;
+        centralSize += 46 + entry.name.byteLength;
+    }
+    const output = new Uint8Array(localSize + centralSize + 22);
+    const view = new DataView(output.buffer);
+    let offset = 0;
+    const offsets: number[] = [];
+    for (const entry of entries) {
+        offsets.push(offset);
+        view.setUint32(offset, 0x04034b50, true);
+        view.setUint16(offset + 4, 20, true);
+        view.setUint16(offset + 6, 0x0800, true);
+        view.setUint16(offset + 8, 8, true);
+        view.setUint32(offset + 14, entry.crc, true);
+        view.setUint32(offset + 18, entry.compressed.byteLength, true);
+        view.setUint32(offset + 22, entry.rawLength, true);
+        view.setUint16(offset + 26, entry.name.byteLength, true);
+        offset += 30;
+        output.set(entry.name, offset);
+        offset += entry.name.byteLength;
+        output.set(entry.compressed, offset);
+        offset += entry.compressed.byteLength;
+    }
+    const centralStart = offset;
+    for (let index = 0; index < entries.length; index++) {
+        const entry = entries[index]!;
+        view.setUint32(offset, 0x02014b50, true);
+        view.setUint16(offset + 4, 20, true);
+        view.setUint16(offset + 6, 20, true);
+        view.setUint16(offset + 8, 0x0800, true);
+        view.setUint16(offset + 10, 8, true);
+        view.setUint32(offset + 16, entry.crc, true);
+        view.setUint32(offset + 20, entry.compressed.byteLength, true);
+        view.setUint32(offset + 24, entry.rawLength, true);
+        view.setUint16(offset + 28, entry.name.byteLength, true);
+        view.setUint32(offset + 42, offsets[index]!, true);
+        offset += 46;
+        output.set(entry.name, offset);
+        offset += entry.name.byteLength;
+    }
+    view.setUint32(offset, 0x06054b50, true);
+    view.setUint16(offset + 8, entries.length, true);
+    view.setUint16(offset + 10, entries.length, true);
+    view.setUint32(offset + 12, centralSize, true);
+    view.setUint32(offset + 16, centralStart, true);
+    return output;
 }
 
 type SheetEntry = {
@@ -521,31 +611,63 @@ function tableRange(table: WorkbookTable, rows: number): string {
     return `A1:${columnName(table.columns.length - 1)}${Math.max(rows, 1) + 1}`;
 }
 
+function rowXml(
+    rowNumber: number,
+    cells: readonly Cell[],
+    columns: readonly string[],
+    styles: EngineStyles,
+): string {
+    let line = `<row r="${rowNumber}">`;
+    for (let col = 0; col < cells.length; col++) {
+        const cell = cells[col];
+        if (!cell || cell.kind === 'empty') continue;
+        line += cellXml(
+            `${columns[col] ?? columnName(col)}${rowNumber}`,
+            cell,
+            styles,
+        );
+    }
+    return `${line}</row>`;
+}
+
 function tableSheetData(
     table: WorkbookTable,
     rows: readonly (readonly Cell[])[],
     styles: EngineStyles,
 ): string {
+    const columns = table.columns.map((_, index) => columnName(index));
     const header = table.columns
         .map((column, index) =>
-            textCell(`${columnName(index)}1`, column.name, styles.general),
+            textCell(`${columns[index]!}1`, column.name, styles.general),
         )
         .join('');
-    const body = rows
-        .map(
-            (cells, index) =>
-                `<row r="${index + 2}">${cells
-                    .map((cell, column) =>
-                        cellXml(
-                            `${columnName(column)}${index + 2}`,
-                            cell,
-                            styles,
-                        ),
-                    )
-                    .join('')}</row>`,
+    const parts = new Array<string>(rows.length + 2);
+    parts[0] = `<sheetData><row r="1">${header}</row>`;
+    for (let index = 0; index < rows.length; index++)
+        parts[index + 1] = rowXml(index + 2, rows[index]!, columns, styles);
+    parts[rows.length + 1] = '</sheetData>';
+    return parts.join('');
+}
+
+async function tableSheetDataAsync(
+    table: WorkbookTable,
+    rows: readonly (readonly Cell[])[],
+    styles: EngineStyles,
+): Promise<string> {
+    const columns = table.columns.map((_, index) => columnName(index));
+    const header = table.columns
+        .map((column, index) =>
+            textCell(`${columns[index]!}1`, column.name, styles.general),
         )
         .join('');
-    return `<sheetData><row r="1">${header}</row>${body}</sheetData>`;
+    const parts = new Array<string>(rows.length + 2);
+    parts[0] = `<sheetData><row r="1">${header}</row>`;
+    for (let index = 0; index < rows.length; index++) {
+        parts[index + 1] = rowXml(index + 2, rows[index]!, columns, styles);
+        if ((index + 1) % yieldBatch === 0) await yieldTick();
+    }
+    parts[rows.length + 1] = '</sheetData>';
+    return parts.join('');
 }
 
 function tableColumnsXml(
@@ -868,6 +990,56 @@ function refreshDerived(
     book.pack.unrelate(book.workbookPath, 'calcChain');
 }
 
+async function writeTablesAsync(
+    book: Book,
+    shape: WorkbookShape,
+    data: WorkbookData,
+    styles: EngineStyles,
+): Promise<Set<string>> {
+    const tables = new Map(
+        book.tables().map((table) => [table.name.toLowerCase(), table]),
+    );
+    const owned = new Set<string>();
+    for (const table of shape.tables) {
+        const rows = data.tables.get(table.name) ?? [];
+        const range = tableRange(table, rows.length);
+        const sheetData = await tableSheetDataAsync(table, rows, styles);
+        const found = tables.get(table.name.toLowerCase());
+        if (!found) {
+            const tablePath = book.pack.freePath(
+                (index) => `xl/tables/table${index}.xml`,
+            );
+            book.pack.write(
+                tablePath,
+                newTableXml(book.nextTableId(), table, range),
+            );
+            book.pack.declare(tablePath, contentType('table'));
+            const sheet = book.addSheet(table.name, '', true);
+            const relation = book.pack.relate(sheet.path, 'table', tablePath);
+            book.pack.write(
+                sheet.path,
+                tableSheetXml(sheetData, range, relation),
+            );
+            owned.add(sheet.path);
+            continue;
+        }
+        owned.add(found.sheet.path);
+        book.pack.write(
+            found.sheet.path,
+            replaceSheetData(
+                book.pack.read(found.sheet.path),
+                sheetData,
+                range,
+            ),
+        );
+        book.pack.write(
+            found.path,
+            rewrittenTableXml(book.pack.read(found.path), table, range),
+        );
+    }
+    return owned;
+}
+
 export function fillWorkbook(
     layout: Uint8Array,
     shape: WorkbookShape,
@@ -884,6 +1056,24 @@ export function fillWorkbook(
     refreshDerived(book, owned, ranges);
     book.pack.write(book.workbookPath, book.workbook);
     return book.pack.bytes();
+}
+
+export async function fillWorkbookAsync(
+    layout: Uint8Array,
+    shape: WorkbookShape,
+    data: WorkbookData,
+    formats: CellFormats,
+): Promise<Uint8Array> {
+    const book = new Book(new Package(new PizZip(layout)));
+    const ranges = tableRanges(book, shape);
+    const styles = engineStyles(book, formats);
+    const owned = await writeTablesAsync(book, shape, data, styles);
+    const info = writeInfoSheet(book, shape, data, styles);
+    owned.add(info.sheet.path);
+    book.workbook = requestRecalculation(writeNames(book.workbook, info.names));
+    refreshDerived(book, owned, ranges);
+    book.pack.write(book.workbookPath, book.workbook);
+    return book.pack.bytesAsync();
 }
 
 export type WorkbookRefusal =
