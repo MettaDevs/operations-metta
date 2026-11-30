@@ -46,7 +46,8 @@ export function wilsonLowerBound(
     const z2 = z * z;
     const denom = 1 + z2 / total;
     const center = p + z2 / (2 * total);
-    const radius = z * Math.sqrt((p * (1 - p)) / total + z2 / (4 * total * total));
+    const radius =
+        z * Math.sqrt((p * (1 - p)) / total + z2 / (4 * total * total));
     return (center - radius) / denom;
 }
 

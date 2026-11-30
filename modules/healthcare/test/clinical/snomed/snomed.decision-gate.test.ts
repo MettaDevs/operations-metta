@@ -148,8 +148,14 @@ describe('snomed.decision-gate', () => {
             reason: 'Lokasi belum jelas.',
             method: 'closed_pool_llm',
             candidates: [
-                { kode: '301717006', preferred_term: 'Right upper quadrant pain' },
-                { kode: '316981000119103', preferred_term: 'Pain of right upper arm' },
+                {
+                    kode: '301717006',
+                    preferred_term: 'Right upper quadrant pain',
+                },
+                {
+                    kode: '316981000119103',
+                    preferred_term: 'Pain of right upper arm',
+                },
             ],
         };
         const gatedReview = applyAnatomicalHallucinationGate(

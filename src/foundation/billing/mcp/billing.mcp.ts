@@ -1,4 +1,7 @@
-import { createExcelExport, type McpTool } from '../../../platform/mcp/index.ts';
+import {
+    createExcelExport,
+    type McpTool,
+} from '../../../platform/mcp/index.ts';
 import { z } from 'zod';
 
 const salesByTypeRowSchema = z.object({
@@ -76,7 +79,8 @@ export const billingMcpTools: McpTool[] = [
                 },
                 limit: {
                     type: 'integer',
-                    description: 'Jumlah maksimal top pasien (default 10, maks 50)',
+                    description:
+                        'Jumlah maksimal top pasien (default 10, maks 50)',
                 },
                 include_transactions: {
                     type: 'boolean',
@@ -175,7 +179,8 @@ export const billingMcpTools: McpTool[] = [
             );
 
             const wantExcel = Boolean(args.export_excel);
-            const includeTransactions = Boolean(args.include_transactions) || wantExcel;
+            const includeTransactions =
+                Boolean(args.include_transactions) || wantExcel;
             const dailyBreakdown = await db.rows(
                 dailySalesRowSchema,
                 `SELECT tanggal::text AS tanggal, COUNT(*)::int AS jumlah_transaksi, SUM(nilai)::numeric AS total_idr
@@ -212,7 +217,17 @@ export const billingMcpTools: McpTool[] = [
                     ? createExcelExport(
                           `penjualan-${dateFrom}-sd-${dateTo}.xlsx`,
                           'Penjualan Kasir',
-                          ['Tanggal', 'No. Bukti', 'No. Reg', 'Pasien', 'Tipe', 'Poli', 'Metode Bayar', 'Nilai (IDR)', 'Status'],
+                          [
+                              'Tanggal',
+                              'No. Bukti',
+                              'No. Reg',
+                              'Pasien',
+                              'Tipe',
+                              'Poli',
+                              'Metode Bayar',
+                              'Nilai (IDR)',
+                              'Status',
+                          ],
                           transactions.map((t) => [
                               t.tanggal,
                               t.no_bukti,
@@ -261,7 +276,8 @@ export const billingMcpTools: McpTool[] = [
             properties: {
                 pasien_id: {
                     type: 'string',
-                    description: 'UUID pasien dari hasil healthcare_patient_search',
+                    description:
+                        'UUID pasien dari hasil healthcare_patient_search',
                 },
             },
             required: ['pasien_id'],

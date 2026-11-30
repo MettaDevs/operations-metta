@@ -232,7 +232,9 @@ async function loadCompiledGlossary(
                 const codes = Array.from(
                     new Set(tenantRows.map((r) => r.snomed_code)),
                 );
-                const placeholders = codes.map((_, i) => `$${i + 1}`).join(', ');
+                const placeholders = codes
+                    .map((_, i) => `$${i + 1}`)
+                    .join(', ');
                 const verified = await referenceDb.rows(
                     verifiedCodeRowSchema,
                     `SELECT kode, preferred_term FROM sim_ref_snomed_finding WHERE kode IN (${placeholders})`,
@@ -767,9 +769,7 @@ export async function mapComplaintsWithAi(
     }
 
     const mirrorAdditional =
-        Boolean(chief) &&
-        Boolean(additional) &&
-        chiefNorm === additionalNorm;
+        Boolean(chief) && Boolean(additional) && chiefNorm === additionalNorm;
     const effectiveAdditional = mirrorAdditional ? '' : additional;
 
     const baseMcpUrl =
@@ -785,7 +785,7 @@ export async function mapComplaintsWithAi(
     const reasoningEffort =
         options.reasoningEffort !== undefined
             ? options.reasoningEffort
-            : (process.env.SNOMED_AI_REASONING_EFFORT?.trim() || 'none');
+            : process.env.SNOMED_AI_REASONING_EFFORT?.trim() || 'none';
 
     try {
         const res = await fetch(`${aiRuntimeUrl}/v1/chat`, {
@@ -804,7 +804,9 @@ export async function mapComplaintsWithAi(
                 max_steps: 4,
                 minimal_mode: true,
                 stop_after_tool: 'suggest_complaint_snomed_codes',
-                ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+                ...(reasoningEffort
+                    ? { reasoning_effort: reasoningEffort }
+                    : {}),
             }),
         });
 
@@ -1162,7 +1164,9 @@ function domainConfig(domain: SnomedClinicalDomain): {
             };
         default: {
             const exhaustive: never = domain;
-            throw new Error(`Unsupported SNOMED clinical domain: ${String(exhaustive)}`);
+            throw new Error(
+                `Unsupported SNOMED clinical domain: ${String(exhaustive)}`,
+            );
         }
     }
 }
@@ -1535,7 +1539,7 @@ export async function mapClinicalDomainWithAi(
     const reasoningEffort =
         options.reasoningEffort !== undefined
             ? options.reasoningEffort
-            : (process.env.SNOMED_AI_REASONING_EFFORT?.trim() || 'none');
+            : process.env.SNOMED_AI_REASONING_EFFORT?.trim() || 'none';
 
     try {
         const res = await fetch(`${aiRuntimeUrl}/v1/chat`, {
@@ -1554,7 +1558,9 @@ export async function mapClinicalDomainWithAi(
                 max_steps: 4,
                 minimal_mode: true,
                 stop_after_tool: 'suggest_clinical_domain_snomed_codes',
-                ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+                ...(reasoningEffort
+                    ? { reasoning_effort: reasoningEffort }
+                    : {}),
             }),
         });
 

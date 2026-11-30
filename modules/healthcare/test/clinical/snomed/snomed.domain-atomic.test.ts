@@ -218,7 +218,9 @@ describe('snomed.domain-atomic Layer 1 matcher', () => {
             'Rujukan ke poli penyakit dalam; Rencana rujukan',
             compiled,
         );
-        expect(internalMed.items.map((i) => i.snomed_code)).toEqual(['306110004']);
+        expect(internalMed.items.map((i) => i.snomed_code)).toEqual([
+            '306110004',
+        ]);
 
         const neuro = mapClinicalDomainTextWithGlossary(
             'education',
@@ -239,7 +241,9 @@ describe('snomed.domain-atomic Layer 1 matcher', () => {
             'Rencana rujukan',
             compiled,
         );
-        expect(genericOnly.items.map((i) => i.snomed_code)).toEqual(['3457005']);
+        expect(genericOnly.items.map((i) => i.snomed_code)).toEqual([
+            '3457005',
+        ]);
 
         const withHospital = detectCrossFieldSuggestions(
             'complaint',
@@ -471,7 +475,11 @@ describe('snomed.domain-atomic Layer 1 matcher', () => {
             'pasien mengeluh batuk , pilek rdang tenggorokan sejak kemarin riwayat demam',
         ]) {
             expect(
-                detectCrossFieldSuggestions('complaint', text, extendedCompiled),
+                detectCrossFieldSuggestions(
+                    'complaint',
+                    text,
+                    extendedCompiled,
+                ),
             ).toHaveLength(0);
         }
 
@@ -486,7 +494,11 @@ describe('snomed.domain-atomic Layer 1 matcher', () => {
             'KONTROL TENSI KAKI KIRISAKIT SEJAK SEBULAN',
         ]) {
             expect(
-                detectCrossFieldSuggestions('complaint', text, extendedCompiled),
+                detectCrossFieldSuggestions(
+                    'complaint',
+                    text,
+                    extendedCompiled,
+                ),
             ).toHaveLength(0);
         }
 

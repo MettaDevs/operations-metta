@@ -10,7 +10,10 @@ const normalizer = compileClinicalNormalizer(
         { short_form: 'dgn', expanded_form: 'dengan' },
         { short_form: 'mnum', expanded_form: 'minum' },
         { short_form: 'snh', expanded_form: 'stroke non hemoragik' },
-        { short_form: 'phbs', expanded_form: 'perilaku hidup bersih dan sehat' },
+        {
+            short_form: 'phbs',
+            expanded_form: 'perilaku hidup bersih dan sehat',
+        },
         { short_form: 'seefood', expanded_form: 'seafood' },
     ],
     [
@@ -35,7 +38,10 @@ const normalizer = compileClinicalNormalizer(
 describe('snomed.normalizer Layer 1A + 1B', () => {
     test('expands Indonesian clinical abbreviations and slash shorthand', () => {
         expect(
-            normalizeClinicalText('u/kontrol, mnum obat dgn teratur', normalizer),
+            normalizeClinicalText(
+                'u/kontrol, mnum obat dgn teratur',
+                normalizer,
+            ),
         ).toBe('untuk kontrol, minum obat dengan teratur');
         expect(normalizeClinicalText('riwayat SNH', normalizer)).toBe(
             'riwayat stroke non hemoragik',
@@ -53,9 +59,9 @@ describe('snomed.normalizer Layer 1A + 1B', () => {
         expect(normalizeClinicalText('ciproploxasin', normalizer)).toBe(
             'ciprofloxacin',
         );
-        expect(normalizeClinicalText('hidrrasi dan pemeiksaan', normalizer)).toBe(
-            'hidrasi dan pemeriksaan',
-        );
+        expect(
+            normalizeClinicalText('hidrrasi dan pemeiksaan', normalizer),
+        ).toBe('hidrasi dan pemeriksaan');
         expect(normalizeClinicalText('toksoplamosis', normalizer)).toBe(
             'toksoplasmosis',
         );

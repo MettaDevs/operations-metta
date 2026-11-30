@@ -516,18 +516,18 @@ describe('snomed.atomic glossary matcher', () => {
             'perdarahan (-)',
             compiled,
         );
-        expect(negatedBleed.items.map((i) => [i.snomed_code, i.assertion])).toEqual([
-            ['131148009', 'absent'],
-        ]);
+        expect(
+            negatedBleed.items.map((i) => [i.snomed_code, i.assertion]),
+        ).toEqual([['131148009', 'absent']]);
 
         const resolvedVomit = mapComplaintTextWithGlossary(
             'chief_complaint',
             'muntah muntah sudah berhenti',
             compiled,
         );
-        expect(resolvedVomit.items.map((i) => [i.snomed_code, i.assertion])).toEqual([
-            ['422400008', 'resolved'],
-        ]);
+        expect(
+            resolvedVomit.items.map((i) => [i.snomed_code, i.assertion]),
+        ).toEqual([['422400008', 'resolved']]);
 
         const uncontrolledSugar = mapComplaintTextWithGlossary(
             'chief_complaint',
@@ -558,7 +558,9 @@ describe('snomed.atomic glossary matcher', () => {
             'batuk (+) pilek (-)',
             compiled,
         );
-        expect(mixedPosNeg.items.map((i) => [i.snomed_code, i.assertion])).toEqual([
+        expect(
+            mixedPosNeg.items.map((i) => [i.snomed_code, i.assertion]),
+        ).toEqual([
             ['49727002', 'present'],
             ['64531003', 'absent'],
         ]);
@@ -734,12 +736,12 @@ describe('snomed.atomic glossary matcher', () => {
             compiled,
             norm,
         );
-        expect(
-            dryCough.items.map((i) => [i.snomed_code, i.assertion]),
-        ).toEqual([
-            ['49727002', 'present'],
-            ['386661006', 'absent'],
-        ]);
+        expect(dryCough.items.map((i) => [i.snomed_code, i.assertion])).toEqual(
+            [
+                ['49727002', 'present'],
+                ['386661006', 'absent'],
+            ],
+        );
 
         const sameCodeTemporalResolve = mapComplaintTextWithGlossary(
             'chief_complaint',
@@ -811,9 +813,7 @@ describe('snomed.atomic glossary matcher', () => {
             'demam tidak ada, mual dan muntah tidak ada',
             extraCompiled,
         );
-        expect(
-            conjNeg.items.map((i) => [i.snomed_code, i.assertion]),
-        ).toEqual([
+        expect(conjNeg.items.map((i) => [i.snomed_code, i.assertion])).toEqual([
             ['386661006', 'absent'],
             ['422587007', 'absent'],
             ['422400008', 'absent'],
@@ -902,9 +902,9 @@ describe('snomed.atomic glossary matcher', () => {
             'demam, BAK tidak ada masalah',
             extraCompiled,
         );
-        expect(
-            bakOk.items.some((i) => i.snomed_code === '248264000'),
-        ).toBe(false);
+        expect(bakOk.items.some((i) => i.snomed_code === '248264000')).toBe(
+            false,
+        );
 
         const poliCompiled = compileGlossary([
             ...extraCompiled.flatMap((g) => g.entries),
@@ -1026,8 +1026,10 @@ describe('snomed.atomic glossary matcher', () => {
             compiled,
         );
         expect(metaRes.unresolvedCount).toBe(0);
-        expect(metaRes.items.filter((i) => i.status === 'matched').map((i) => i.snomed_code)).toEqual([
-            '49727002',
-        ]);
+        expect(
+            metaRes.items
+                .filter((i) => i.status === 'matched')
+                .map((i) => i.snomed_code),
+        ).toEqual(['49727002']);
     });
 });

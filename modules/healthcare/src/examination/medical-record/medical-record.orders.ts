@@ -1206,7 +1206,12 @@ export class ExaminationOrders {
     // Baris diagnosa pemeriksaan menurut kode ICD-10-nya, dibaca sesudah diagnosa Simpan ini ditulis.
     private async diagnosisIds(
         recordId: string,
-    ): Promise<(icd10Id: string | null, allowPrimaryFallback?: boolean) => string | null> {
+    ): Promise<
+        (
+            icd10Id: string | null,
+            allowPrimaryFallback?: boolean,
+        ) => string | null
+    > {
         const rows = await this.db.rows(
             z.object({ id: z.string(), icd10_id: z.string() }),
             `select id, icd10_id from sim_tr_pemeriksaan_diagnosa

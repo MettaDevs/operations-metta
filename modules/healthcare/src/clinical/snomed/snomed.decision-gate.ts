@@ -102,14 +102,24 @@ export function matchAmbiguousClauseComplaint(
     const key = normalizeStandaloneKey(stripped);
     let rule = key ? ambiguousMap.get(key) : undefined;
     if (!rule) {
-        for (const phrase of ['masuk angin', 'panas dalam', 'keluhan lambung']) {
+        for (const phrase of [
+            'masuk angin',
+            'panas dalam',
+            'keluhan lambung',
+        ]) {
             if (key.includes(phrase)) {
                 rule = ambiguousMap.get(phrase);
                 if (rule) break;
             }
         }
     }
-    if (!rule && /\bradang\b/i.test(key) && !/\bradang\s+(?:tenggorokan|amandel|sendi|gusi|telinga|usus|paru|mata|kulit)\b/i.test(key)) {
+    if (
+        !rule &&
+        /\bradang\b/i.test(key) &&
+        !/\bradang\s+(?:tenggorokan|amandel|sendi|gusi|telinga|usus|paru|mata|kulit)\b/i.test(
+            key,
+        )
+    ) {
         const wordCount = key.split(/\s+/).filter(Boolean).length;
         if (wordCount <= 3) {
             rule = ambiguousMap.get('radang');
@@ -235,40 +245,57 @@ const ANATOMICAL_EVIDENCE_RULES: ReadonlyArray<{
     inputCueRe: RegExp;
 }> = [
     {
-        displayRe: /\b(?:quadrant|abdomen|abdominal|stomach|epigastric|belly|gastric)\b/i,
-        inputCueRe: /\b(?:perut|abdom\w*|lambung|maag\w*|magh?|ulu\s*hati|epigast\w*|mulas|mules|kembung|kuadran|stomach)\b/i,
+        displayRe:
+            /\b(?:quadrant|abdomen|abdominal|stomach|epigastric|belly|gastric)\b/i,
+        inputCueRe:
+            /\b(?:perut|abdom\w*|lambung|maag\w*|magh?|ulu\s*hati|epigast\w*|mulas|mules|kembung|kuadran|stomach)\b/i,
     },
     {
-        displayRe: /\b(?:upper\s+arm|forearm|arm|shoulder|elbow|wrist|hand|finger)\b/i,
-        inputCueRe: /\b(?:lengan|tangan|bahu|pundak|siku|pergelangan\s+tangan|jari|arm|hand|shoulder|elbow|wrist|finger)\b/i,
+        displayRe:
+            /\b(?:upper\s+arm|forearm|arm|shoulder|elbow|wrist|hand|finger)\b/i,
+        inputCueRe:
+            /\b(?:lengan|tangan|bahu|pundak|siku|pergelangan\s+tangan|jari|arm|hand|shoulder|elbow|wrist|finger)\b/i,
     },
     {
-        displayRe: /\b(?:tooth|teeth|dental|pulp|dentin|gingiv\w*|gum|gums|molar|incisor|jaw)\b/i,
-        inputCueRe: /\b(?:gigi\w*|gg|gusi|pulpa|geraham|taring|rahang|mahkota|akar|karies|caries|tambal|cabut|tooth|teeth|dental|gum|jaw)\b/i,
+        displayRe:
+            /\b(?:tooth|teeth|dental|pulp|dentin|gingiv\w*|gum|gums|molar|incisor|jaw)\b/i,
+        inputCueRe:
+            /\b(?:gigi\w*|gg|gusi|pulpa|geraham|taring|rahang|mahkota|akar|karies|caries|tambal|cabut|tooth|teeth|dental|gum|jaw)\b/i,
     },
     {
-        displayRe: /\b(?:lower\s+limb|leg|thigh|calf|knee|ankle|foot|feet|toe|heel)\b/i,
-        inputCueRe: /\b(?:kaki|tungkai|paha|betis|lutut?|tumit|pergelangan\s+kaki|telapak\s+kaki|leg|foot|knee|ankle|thigh|calf)\b/i,
+        displayRe:
+            /\b(?:lower\s+limb|leg|thigh|calf|knee|ankle|foot|feet|toe|heel)\b/i,
+        inputCueRe:
+            /\b(?:kaki|tungkai|paha|betis|lutut?|tumit|pergelangan\s+kaki|telapak\s+kaki|leg|foot|knee|ankle|thigh|calf)\b/i,
     },
     {
-        displayRe: /\b(?:chest|thorac\w*|cardiac|heart|lung|pulmon\w*|breast|mammary)\b/i,
-        inputCueRe: /\b(?:dada|jantung|paru|payudara|sesak|napas|nafas|batuk|chest|thorac\w*|cardiac|heart|lung|breast)\b/i,
+        displayRe:
+            /\b(?:chest|thorac\w*|cardiac|heart|lung|pulmon\w*|breast|mammary)\b/i,
+        inputCueRe:
+            /\b(?:dada|jantung|paru|payudara|sesak|napas|nafas|batuk|chest|thorac\w*|cardiac|heart|lung|breast)\b/i,
     },
     {
-        displayRe: /\b(?:eye|eyelid|ocular|periorbital|conjunctiv\w*|cornea|retina|visual|vision)\b/i,
-        inputCueRe: /\b(?:mata|kelopak|penglihatan|pandangan|kabur|buram|belek\w*|eye|ocular|vision|visual|conjunctiv\w*)\b/i,
+        displayRe:
+            /\b(?:eye|eyelid|ocular|periorbital|conjunctiv\w*|cornea|retina|visual|vision)\b/i,
+        inputCueRe:
+            /\b(?:mata|kelopak|penglihatan|pandangan|kabur|buram|belek\w*|eye|ocular|vision|visual|conjunctiv\w*)\b/i,
     },
     {
-        displayRe: /\b(?:ear|aural|otitis|tympanic|auditory|tinnitus|hearing)\b/i,
-        inputCueRe: /\b(?:telinga|kuping|pendengaran|berdenging|berdengung|congek|ear|otit\w*|aural|hearing)\b/i,
+        displayRe:
+            /\b(?:ear|aural|otitis|tympanic|auditory|tinnitus|hearing)\b/i,
+        inputCueRe:
+            /\b(?:telinga|kuping|pendengaran|berdenging|berdengung|congek|ear|otit\w*|aural|hearing)\b/i,
     },
     {
-        displayRe: /\b(?:throat|pharyn\w*|tonsil\w*|laryn\w*|swallow\w*|esophag\w*)\b/i,
-        inputCueRe: /\b(?:tenggorok\w*|amandel|tonsil\w*|telan|menelan|radang|serak|throat|pharyn\w*|swallow\w*)\b/i,
+        displayRe:
+            /\b(?:throat|pharyn\w*|tonsil\w*|laryn\w*|swallow\w*|esophag\w*)\b/i,
+        inputCueRe:
+            /\b(?:tenggorok\w*|amandel|tonsil\w*|telan|menelan|radang|serak|throat|pharyn\w*|swallow\w*)\b/i,
     },
     {
         displayRe: /\b(?:headache|migraine|head|scalp|forehead|temple)\b/i,
-        inputCueRe: /\b(?:kepala|kpl|pusing|migrain\w*|cephalg\w*|dahi|kening|pelipis|kulit\s+kepala|head|scalp)\b/i,
+        inputCueRe:
+            /\b(?:kepala|kpl|pusing|migrain\w*|cephalg\w*|dahi|kening|pelipis|kulit\s+kepala|head|scalp)\b/i,
     },
     {
         displayRe: /\b(?:neck|cervical|nuchal)\b/i,
@@ -276,11 +303,14 @@ const ANATOMICAL_EVIDENCE_RULES: ReadonlyArray<{
     },
     {
         displayRe: /\b(?:back|lumbar|spine|spinal|flank|buttock|gluteal)\b/i,
-        inputCueRe: /\b(?:punggung|pinggang|tulang\s+belakang|bokong|pantat|lbp|back|lumbar|spine)\b/i,
+        inputCueRe:
+            /\b(?:punggung|pinggang|tulang\s+belakang|bokong|pantat|lbp|back|lumbar|spine)\b/i,
     },
     {
-        displayRe: /\b(?:urin\w*|bladder|kidney|renal|pelvic|vagin\w*|uter\w*|prostat\w*|penis|scrot\w*|testic\w*)\b/i,
-        inputCueRe: /\b(?:kencing|kemih|bak|anyang|ginjal|panggul|vagina|keputihan|haid|mens\w*|rahim|prostat|urin\w*|bladder|kidney|pelvic)\b/i,
+        displayRe:
+            /\b(?:urin\w*|bladder|kidney|renal|pelvic|vagin\w*|uter\w*|prostat\w*|penis|scrot\w*|testic\w*)\b/i,
+        inputCueRe:
+            /\b(?:kencing|kemih|bak|anyang|ginjal|panggul|vagina|keputihan|haid|mens\w*|rahim|prostat|urin\w*|bladder|kidney|pelvic)\b/i,
     },
 ];
 
@@ -289,7 +319,10 @@ export function isHallucinatedOrganDisplay(
     fieldText: string,
 ): boolean {
     for (const rule of ANATOMICAL_EVIDENCE_RULES) {
-        if (rule.displayRe.test(displayText) && !rule.inputCueRe.test(fieldText)) {
+        if (
+            rule.displayRe.test(displayText) &&
+            !rule.inputCueRe.test(fieldText)
+        ) {
             return true;
         }
     }

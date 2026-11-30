@@ -28,12 +28,15 @@ function parseEntry(code: string, doc: string) {
         .map((t) => t.trim())
         .filter(Boolean);
     const fsn =
-        terms.find((t) => /\((?:finding|disorder|situation|event)\)$/.test(t)) ??
+        terms.find((t) =>
+            /\((?:finding|disorder|situation|event)\)$/.test(t),
+        ) ??
         terms[0] ??
         code;
     const preferred =
-        terms.find((t) => !/\((?:finding|disorder|situation|event)\)$/.test(t)) ??
-        fsn.replace(/\s*\((?:finding|disorder|situation|event)\)$/, '');
+        terms.find(
+            (t) => !/\((?:finding|disorder|situation|event)\)$/.test(t),
+        ) ?? fsn.replace(/\s*\((?:finding|disorder|situation|event)\)$/, '');
     const synonyms = terms.join('; ');
     const aliases = new Set<string>();
     for (const t of terms) {
@@ -61,7 +64,9 @@ const raw = corpusSchema.parse(JSON.parse(readFileSync(CORPUS_PATH, 'utf8')));
 const entries = raw.codes.map((code, idx) =>
     parseEntry(code, raw.documents[idx] ?? ''),
 );
-console.log(`Parsed ${entries.length} SNOMED Clinical Finding concepts from ${CORPUS_PATH}`);
+console.log(
+    `Parsed ${entries.length} SNOMED Clinical Finding concepts from ${CORPUS_PATH}`,
+);
 
 for (const database of DATABASES) {
     const started = performance.now();
@@ -72,9 +77,12 @@ for (const database of DATABASES) {
         username: DB_USER,
         password: DB_PASS,
     });
-    const existing = await sql`SELECT count(*)::int AS c FROM sim_ref_snomed_finding`;
+    const existing =
+        await sql`SELECT count(*)::int AS c FROM sim_ref_snomed_finding`;
     if (existing[0]?.c >= entries.length) {
-        console.log(`[${database}] already seeded (${existing[0].c} concepts), skipping.`);
+        console.log(
+            `[${database}] already seeded (${existing[0].c} concepts), skipping.`,
+        );
         await sql.close();
         continue;
     }
@@ -117,8 +125,10 @@ for (const database of DATABASES) {
         }
     }
 
-    const finalCnt = await sql`SELECT count(*)::int AS c FROM sim_ref_snomed_finding`;
-    const aliasCnt = await sql`SELECT count(*)::int AS c FROM sim_ref_snomed_finding_alias`;
+    const finalCnt =
+        await sql`SELECT count(*)::int AS c FROM sim_ref_snomed_finding`;
+    const aliasCnt =
+        await sql`SELECT count(*)::int AS c FROM sim_ref_snomed_finding_alias`;
     const elapsedSec = ((performance.now() - started) / 1000).toFixed(1);
     console.log(
         `[${database}] seeded ${finalCnt[0].c} concepts + ${aliasCnt[0].c} aliases in ${elapsedSec}s`,

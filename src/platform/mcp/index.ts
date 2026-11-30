@@ -122,7 +122,10 @@ export function mcpCatalog(tools: McpTool[]) {
                     return Response.json({
                         jsonrpc: '2.0',
                         id,
-                        error: { code: -32601, message: `unknown tool: ${name}` },
+                        error: {
+                            code: -32601,
+                            message: `unknown tool: ${name}`,
+                        },
                     });
                 }
 

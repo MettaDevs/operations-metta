@@ -35,8 +35,7 @@ const NO_COMPLAINTS_PREFIX_RE =
     /^(?:(?:tidak\s+ada|tdk\s+ada|tanpa)\s+keluhan(?:\s+(?:lain\w*|tambahan|tmbhan|saat\s+ini|sekarang|berarti|spesifik|khusus|sakit))?\s*$|keluhan\s+lain\w*\s+(?:disangkal|tidak\s+ada|tdk\s+ada|-|\(\s*-\s*\)))/i;
 const NEGATED_NAMED_COMPLAINT_PREFIX_RE =
     /^(?:tidak\s+ada|tdk\s+ada|tanpa)\s+keluhan\s+(?!(?:lain\w*|tambahan|tmbhan|saat\s+ini|sekarang|berarti|spesifik|khusus)(?:\s|$)|sakit\s*$)/i;
-const CONTRAST_PIVOT_RE =
-    /^(?:tapi|tp|tetapi|namun|hanya|cuma|melainkan)\b/i;
+const CONTRAST_PIVOT_RE = /^(?:tapi|tp|tetapi|namun|hanya|cuma|melainkan)\b/i;
 const NEGATION_INLINE_RE =
     /\(\s*-\s*\)|\b(?:tidak\s+ada|tdk\s+ada|tidak|tdk|tanpa|disangkal|negatif|bukan|belum\s+ada)\b|(?:[a-z0-9:]|\s)-\s*$/i;
 // Indonesian positive clinical idioms whose wording includes a negation word
@@ -151,10 +150,7 @@ export function compileGlossary(
 
     const groups: CompiledGlossaryGroup[] = [];
     for (const [phrase_id, list] of grouped.entries()) {
-        const maxPriority = list.reduce(
-            (m, e) => Math.max(m, e.priority),
-            0,
-        );
+        const maxPriority = list.reduce((m, e) => Math.max(m, e.priority), 0);
         const tokens = phrase_id.split(/\s+/).filter(Boolean);
         const flexibleSpaces = tokens
             .map((tok, i) => {
@@ -171,7 +167,10 @@ export function compileGlossary(
             .join('');
         groups.push({
             phrase_id,
-            pattern: new RegExp(`(?<![a-z0-9])${flexibleSpaces}(?![a-z0-9])`, 'i'),
+            pattern: new RegExp(
+                `(?<![a-z0-9])${flexibleSpaces}(?![a-z0-9])`,
+                'i',
+            ),
             priority: maxPriority,
             entries: list,
         });
@@ -281,7 +280,9 @@ function splitMidClauseParts(rawPart: string): string[] {
                 )
             ) {
                 out.push(`${left} tidak ada`);
-                cursor = right.replace(/^(?:tidak\s+ada|tdk\s+ada)\s+/i, '').trim();
+                cursor = right
+                    .replace(/^(?:tidak\s+ada|tdk\s+ada)\s+/i, '')
+                    .trim();
                 continue;
             }
             // Keep organ-scoped "BAK/ BAB tidak ada keluhan" together so it does not emit
@@ -294,7 +295,8 @@ function splitMidClauseParts(rawPart: string): string[] {
                 break;
             }
             const isExplicitConj = EXPLICIT_MID_NEG_CONJ_RE.test(right);
-            const isTrailingSignRight = /^[a-z]+\s*(?:\(\s*-\s*\)|:?\s*-\s*$)/i.test(right);
+            const isTrailingSignRight =
+                /^[a-z]+\s*(?:\(\s*-\s*\)|:?\s*-\s*$)/i.test(right);
             const blockLeftTail = isExplicitConj
                 ? false
                 : isTrailingSignRight
@@ -336,7 +338,11 @@ function splitScopedClauses(text: string): ScopedClause[] {
         .filter(Boolean);
 
     const out: ScopedClause[] = [];
-    for (let sentenceIndex = 0; sentenceIndex < sentences.length; sentenceIndex++) {
+    for (
+        let sentenceIndex = 0;
+        sentenceIndex < sentences.length;
+        sentenceIndex++
+    ) {
         const sentence = sentences[sentenceIndex] ?? '';
         const rawTokens = sentence.split(
             /(,+|\s+(?:(?<!\b(?:tidak|tdk)\s+)disertai|dan|atau(?:\s+pun)?|maupun)\s+)/i,
@@ -350,7 +356,9 @@ function splitScopedClauses(text: string): ScopedClause[] {
                 t % 2 === 1 &&
                 /^\s+dan\s+$/i.test(tok) &&
                 mergedTokens.length > 0 &&
-                LOCATIVE_PREP_TAIL_RE.test(mergedTokens[mergedTokens.length - 1] ?? '') &&
+                LOCATIVE_PREP_TAIL_RE.test(
+                    mergedTokens[mergedTokens.length - 1] ?? '',
+                ) &&
                 BARE_ORGAN_ONLY_RE.test((rawTokens[t + 1] ?? '').trim())
             ) {
                 const prev = mergedTokens.pop() ?? '';
@@ -813,7 +821,10 @@ export function mapComplaintTextWithGlossary(
             }
         }
 
-        if (matchedThisClause.length === 0 && BARE_NEGATED_PAIN_RE.test(remaining)) {
+        if (
+            matchedThisClause.length === 0 &&
+            BARE_NEGATED_PAIN_RE.test(remaining)
+        ) {
             remaining = remaining.replace(BARE_NEGATED_PAIN_RE, ' ');
             const effectiveAssertion: ClinicalAssertion =
                 clause.assertion === 'resolved' ? 'resolved' : 'absent';
@@ -852,7 +863,10 @@ export function mapComplaintTextWithGlossary(
                 NO_COMPLAINTS_PREFIX_RE.test(normalizedSpan) &&
                 remaining.trim().toLowerCase() === 'sakit' &&
                 matchedThisClause.some((m) => m.snomed_code === '248264000');
-            if (!isNoComplaintsPainTail && RESIDUAL_CLINICAL_CUE_RE.test(remaining)) {
+            if (
+                !isNoComplaintsPainTail &&
+                RESIDUAL_CLINICAL_CUE_RE.test(remaining)
+            ) {
                 unresolvedCount += 1;
             }
             continue;
@@ -903,7 +917,8 @@ export function mapComplaintTextWithGlossary(
                       : 'Belum ada di glosarium lokal; gunakan Asisten AI untuk pemetaan lanjutan.',
                 method: 'no_candidate_gate',
             });
-            if (!isVisitReason && !isIncompleteDirectional) unresolvedCount += 1;
+            if (!isVisitReason && !isIncompleteDirectional)
+                unresolvedCount += 1;
         }
     }
 

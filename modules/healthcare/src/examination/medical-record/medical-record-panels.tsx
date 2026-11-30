@@ -125,8 +125,9 @@ function reconcileFieldSnomedItems(
             .trim();
         const normTerm = item.term_id.toLowerCase().replace(/\s+/g, ' ').trim();
         const fullyContainedByPreserved =
-            preservedSpans.some((s) => s === normSpan || s.includes(normSpan)) ||
-            preservedTerms.some((t) => t === normTerm);
+            preservedSpans.some(
+                (s) => s === normSpan || s.includes(normSpan),
+            ) || preservedTerms.some((t) => t === normTerm);
         let coveredBySubtraction = false;
         if (!fullyContainedByPreserved) {
             let residual = normSpan;
@@ -142,13 +143,23 @@ function reconcileFieldSnomedItems(
                 .filter(
                     (tok) =>
                         tok.length >= 3 &&
-                        !['dan', 'yang', 'pada', 'dengan', 'untuk', 'dari', 'serta', 'seta', 'ada', 'juga'].includes(
-                            tok,
-                        ),
+                        ![
+                            'dan',
+                            'yang',
+                            'pada',
+                            'dengan',
+                            'untuk',
+                            'dari',
+                            'serta',
+                            'seta',
+                            'ada',
+                            'juga',
+                        ].includes(tok),
                 );
             coveredBySubtraction = leftoverTokens.length === 0;
         }
-        const alreadyCovered = fullyContainedByPreserved || coveredBySubtraction;
+        const alreadyCovered =
+            fullyContainedByPreserved || coveredBySubtraction;
         if (alreadyCovered) continue;
         merged.push(item);
         if (
@@ -179,12 +190,13 @@ function replaceDomainSnomedRows(
     sourceField: DomainSnomedSourceField,
     nextFieldItems: ClinicalDomainSnomedItem[],
 ): ClinicalDomainSnomedItem[] {
-    const others = allItems.filter(
-        (item) => item.source_field !== sourceField,
-    );
+    const others = allItems.filter((item) => item.source_field !== sourceField);
     return [
         ...others,
-        ...nextFieldItems.map((item) => ({ ...item, source_field: sourceField })),
+        ...nextFieldItems.map((item) => ({
+            ...item,
+            source_field: sourceField,
+        })),
     ];
 }
 
@@ -1167,7 +1179,8 @@ export function MedicalRecordPanels({
                     const cur = (
                         cleaned.anamnesis.additional_complaint ?? ''
                     ).trim();
-                    const addition = suggestion.source_span || suggestion.term_id;
+                    const addition =
+                        suggestion.source_span || suggestion.term_id;
                     if (cur.toLowerCase().includes(addition.toLowerCase())) {
                         return cleaned;
                     }
@@ -1405,7 +1418,11 @@ export function MedicalRecordPanels({
         const onAiSnomed = (event: Event) => {
             if (!(event instanceof CustomEvent)) return;
             const detail: unknown = event.detail;
-            if (!detail || typeof detail !== 'object' || Array.isArray(detail)) {
+            if (
+                !detail ||
+                typeof detail !== 'object' ||
+                Array.isArray(detail)
+            ) {
                 return;
             }
             const detailMap = Object.fromEntries(Object.entries(detail));
@@ -1516,7 +1533,9 @@ export function MedicalRecordPanels({
                     next[f] = {
                         source: 'ai',
                         aiName,
-                        previous: prev.filter((item) => item.source_field === f),
+                        previous: prev.filter(
+                            (item) => item.source_field === f,
+                        ),
                         loading: false,
                     };
                 }
@@ -1622,10 +1641,7 @@ export function MedicalRecordPanels({
         );
         if (rows.length === 0 && !meta.loading) return null;
         return (
-            <div
-                className="space-y-1.5 pt-1"
-                data-snomed-field={field}
-            >
+            <div className="space-y-1.5 pt-1" data-snomed-field={field}>
                 <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
                         <Sparkles className="size-3 text-primary" />
@@ -1706,7 +1722,8 @@ export function MedicalRecordPanels({
                                             </code>
                                             <span>{item.snomed_display}</span>
                                             <span className="text-muted-foreground">
-                                                ({item.term_id} · {polarityLabel})
+                                                ({item.term_id} ·{' '}
+                                                {polarityLabel})
                                             </span>
                                             {!disabled && (
                                                 <button
@@ -1837,7 +1854,7 @@ export function MedicalRecordPanels({
                                     )
                                 }
                                 placeholder="Cari istilah Inggris / kode SNOMED (mis. appendicitis, 74400008)…"
-                                className="h-7 flex-1 rounded border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                                className="h-7 flex-1 rounded border border-input bg-background px-2 text-xs focus:ring-1 focus:ring-primary focus:outline-none"
                             />
                             <button
                                 type="button"
@@ -1854,7 +1871,8 @@ export function MedicalRecordPanels({
                                 </div>
                             ) : snomedPicker.candidates.length === 0 ? (
                                 <div className="text-[11px] text-muted-foreground">
-                                    Ketik istilah medis Inggris (mis. appendicitis, gastritis) atau kode SNOMED.
+                                    Ketik istilah medis Inggris (mis.
+                                    appendicitis, gastritis) atau kode SNOMED.
                                 </div>
                             ) : (
                                 snomedPicker.candidates.map((cand) => (
@@ -1933,7 +1951,11 @@ export function MedicalRecordPanels({
         const handler = (event: Event) => {
             if (!(event instanceof CustomEvent)) return;
             const detail: unknown = event.detail;
-            if (!detail || typeof detail !== 'object' || Array.isArray(detail)) {
+            if (
+                !detail ||
+                typeof detail !== 'object' ||
+                Array.isArray(detail)
+            ) {
                 return;
             }
             const detailMap = Object.fromEntries(Object.entries(detail));
@@ -1958,7 +1980,11 @@ export function MedicalRecordPanels({
             const patchValues: Record<string, string> = {};
 
             for (const [key, val] of Object.entries(rawFields)) {
-                if (!isOtherKey(key) || typeof val !== 'string' || !val.trim()) {
+                if (
+                    !isOtherKey(key) ||
+                    typeof val !== 'string' ||
+                    !val.trim()
+                ) {
                     continue;
                 }
                 nextSuggestions[key] = {

@@ -58,20 +58,47 @@ function splitSdkiItems(raw: string): string[] {
 
 const SDKI_SYNONYM_MAP: Array<[RegExp, string[]]> = [
     [/\b(demam|panas|menggigil|febris)\b/i, ['hipertermia', 'termoregulasi']],
-    [/\b(batuk|dahak|pilek|ispa|sesak|mengi|asma|tenggorokan)\b/i, ['bersihan jalan nafas', 'pola napas']],
-    [/\b(nyeri|sakit|perih|berdenyut|ngilu|kaku|pegal|myalgia|cephalgia|migrain|otitis|abses|gastritis)\b/i, ['nyeri akut']],
+    [
+        /\b(batuk|dahak|pilek|ispa|sesak|mengi|asma|tenggorokan)\b/i,
+        ['bersihan jalan nafas', 'pola napas'],
+    ],
+    [
+        /\b(nyeri|sakit|perih|berdenyut|ngilu|kaku|pegal|myalgia|cephalgia|migrain|otitis|abses|gastritis)\b/i,
+        ['nyeri akut'],
+    ],
     [/\b(mual|muntah|kembung|nafsu makan)\b/i, ['nausea', 'defisit nutrisi']],
     [/\b(diare|bab cair|mencret)\b/i, ['diare', 'hipovolemia', 'cairan']],
     [/\b(sembelit|tidak bisa bab|susah bab|konstipasi)\b/i, ['konstipasi']],
-    [/\b(luka|robek|sayat|lecet|abses|bengkak|berdarah|ulkus|infeksi)\b/i, ['risiko infeksi', 'integritas kulit']],
-    [/\b(gatal|ruam|alergi|dermatitis|urtikaria|kulit)\b/i, ['integritas kulit', 'risiko alergi', 'gangguan rasa nyaman']],
-    [/\b(bak|berkemih|anyang|kencing|isk|urin)\b/i, ['eliminasi urin', 'nyeri akut']],
-    [/\b(pusing|hipertensi|darah tinggi|tengkuk|anemia|pucat|lemas)\b/i, ['perfusi perifer', 'nyeri akut', 'keletihan']],
-    [/\b(gula darah|diabetes|dm|kesemutan)\b/i, ['glukosa darah', 'perfusi perifer', 'defisit pengetahuan']],
+    [
+        /\b(luka|robek|sayat|lecet|abses|bengkak|berdarah|ulkus|infeksi)\b/i,
+        ['risiko infeksi', 'integritas kulit'],
+    ],
+    [
+        /\b(gatal|ruam|alergi|dermatitis|urtikaria|kulit)\b/i,
+        ['integritas kulit', 'risiko alergi', 'gangguan rasa nyaman'],
+    ],
+    [
+        /\b(bak|berkemih|anyang|kencing|isk|urin)\b/i,
+        ['eliminasi urin', 'nyeri akut'],
+    ],
+    [
+        /\b(pusing|hipertensi|darah tinggi|tengkuk|anemia|pucat|lemas)\b/i,
+        ['perfusi perifer', 'nyeri akut', 'keletihan'],
+    ],
+    [
+        /\b(gula darah|diabetes|dm|kesemutan)\b/i,
+        ['glukosa darah', 'perfusi perifer', 'defisit pengetahuan'],
+    ],
     [/\b(sulit tidur|insomnia|terbangun)\b/i, ['pola tidur']],
     [/\b(cemas|khawatir|berdebar|operasi)\b/i, ['ansietas']],
-    [/\b(mata|merah|berair|penglihatan)\b/i, ['persepsi sensori', 'risiko infeksi', 'gangguan rasa nyaman']],
-    [/\b(gigi|gusi|karang|mulut|karies)\b/i, ['nyeri akut', 'gangguan rasa nyaman', 'risiko infeksi']],
+    [
+        /\b(mata|merah|berair|penglihatan)\b/i,
+        ['persepsi sensori', 'risiko infeksi', 'gangguan rasa nyaman'],
+    ],
+    [
+        /\b(gigi|gusi|karang|mulut|karies)\b/i,
+        ['nyeri akut', 'gangguan rasa nyaman', 'risiko infeksi'],
+    ],
 ];
 
 function expandSdkiTerms(rawTerms: string[]): string[] {
@@ -147,7 +174,9 @@ export const healthcareMcpTools: McpTool[] = [
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
         async execute({ db, tenantId }, args) {
-            const raw = String(args.query ?? '').trim().toLowerCase();
+            const raw = String(args.query ?? '')
+                .trim()
+                .toLowerCase();
             if (!raw) return { count: 0, ambiguous: false, patients: [] };
             const escaped = raw
                 .replaceAll('\\', '\\\\')
@@ -187,7 +216,8 @@ export const healthcareMcpTools: McpTool[] = [
             properties: {
                 pasien_id: {
                     type: 'string',
-                    description: 'UUID pasien dari hasil healthcare_patient_search',
+                    description:
+                        'UUID pasien dari hasil healthcare_patient_search',
                 },
             },
             required: ['pasien_id'],
@@ -224,7 +254,8 @@ export const healthcareMcpTools: McpTool[] = [
             properties: {
                 query: {
                     type: 'string',
-                    description: 'Kode ICD-10 (mis. J20, A01.0) atau kata kunci diagnosa',
+                    description:
+                        'Kode ICD-10 (mis. J20, A01.0) atau kata kunci diagnosa',
                 },
                 english_terms: {
                     type: 'array',
@@ -234,11 +265,13 @@ export const healthcareMcpTools: McpTool[] = [
                 },
                 code_from: {
                     type: 'string',
-                    description: 'Opsional: batas awal kode ICD-10 (mis. "Z00" atau "J00")',
+                    description:
+                        'Opsional: batas awal kode ICD-10 (mis. "Z00" atau "J00")',
                 },
                 code_to: {
                     type: 'string',
-                    description: 'Opsional: batas akhir kode ICD-10 (mis. "Z99" atau "J22")',
+                    description:
+                        'Opsional: batas akhir kode ICD-10 (mis. "Z99" atau "J22")',
                 },
                 non_spesialis_only: {
                     type: 'boolean',
@@ -252,7 +285,8 @@ export const healthcareMcpTools: McpTool[] = [
                 },
                 limit: {
                     type: 'integer',
-                    description: 'Jumlah maksimal hasil yang ditampilkan di chat (default 8, maks 20)',
+                    description:
+                        'Jumlah maksimal hasil yang ditampilkan di chat (default 8, maks 20)',
                 },
             },
         },
@@ -292,7 +326,14 @@ export const healthcareMcpTools: McpTool[] = [
                         ? createExcelExport(
                               `icd10-${startCode}-${codeTo ?? 'end'}.xlsx`,
                               `ICD10 ${startCode}-${codeTo ?? ''}`,
-                              ['Kode', 'Kode BPJS', 'Nama Diagnosa', 'Grup ICD', 'Non Spesialis', 'SKDR'],
+                              [
+                                  'Kode',
+                                  'Kode BPJS',
+                                  'Nama Diagnosa',
+                                  'Grup ICD',
+                                  'Non Spesialis',
+                                  'SKDR',
+                              ],
                               rows.map((r) => [
                                   r.kode,
                                   r.kode_bpjs ?? '',
@@ -373,7 +414,14 @@ export const healthcareMcpTools: McpTool[] = [
                     ? createExcelExport(
                           `icd10-${rawQuery || 'hasil'}.xlsx`,
                           'ICD10',
-                          ['Kode', 'Kode BPJS', 'Nama Diagnosa', 'Grup ICD', 'Non Spesialis', 'SKDR'],
+                          [
+                              'Kode',
+                              'Kode BPJS',
+                              'Nama Diagnosa',
+                              'Grup ICD',
+                              'Non Spesialis',
+                              'SKDR',
+                          ],
                           sortedAll.map((r) => [
                               r.kode,
                               r.kode_bpjs ?? '',
@@ -435,7 +483,10 @@ export const healthcareMcpTools: McpTool[] = [
             if (baseTerms.length === 0) return { count: 0, results: [] };
             const terms = expandSdkiTerms(baseTerms);
 
-            const limit = Math.min(8, Math.max(1, Number(args.limit ?? 4) || 4));
+            const limit = Math.min(
+                8,
+                Math.max(1, Number(args.limit ?? 4) || 4),
+            );
             const byCode = new Map<
                 string,
                 z.output<typeof sdkiSearchRowSchema>
@@ -520,14 +571,17 @@ export const healthcareMcpTools: McpTool[] = [
                 },
                 limit: {
                     type: 'integer',
-                    description: 'Jumlah maksimal top ICD-10 (default 10, maks 50)',
+                    description:
+                        'Jumlah maksimal top ICD-10 (default 10, maks 50)',
                 },
             },
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
         async execute({ db, tenantId }, args) {
             const todayStr = new Date().toISOString().slice(0, 10);
-            const dateFrom = args.date_from ? String(args.date_from) : '2000-01-01';
+            const dateFrom = args.date_from
+                ? String(args.date_from)
+                : '2000-01-01';
             const dateTo = args.date_to ? String(args.date_to) : todayStr;
             const limit = Math.min(
                 50,
@@ -582,15 +636,18 @@ export const healthcareMcpTools: McpTool[] = [
             properties: {
                 date_from: {
                     type: 'string',
-                    description: 'Opsional: tanggal mulai YYYY-MM-DD (default awal bulan ini)',
+                    description:
+                        'Opsional: tanggal mulai YYYY-MM-DD (default awal bulan ini)',
                 },
                 date_to: {
                     type: 'string',
-                    description: 'Opsional: tanggal akhir YYYY-MM-DD (default hari ini)',
+                    description:
+                        'Opsional: tanggal akhir YYYY-MM-DD (default hari ini)',
                 },
                 section_nama: {
                     type: 'string',
-                    description: 'Opsional: filter nama poli/ruangan (mis. Poli Umum, Poli Gigi)',
+                    description:
+                        'Opsional: filter nama poli/ruangan (mis. Poli Umum, Poli Gigi)',
                 },
                 dokter_nama: {
                     type: 'string',
@@ -598,20 +655,24 @@ export const healthcareMcpTools: McpTool[] = [
                 },
                 tipe_pasien: {
                     type: 'string',
-                    description: 'Opsional: filter tipe pasien (mis. BPJS, Umum, WNA, Asuransi)',
+                    description:
+                        'Opsional: filter tipe pasien (mis. BPJS, Umum, WNA, Asuransi)',
                 },
                 kode_icd10: {
                     type: 'string',
-                    description: 'Opsional: filter pasien yang memiliki diagnosa ICD-10 tertentu (mis. J06.9, K02)',
+                    description:
+                        'Opsional: filter pasien yang memiliki diagnosa ICD-10 tertentu (mis. J06.9, K02)',
                 },
                 status_periksa: {
                     type: 'string',
                     enum: ['terdaftar', 'diperiksa', 'selesai', 'batal'],
-                    description: 'Opsional: filter status kunjungan/pemeriksaan',
+                    description:
+                        'Opsional: filter status kunjungan/pemeriksaan',
                 },
                 limit: {
                     type: 'integer',
-                    description: 'Jumlah maksimal baris pasien (default 50, maks 100)',
+                    description:
+                        'Jumlah maksimal baris pasien (default 50, maks 100)',
                 },
             },
         },
@@ -721,15 +782,18 @@ export const healthcareMcpTools: McpTool[] = [
                 },
                 observation: {
                     type: 'string',
-                    description: 'Kolom Observasi singkat (isi hanya jika diminta eksplisit). Maks 10 kata.',
+                    description:
+                        'Kolom Observasi singkat (isi hanya jika diminta eksplisit). Maks 10 kata.',
                 },
                 notes: {
                     type: 'string',
-                    description: 'Kolom Keterangan lainnya (isi hanya jika diminta eksplisit). Maks 15 kata.',
+                    description:
+                        'Kolom Keterangan lainnya (isi hanya jika diminta eksplisit). Maks 15 kata.',
                 },
                 biopsychosocial: {
                     type: 'string',
-                    description: 'Kolom Biopsikososial (isi hanya jika diminta eksplisit). Maks 15 kata.',
+                    description:
+                        'Kolom Biopsikososial (isi hanya jika diminta eksplisit). Maks 15 kata.',
                 },
                 drug_therapy: {
                     type: 'string',
@@ -743,7 +807,8 @@ export const healthcareMcpTools: McpTool[] = [
                 },
                 plan: {
                     type: 'string',
-                    description: 'Kolom Rencana (HANYA isi jika diminta eksplisit). Maks 20 kata.',
+                    description:
+                        'Kolom Rencana (HANYA isi jika diminta eksplisit). Maks 20 kata.',
                 },
             },
         },
@@ -765,7 +830,10 @@ export const healthcareMcpTools: McpTool[] = [
                 const val = args[key];
                 if (typeof val === 'string' && val.trim()) {
                     const cleaned = val
-                        .replace(/[\u0370-\u03FF\u0400-\u04FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]+/g, '')
+                        .replace(
+                            /[\u0370-\u03FF\u0400-\u04FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]+/g,
+                            '',
+                        )
                         .replace(/ {2,}/g, ' ')
                         .trim();
                     if (cleaned) fields[key] = cleaned;
@@ -815,7 +883,9 @@ export const healthcareMcpTools: McpTool[] = [
                 Math.max(1, Number(args.limit_per_query ?? 5) || 5),
             );
             const results = await Promise.all(
-                rawQueries.map((q) => searchSnomedFindings(referenceDb, q, limit)),
+                rawQueries.map((q) =>
+                    searchSnomedFindings(referenceDb, q, limit),
+                ),
             );
             return {
                 count: results.length,
@@ -1032,7 +1102,8 @@ export const healthcareMcpTools: McpTool[] = [
                 },
                 limit_per_query: {
                     type: 'integer',
-                    description: 'Maks kandidat per istilah (default 5, maks 8)',
+                    description:
+                        'Maks kandidat per istilah (default 5, maks 8)',
                 },
             },
             required: ['queries'],
@@ -1078,7 +1149,8 @@ export const healthcareMcpTools: McpTool[] = [
                 },
                 limit_per_query: {
                     type: 'integer',
-                    description: 'Maks kandidat per istilah (default 5, maks 8)',
+                    description:
+                        'Maks kandidat per istilah (default 5, maks 8)',
                 },
             },
             required: ['queries'],

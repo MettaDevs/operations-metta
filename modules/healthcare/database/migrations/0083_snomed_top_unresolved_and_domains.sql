@@ -1,21 +1,21 @@
 -- Follow-up SNOMED CT mappings from top unresolved complaint & domain spans
 -- (19,406 complaint rows + 7,167 history/allergy/education rows).
 
-INSERT INTO sim_ref_snomed_abbreviation (short_form, expanded_form, category, is_active)
+INSERT INTO sim_ref_snomed_abbreviation (short_form, expanded_form)
 VALUES
-    ('mersa', 'merasa', 'slang', TRUE),
-    ('kolestrol', 'kolesterol', 'typo', TRUE),
-    ('keluahn', 'keluhan', 'typo', TRUE),
-    ('keluahan', 'keluhan', 'typo', TRUE),
-    ('tenggorokkan', 'tenggorokan', 'typo', TRUE),
-    ('bdan', 'badan', 'typo', TRUE),
-    ('sudha', 'sudah', 'typo', TRUE),
-    ('dtang', 'datang', 'typo', TRUE),
-    ('puisng', 'pusing', 'typo', TRUE),
-    ('pielk', 'pilek', 'typo', TRUE),
-    ('akegi', 'alergi', 'typo', TRUE),
-    ('telor', 'telur', 'slang', TRUE),
-    ('amoxillin', 'amoxicillin', 'typo', TRUE)
+    ('mersa', 'merasa'),
+    ('kolestrol', 'kolesterol'),
+    ('keluahn', 'keluhan'),
+    ('keluahan', 'keluhan'),
+    ('tenggorokkan', 'tenggorokan'),
+    ('bdan', 'badan'),
+    ('sudha', 'sudah'),
+    ('dtang', 'datang'),
+    ('puisng', 'pusing'),
+    ('pielk', 'pilek'),
+    ('akegi', 'alergi'),
+    ('telor', 'telur'),
+    ('amoxillin', 'amoxicillin')
 ON CONFLICT (short_form) DO NOTHING;
 
 WITH desired (phrase_id, term_id, snomed_code, priority) AS (

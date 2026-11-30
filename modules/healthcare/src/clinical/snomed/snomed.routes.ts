@@ -29,21 +29,31 @@ export function snomedRoutes() {
                 outputStructure: 'detailed',
             })
             .input(z.object({ body: z.custom<MapComplaintsInput>() }))
-            .handler(async ({ context, input }: { context: Context; input: { body: MapComplaintsInput } }) => {
-                const ws = await moduleWorkspace(context, input.body);
-                ws.guard('examination', 'read');
-                const parsed = mapComplaintsInputSchema.parse(input.body ?? {});
-                return ok(
-                    await mapComplaintsDeterministically(
-                        context.referenceDb,
-                        parsed,
-                        {
-                            tenantDb: context.db,
-                            tenantId: ws.tenantId,
-                        },
-                    ),
-                );
-            }),
+            .handler(
+                async ({
+                    context,
+                    input,
+                }: {
+                    context: Context;
+                    input: { body: MapComplaintsInput };
+                }) => {
+                    const ws = await moduleWorkspace(context, input.body);
+                    ws.guard('examination', 'read');
+                    const parsed = mapComplaintsInputSchema.parse(
+                        input.body ?? {},
+                    );
+                    return ok(
+                        await mapComplaintsDeterministically(
+                            context.referenceDb,
+                            parsed,
+                            {
+                                tenantDb: context.db,
+                                tenantId: ws.tenantId,
+                            },
+                        ),
+                    );
+                },
+            ),
         healthcareSnomedMapComplaintsAi: base
             .route({
                 method: 'POST',
@@ -52,19 +62,29 @@ export function snomedRoutes() {
                 outputStructure: 'detailed',
             })
             .input(z.object({ body: z.custom<MapComplaintsInput>() }))
-            .handler(async ({ context, input }: { context: Context; input: { body: MapComplaintsInput } }) => {
-                const ws = await moduleWorkspace(context, input.body);
-                ws.guard('examination', 'read');
-                const parsed = mapComplaintsInputSchema.parse(input.body ?? {});
-                const requestOrigin = new URL(context.request.url).origin;
-                return ok(
-                    await mapComplaintsWithAi(context.referenceDb, parsed, {
-                        requestOrigin,
-                        tenantDb: context.db,
-                        tenantId: ws.tenantId,
-                    }),
-                );
-            }),
+            .handler(
+                async ({
+                    context,
+                    input,
+                }: {
+                    context: Context;
+                    input: { body: MapComplaintsInput };
+                }) => {
+                    const ws = await moduleWorkspace(context, input.body);
+                    ws.guard('examination', 'read');
+                    const parsed = mapComplaintsInputSchema.parse(
+                        input.body ?? {},
+                    );
+                    const requestOrigin = new URL(context.request.url).origin;
+                    return ok(
+                        await mapComplaintsWithAi(context.referenceDb, parsed, {
+                            requestOrigin,
+                            tenantDb: context.db,
+                            tenantId: ws.tenantId,
+                        }),
+                    );
+                },
+            ),
         healthcareSnomedFindingSearch: base
             .route({
                 method: 'GET',

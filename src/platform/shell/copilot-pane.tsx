@@ -135,7 +135,10 @@ function captureScreenContext(): string {
             ) {
                 continue;
             }
-            if (el.type === 'radio' && el.value.trim().toLowerCase() === 'tidak') {
+            if (
+                el.type === 'radio' &&
+                el.value.trim().toLowerCase() === 'tidak'
+            ) {
                 continue;
             }
         }
@@ -234,7 +237,11 @@ function renderInlineMarkdown(text: string): ReactNode[] {
             nodes.push(text.slice(lastIndex, match.index));
         }
         const token = match[0];
-        if (token.startsWith('[') && token.includes('](') && token.endsWith(')')) {
+        if (
+            token.startsWith('[') &&
+            token.includes('](') &&
+            token.endsWith(')')
+        ) {
             const splitAt = token.indexOf('](');
             const label = token.slice(1, splitAt);
             const rawHref = token.slice(splitAt + 2, -1).trim();
@@ -313,7 +320,10 @@ function MarkdownContent({ text }: { text: string }): ReactNode {
                 .map((c) => c.trim());
             i += 2;
             const rows: string[][] = [];
-            while (i < lines.length && (lines[i] ?? '').trim().startsWith('|')) {
+            while (
+                i < lines.length &&
+                (lines[i] ?? '').trim().startsWith('|')
+            ) {
                 rows.push(
                     (lines[i] ?? '')
                         .trim()
@@ -367,8 +377,13 @@ function MarkdownContent({ text }: { text: string }): ReactNode {
         // Bullet list
         if (/^[-*•]\s+/.test(trimmed)) {
             const listItems: string[] = [];
-            while (i < lines.length && /^[-*•]\s+/.test((lines[i] ?? '').trim())) {
-                listItems.push((lines[i] ?? '').trim().replace(/^[-*•]\s+/, ''));
+            while (
+                i < lines.length &&
+                /^[-*•]\s+/.test((lines[i] ?? '').trim())
+            ) {
+                listItems.push(
+                    (lines[i] ?? '').trim().replace(/^[-*•]\s+/, ''),
+                );
                 i++;
             }
             blocks.push(
@@ -435,7 +450,9 @@ function ProcessAccordion({
         <div className="rounded-lg border bg-muted/30 text-xs">
             <button
                 type="button"
-                onClick={() => setManualExpanded(!(manualExpanded ?? streaming))}
+                onClick={() =>
+                    setManualExpanded(!(manualExpanded ?? streaming))
+                }
                 className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-muted/50"
             >
                 {streaming ? (
@@ -548,7 +565,11 @@ export function CopilotPane({
             const list = Array.isArray(map.memories) ? map.memories : [];
             const parsed: MemoryItem[] = [];
             for (const entry of list) {
-                if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+                if (
+                    !entry ||
+                    typeof entry !== 'object' ||
+                    Array.isArray(entry)
+                ) {
                     continue;
                 }
                 const m = Object.fromEntries(Object.entries(entry));
@@ -743,7 +764,9 @@ export function CopilotPane({
                 headers: { 'Content-Type': 'application/json' },
                 signal: controller.signal,
                 body: JSON.stringify({
-                    session_id: overrideHistory ? undefined : (sessionId ?? undefined),
+                    session_id: overrideHistory
+                        ? undefined
+                        : (sessionId ?? undefined),
                     message: trimmed,
                     system_prompt: systemPrompt,
                     auth: {
@@ -813,7 +836,8 @@ export function CopilotPane({
                             }));
                         }
                     } else if (type === 'tool_call_started') {
-                        const callId = readString(ev, 'call_id') || crypto.randomUUID();
+                        const callId =
+                            readString(ev, 'call_id') || crypto.randomUUID();
                         const tool = readString(ev, 'tool');
                         if (tool) {
                             updateAssistant((cur) => ({
@@ -1166,7 +1190,9 @@ export function CopilotPane({
                 </div>
                 <div className="flex items-center gap-1">
                     <Button
-                        variant={activeView === 'memories' ? 'secondary' : 'ghost'}
+                        variant={
+                            activeView === 'memories' ? 'secondary' : 'ghost'
+                        }
                         size="icon-sm"
                         className="relative"
                         title="Memori & Persetujuan"
@@ -1282,7 +1308,7 @@ export function CopilotPane({
 
                     <div className="space-y-2">
                         <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                            <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                                 Menunggu Persetujuan ({pendingMemories.length})
                             </span>
                         </div>
@@ -1351,7 +1377,7 @@ export function CopilotPane({
                     </div>
 
                     <div className="space-y-2">
-                        <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                        <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                             Memori Aktif ({approvedMemories.length})
                         </span>
                         {approvedMemories.length === 0 ? (
@@ -1401,315 +1427,302 @@ export function CopilotPane({
                     </div>
                 </div>
             ) : (
-            <div
-                ref={scrollContainerRef}
-                onScroll={(e) => {
-                    const el = e.currentTarget;
-                    stickToBottomRef.current =
-                        el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-                }}
-                className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-3"
-            >
-                {items.length === 0 ? (
-                    <div className="space-y-3 pt-4">
-                        <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
-                            Tanyakan laporan penjualan, ringkasan data, atau
-                            istilah operasional.
+                <div
+                    ref={scrollContainerRef}
+                    onScroll={(e) => {
+                        const el = e.currentTarget;
+                        stickToBottomRef.current =
+                            el.scrollHeight - el.scrollTop - el.clientHeight <
+                            80;
+                    }}
+                    className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-3"
+                >
+                    {items.length === 0 ? (
+                        <div className="space-y-3 pt-4">
+                            <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
+                                Tanyakan laporan penjualan, ringkasan data, atau
+                                istilah operasional.
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                                {QUICK_PROMPTS.map((q) => (
+                                    <button
+                                        key={q}
+                                        type="button"
+                                        disabled={
+                                            serviceStatus === 'unavailable'
+                                        }
+                                        onClick={() => void sendMessage(q)}
+                                        className="rounded-full border bg-card px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                                    >
+                                        {q}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
-                        <div className="flex flex-wrap gap-1.5">
-                            {QUICK_PROMPTS.map((q) => (
-                                <button
-                                    key={q}
-                                    type="button"
-                                    disabled={serviceStatus === 'unavailable'}
-                                    onClick={() => void sendMessage(q)}
-                                    className="rounded-full border bg-card px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-                                >
-                                    {q}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                ) : (
-                    items.map((item, idx) => (
-                        <div
-                            key={item.id}
-                            className={cn(
-                                'group flex flex-col gap-1 text-sm',
-                                item.role === 'user'
-                                    ? 'items-end'
-                                    : 'items-start',
-                            )}
-                        >
-                            {item.role === 'user' ? (
-                                <>
-                                    <div className="max-w-[85%] rounded-xl bg-primary px-3 py-2 text-[13px] text-primary-foreground">
-                                        {item.text}
-                                    </div>
-                                    <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
-                                            onClick={() =>
-                                                editFrom(idx, item.text)
+                    ) : (
+                        items.map((item, idx) => (
+                            <div
+                                key={item.id}
+                                className={cn(
+                                    'group flex flex-col gap-1 text-sm',
+                                    item.role === 'user'
+                                        ? 'items-end'
+                                        : 'items-start',
+                                )}
+                            >
+                                {item.role === 'user' ? (
+                                    <>
+                                        <div className="max-w-[85%] rounded-xl bg-primary px-3 py-2 text-[13px] text-primary-foreground">
+                                            {item.text}
+                                        </div>
+                                        <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
+                                                onClick={() =>
+                                                    editFrom(idx, item.text)
+                                                }
+                                            >
+                                                <Pencil className="size-3" />
+                                                <span>Ubah</span>
+                                            </Button>
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
+                                                onClick={() => undoFrom(idx)}
+                                            >
+                                                <Undo2 className="size-3" />
+                                                <span>Urungkan</span>
+                                            </Button>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div className="w-full space-y-2 text-foreground">
+                                        <ProcessAccordion
+                                            steps={item.steps ?? []}
+                                            streaming={
+                                                item.status === 'streaming'
                                             }
-                                        >
-                                            <Pencil className="size-3" />
-                                            <span>Ubah</span>
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
-                                            onClick={() => undoFrom(idx)}
-                                        >
-                                            <Undo2 className="size-3" />
-                                            <span>Urungkan</span>
-                                        </Button>
-                                    </div>
-                                </>
-                            ) : (
-                                <div className="w-full space-y-2 text-foreground">
-                                    <ProcessAccordion
-                                        steps={item.steps ?? []}
-                                        streaming={item.status === 'streaming'}
-                                        startedAt={item.startedAt}
-                                        durationMs={item.usage?.durationMs}
-                                    />
+                                            startedAt={item.startedAt}
+                                            durationMs={item.usage?.durationMs}
+                                        />
 
-                                    {item.decision && (() => {
-                                        const decision = item.decision;
-                                        return (
-                                        <div className="space-y-2 rounded-lg border bg-muted/40 p-2.5">
-                                            <p className="text-xs font-medium">
-                                                {decision.question}
-                                            </p>
-                                            {decision.resolved ? (
-                                                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                                    <Check className="size-3.5 text-primary" />
+                                        {item.decision &&
+                                            (() => {
+                                                const decision = item.decision;
+                                                return (
+                                                    <div className="space-y-2 rounded-lg border bg-muted/40 p-2.5">
+                                                        <p className="text-xs font-medium">
+                                                            {decision.question}
+                                                        </p>
+                                                        {decision.resolved ? (
+                                                            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                                                <Check className="size-3.5 text-primary" />
+                                                                <span>
+                                                                    Dipilih:{' '}
+                                                                    {
+                                                                        decision.resolved
+                                                                    }
+                                                                </span>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="space-y-1.5">
+                                                                {decision.options.map(
+                                                                    (
+                                                                        opt,
+                                                                        index,
+                                                                    ) => (
+                                                                        <Button
+                                                                            key={
+                                                                                opt.id
+                                                                            }
+                                                                            variant="outline"
+                                                                            size="sm"
+                                                                            className="h-auto w-full justify-start py-1.5 text-left text-xs whitespace-normal"
+                                                                            onClick={() =>
+                                                                                void submitDecision(
+                                                                                    item.id,
+                                                                                    decision.decisionId,
+                                                                                    opt.id,
+                                                                                    null,
+                                                                                    opt.label,
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            <span className="mr-1.5 font-mono text-muted-foreground">
+                                                                                {index +
+                                                                                    1}
+
+                                                                                .
+                                                                            </span>
+                                                                            <span>
+                                                                                {
+                                                                                    opt.label
+                                                                                }
+                                                                            </span>
+                                                                        </Button>
+                                                                    ),
+                                                                )}
+                                                                {decision.allowOther && (
+                                                                    <div className="flex gap-1 pt-1">
+                                                                        <Input
+                                                                            value={
+                                                                                otherDraft
+                                                                            }
+                                                                            onChange={(
+                                                                                e,
+                                                                            ) =>
+                                                                                setOtherDraft(
+                                                                                    e
+                                                                                        .target
+                                                                                        .value,
+                                                                                )
+                                                                            }
+                                                                            placeholder="Lainnya…"
+                                                                            className="h-7 text-xs"
+                                                                        />
+                                                                        <Button
+                                                                            size="sm"
+                                                                            variant="secondary"
+                                                                            className="h-7 px-2 text-xs"
+                                                                            disabled={
+                                                                                !otherDraft.trim()
+                                                                            }
+                                                                            onClick={() =>
+                                                                                void submitDecision(
+                                                                                    item.id,
+                                                                                    decision.decisionId,
+                                                                                    null,
+                                                                                    otherDraft.trim(),
+                                                                                    otherDraft.trim(),
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            Kirim
+                                                                        </Button>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
+
+                                        {item.approval &&
+                                            (() => {
+                                                const approval = item.approval;
+                                                return (
+                                                    <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
+                                                        <p className="text-xs font-medium">
+                                                            Konfirmasi aksi:{' '}
+                                                            <span className="font-mono">
+                                                                {approval.tool}
+                                                            </span>
+                                                        </p>
+                                                        <pre className="overflow-x-auto rounded bg-muted p-1.5 font-mono text-[11px]">
+                                                            {JSON.stringify(
+                                                                approval.arguments,
+                                                                null,
+                                                                2,
+                                                            )}
+                                                        </pre>
+                                                        {approval.resolved ? (
+                                                            <p className="text-xs text-muted-foreground">
+                                                                Keputusan:{' '}
+                                                                {approval.resolved ===
+                                                                'approve'
+                                                                    ? 'Disetujui'
+                                                                    : 'Ditolak'}
+                                                            </p>
+                                                        ) : (
+                                                            <div className="flex gap-2">
+                                                                <Button
+                                                                    size="sm"
+                                                                    className="h-7 text-xs"
+                                                                    onClick={() =>
+                                                                        void submitApproval(
+                                                                            item.id,
+                                                                            approval.approvalId,
+                                                                            'approve',
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Setujui
+                                                                </Button>
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    className="h-7 text-xs"
+                                                                    onClick={() =>
+                                                                        void submitApproval(
+                                                                            item.id,
+                                                                            approval.approvalId,
+                                                                            'reject',
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Tolak
+                                                                </Button>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })()}
+
+                                        {item.status === 'error' ? (
+                                            <div className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-xs">
+                                                <div className="flex items-start gap-2 text-destructive">
+                                                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                                                     <span>
-                                                        Dipilih:{' '}
-                                                        {decision.resolved}
+                                                        {item.error ||
+                                                            'Terjadi kesalahan saat memproses permintaan.'}
                                                     </span>
                                                 </div>
-                                            ) : (
-                                                <div className="space-y-1.5">
-                                                    {decision.options.map(
-                                                        (opt, index) => (
-                                                            <Button
-                                                                key={opt.id}
-                                                                variant="outline"
-                                                                size="sm"
-                                                                className="h-auto w-full justify-start whitespace-normal py-1.5 text-left text-xs"
-                                                                onClick={() =>
-                                                                    void submitDecision(
-                                                                        item.id,
-                                                                        decision.decisionId,
-                                                                        opt.id,
-                                                                        null,
-                                                                        opt.label,
-                                                                    )
-                                                                }
-                                                            >
-                                                                <span className="mr-1.5 font-mono text-muted-foreground">
-                                                                    {index + 1}.
-                                                                </span>
-                                                                <span>
-                                                                    {opt.label}
-                                                                </span>
-                                                            </Button>
-                                                        ),
-                                                    )}
-                                                    {decision.allowOther && (
-                                                        <div className="flex gap-1 pt-1">
-                                                            <Input
-                                                                value={
-                                                                    otherDraft
-                                                                }
-                                                                onChange={(e) =>
-                                                                    setOtherDraft(
-                                                                        e.target
-                                                                            .value,
-                                                                    )
-                                                                }
-                                                                placeholder="Lainnya…"
-                                                                className="h-7 text-xs"
-                                                            />
-                                                            <Button
-                                                                size="sm"
-                                                                variant="secondary"
-                                                                className="h-7 px-2 text-xs"
-                                                                disabled={
-                                                                    !otherDraft.trim()
-                                                                }
-                                                                onClick={() =>
-                                                                    void submitDecision(
-                                                                        item.id,
-                                                                        decision.decisionId,
-                                                                        null,
-                                                                        otherDraft.trim(),
-                                                                        otherDraft.trim(),
-                                                                    )
-                                                                }
-                                                            >
-                                                                Kirim
-                                                            </Button>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </div>
-                                        );
-                                    })()}
-
-                                    {item.approval && (() => {
-                                        const approval = item.approval;
-                                        return (
-                                        <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
-                                            <p className="text-xs font-medium">
-                                                Konfirmasi aksi:{' '}
-                                                <span className="font-mono">
-                                                    {approval.tool}
-                                                </span>
-                                            </p>
-                                            <pre className="overflow-x-auto rounded bg-muted p-1.5 font-mono text-[11px]">
-                                                {JSON.stringify(
-                                                    approval.arguments,
-                                                    null,
-                                                    2,
-                                                )}
-                                            </pre>
-                                            {approval.resolved ? (
-                                                <p className="text-xs text-muted-foreground">
-                                                    Keputusan:{' '}
-                                                    {approval.resolved ===
-                                                    'approve'
-                                                        ? 'Disetujui'
-                                                        : 'Ditolak'}
-                                                </p>
-                                            ) : (
-                                                <div className="flex gap-2">
-                                                    <Button
-                                                        size="sm"
-                                                        className="h-7 text-xs"
-                                                        onClick={() =>
-                                                            void submitApproval(
-                                                                item.id,
-                                                                approval.approvalId,
-                                                                'approve',
-                                                            )
-                                                        }
-                                                    >
-                                                        Setujui
-                                                    </Button>
+                                                <div className="flex items-center gap-1.5">
                                                     <Button
                                                         size="sm"
                                                         variant="outline"
-                                                        className="h-7 text-xs"
+                                                        className="h-7 gap-1 text-xs"
                                                         onClick={() =>
-                                                            void submitApproval(
-                                                                item.id,
-                                                                approval.approvalId,
-                                                                'reject',
+                                                            retryAssistant(idx)
+                                                        }
+                                                    >
+                                                        <RefreshCw className="size-3" />
+                                                        <span>Coba lagi</span>
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="h-7 gap-1 text-xs"
+                                                        onClick={() =>
+                                                            undoFrom(
+                                                                Math.max(
+                                                                    0,
+                                                                    idx - 1,
+                                                                ),
                                                             )
                                                         }
                                                     >
-                                                        Tolak
+                                                        <Undo2 className="size-3" />
+                                                        <span>Urungkan</span>
                                                     </Button>
                                                 </div>
-                                            )}
-                                        </div>
-                                        );
-                                    })()}
+                                            </div>
+                                        ) : item.text ? (
+                                            <MarkdownContent text={item.text} />
+                                        ) : null}
 
-                                    {item.status === 'error' ? (
-                                        <div className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-xs">
-                                            <div className="flex items-start gap-2 text-destructive">
-                                                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                                        {item.status === 'stopped' && (
+                                            <div className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground">
                                                 <span>
-                                                    {item.error ||
-                                                        'Terjadi kesalahan saat memproses permintaan.'}
+                                                    Dihentikan oleh pengguna
                                                 </span>
-                                            </div>
-                                            <div className="flex items-center gap-1.5">
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    className="h-7 gap-1 text-xs"
-                                                    onClick={() =>
-                                                        retryAssistant(idx)
-                                                    }
-                                                >
-                                                    <RefreshCw className="size-3" />
-                                                    <span>Coba lagi</span>
-                                                </Button>
                                                 <Button
                                                     size="sm"
                                                     variant="ghost"
-                                                    className="h-7 gap-1 text-xs"
-                                                    onClick={() =>
-                                                        undoFrom(
-                                                            Math.max(0, idx - 1),
-                                                        )
-                                                    }
-                                                >
-                                                    <Undo2 className="size-3" />
-                                                    <span>Urungkan</span>
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    ) : item.text ? (
-                                        <MarkdownContent text={item.text} />
-                                    ) : null}
-
-                                    {item.status === 'stopped' && (
-                                        <div className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground">
-                                            <span>Dihentikan oleh pengguna</span>
-                                            <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                className="h-6 gap-1 px-2 text-xs"
-                                                onClick={() =>
-                                                    retryAssistant(idx)
-                                                }
-                                            >
-                                                <RefreshCw className="size-3" />
-                                                <span>Coba lagi</span>
-                                            </Button>
-                                        </div>
-                                    )}
-
-                                    {item.status === 'done' && (
-                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                                            <div className="-ml-1.5 flex items-center gap-1">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
-                                                    onClick={() =>
-                                                        void copyText(
-                                                            item.id,
-                                                            item.text,
-                                                        )
-                                                    }
-                                                >
-                                                    {copiedId === item.id ? (
-                                                        <Check className="size-3 text-emerald-600" />
-                                                    ) : (
-                                                        <Copy className="size-3" />
-                                                    )}
-                                                    <span>
-                                                        {copiedId === item.id
-                                                            ? 'Tersalin'
-                                                            : 'Salin'}
-                                                    </span>
-                                                </Button>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
-                                                    disabled={busy}
+                                                    className="h-6 gap-1 px-2 text-xs"
                                                     onClick={() =>
                                                         retryAssistant(idx)
                                                     }
@@ -1718,116 +1731,163 @@ export function CopilotPane({
                                                     <span>Coba lagi</span>
                                                 </Button>
                                             </div>
-                                            {item.usage && (
-                                                <div className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
-                                                    <span>
-                                                        {item.usage.totalTokens}{' '}
-                                                        tok
-                                                    </span>
-                                                    {item.usage.rawCostUsd !==
-                                                        null && (
+                                        )}
+
+                                        {item.status === 'done' && (
+                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                                                <div className="-ml-1.5 flex items-center gap-1">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
+                                                        onClick={() =>
+                                                            void copyText(
+                                                                item.id,
+                                                                item.text,
+                                                            )
+                                                        }
+                                                    >
+                                                        {copiedId ===
+                                                        item.id ? (
+                                                            <Check className="size-3 text-emerald-600" />
+                                                        ) : (
+                                                            <Copy className="size-3" />
+                                                        )}
+                                                        <span>
+                                                            {copiedId ===
+                                                            item.id
+                                                                ? 'Tersalin'
+                                                                : 'Salin'}
+                                                        </span>
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            retryAssistant(idx)
+                                                        }
+                                                    >
+                                                        <RefreshCw className="size-3" />
+                                                        <span>Coba lagi</span>
+                                                    </Button>
+                                                </div>
+                                                {item.usage && (
+                                                    <div className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+                                                        <span>
+                                                            {
+                                                                item.usage
+                                                                    .totalTokens
+                                                            }{' '}
+                                                            tok
+                                                        </span>
+                                                        {item.usage
+                                                            .rawCostUsd !==
+                                                            null && (
+                                                            <span>
+                                                                ·{' '}
+                                                                {formatUsd(
+                                                                    item.usage
+                                                                        .rawCostUsd,
+                                                                )}
+                                                            </span>
+                                                        )}
                                                         <span>
                                                             ·{' '}
-                                                            {formatUsd(
+                                                            {(
                                                                 item.usage
-                                                                    .rawCostUsd,
-                                                            )}
+                                                                    .durationMs /
+                                                                1000
+                                                            ).toFixed(1)}
+                                                            s
                                                         </span>
-                                                    )}
-                                                    <span>
-                                                        ·{' '}
-                                                        {(
-                                                            item.usage
-                                                                .durationMs /
-                                                            1000
-                                                        ).toFixed(1)}
-                                                        s
-                                                    </span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-                    ))
-                )}
-                <div ref={listEndRef} />
-            </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        ))
+                    )}
+                    <div ref={listEndRef} />
+                </div>
             )}
 
             {activeView === 'chat' && (
-            <div className="border-t p-2.5">
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <button
-                        type="button"
-                        onClick={() => setReadScreen((v) => !v)}
-                        className={cn(
-                            'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] transition-colors',
-                            readScreen
-                                ? 'border-primary/30 bg-primary/5 text-foreground'
-                                : 'border-border bg-muted/40 text-muted-foreground',
-                        )}
-                    >
-                        {readScreen ? (
-                            <Eye className="size-3 text-primary" />
-                        ) : (
-                            <EyeOff className="size-3" />
-                        )}
-                        <span>
-                            Baca layar: {readScreen ? 'Aktif' : 'Mati'}
-                        </span>
-                    </button>
-                    <span className="text-[10px] text-muted-foreground">
-                        Shift+Enter baris baru
-                    </span>
-                </div>
-                <form
-                    onSubmit={onSubmit}
-                    className="flex items-end gap-1.5 rounded-xl border bg-background p-1.5 focus-within:ring-1 focus-within:ring-ring"
-                >
-                    <textarea
-                        ref={textareaRef}
-                        rows={1}
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        onKeyDown={onTextareaKeyDown}
-                        placeholder={
-                            serviceStatus === 'unavailable'
-                                ? 'Asisten AI tidak tersedia…'
-                                : 'Tanyakan sesuatu…'
-                        }
-                        disabled={serviceStatus === 'unavailable'}
-                        className="max-h-36 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
-                    />
-                    {busy ? (
-                        <Button
+                <div className="border-t p-2.5">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <button
                             type="button"
-                            size="icon"
-                            variant="destructive"
-                            aria-label="Hentikan respons"
-                            title="Hentikan (Stop)"
-                            onClick={stopGeneration}
-                            className="size-8 shrink-0 rounded-lg"
+                            onClick={() => setReadScreen((v) => !v)}
+                            className={cn(
+                                'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+                                readScreen
+                                    ? 'border-primary/30 bg-primary/5 text-foreground'
+                                    : 'border-border bg-muted/40 text-muted-foreground',
+                            )}
                         >
-                            <Square className="size-3.5 fill-current" />
-                        </Button>
-                    ) : (
-                        <Button
-                            type="submit"
-                            size="icon"
-                            disabled={
-                                !input.trim() || serviceStatus === 'unavailable'
+                            {readScreen ? (
+                                <Eye className="size-3 text-primary" />
+                            ) : (
+                                <EyeOff className="size-3" />
+                            )}
+                            <span>
+                                Baca layar: {readScreen ? 'Aktif' : 'Mati'}
+                            </span>
+                        </button>
+                        <span className="text-[10px] text-muted-foreground">
+                            Shift+Enter baris baru
+                        </span>
+                    </div>
+                    <form
+                        onSubmit={onSubmit}
+                        className="flex items-end gap-1.5 rounded-xl border bg-background p-1.5 focus-within:ring-1 focus-within:ring-ring"
+                    >
+                        <textarea
+                            ref={textareaRef}
+                            rows={1}
+                            value={input}
+                            onChange={(e) => setInput(e.target.value)}
+                            onKeyDown={onTextareaKeyDown}
+                            placeholder={
+                                serviceStatus === 'unavailable'
+                                    ? 'Asisten AI tidak tersedia…'
+                                    : 'Tanyakan sesuatu…'
                             }
-                            aria-label="Kirim pertanyaan"
-                            title="Kirim (Enter)"
-                            className="size-8 shrink-0 rounded-lg"
-                        >
-                            <Send className="size-3.5" />
-                        </Button>
-                    )}
-                </form>
-            </div>
+                            disabled={serviceStatus === 'unavailable'}
+                            className="max-h-36 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
+                        />
+                        {busy ? (
+                            <Button
+                                type="button"
+                                size="icon"
+                                variant="destructive"
+                                aria-label="Hentikan respons"
+                                title="Hentikan (Stop)"
+                                onClick={stopGeneration}
+                                className="size-8 shrink-0 rounded-lg"
+                            >
+                                <Square className="size-3.5 fill-current" />
+                            </Button>
+                        ) : (
+                            <Button
+                                type="submit"
+                                size="icon"
+                                disabled={
+                                    !input.trim() ||
+                                    serviceStatus === 'unavailable'
+                                }
+                                aria-label="Kirim pertanyaan"
+                                title="Kirim (Enter)"
+                                className="size-8 shrink-0 rounded-lg"
+                            >
+                                <Send className="size-3.5" />
+                            </Button>
+                        )}
+                    </form>
+                </div>
             )}
         </aside>
     );

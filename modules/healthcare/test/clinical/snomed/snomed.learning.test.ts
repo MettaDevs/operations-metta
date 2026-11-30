@@ -10,13 +10,21 @@ describe('snomed.learning Wilson Score + Shannon Entropy gate', () => {
         expect(wilsonLowerBound(3, 3)).toBeLessThan(0.56);
         expect(
             evaluateConsensusDecision([
-                { chosen_code: '27355003', chosen_display: 'Toothache', votes: 3 },
+                {
+                    chosen_code: '27355003',
+                    chosen_display: 'Toothache',
+                    votes: 3,
+                },
             ]),
         ).toEqual({ kind: 'none' });
 
         expect(
             evaluateConsensusDecision([
-                { chosen_code: '27355003', chosen_display: 'Toothache', votes: 4 },
+                {
+                    chosen_code: '27355003',
+                    chosen_display: 'Toothache',
+                    votes: 4,
+                },
             ]),
         ).toEqual({ kind: 'none' });
     });
@@ -25,7 +33,11 @@ describe('snomed.learning Wilson Score + Shannon Entropy gate', () => {
         expect(wilsonLowerBound(5, 5)).toBeGreaterThanOrEqual(0.56);
         expect(
             evaluateConsensusDecision([
-                { chosen_code: '27355003', chosen_display: 'Toothache', votes: 5 },
+                {
+                    chosen_code: '27355003',
+                    chosen_display: 'Toothache',
+                    votes: 5,
+                },
             ]),
         ).toEqual({
             kind: 'promote_glossary',
@@ -35,8 +47,16 @@ describe('snomed.learning Wilson Score + Shannon Entropy gate', () => {
 
         expect(
             evaluateConsensusDecision([
-                { chosen_code: '27355003', chosen_display: 'Toothache', votes: 8 },
-                { chosen_code: '80967001', chosen_display: 'Dental caries', votes: 1 },
+                {
+                    chosen_code: '27355003',
+                    chosen_display: 'Toothache',
+                    votes: 8,
+                },
+                {
+                    chosen_code: '80967001',
+                    chosen_display: 'Dental caries',
+                    votes: 1,
+                },
             ]),
         ).toEqual({
             kind: 'promote_glossary',
@@ -47,8 +67,16 @@ describe('snomed.learning Wilson Score + Shannon Entropy gate', () => {
 
     test('promotes high-entropy split votes (H >= 0.85, N >= 5, >= 2 strong options) to tenant ambiguous table', () => {
         const splitVotes = [
-            { chosen_code: '405737000', chosen_display: 'Pharyngitis', votes: 3 },
-            { chosen_code: '90176007', chosen_display: 'Tonsillitis', votes: 2 },
+            {
+                chosen_code: '405737000',
+                chosen_display: 'Pharyngitis',
+                votes: 3,
+            },
+            {
+                chosen_code: '90176007',
+                chosen_display: 'Tonsillitis',
+                votes: 2,
+            },
         ];
         expect(shannonEntropyBits(splitVotes)).toBeGreaterThanOrEqual(0.85);
         expect(evaluateConsensusDecision(splitVotes)).toEqual({

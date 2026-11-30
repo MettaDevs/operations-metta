@@ -33,7 +33,10 @@ export function AppLayout(): ReactNode {
     const [defaultOpen] = useState(sidebarOpen);
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
-            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'i') {
+            if (
+                (event.metaKey || event.ctrlKey) &&
+                event.key.toLowerCase() === 'i'
+            ) {
                 event.preventDefault();
                 setCopilotOpen((open) => !open);
             }
@@ -85,9 +88,7 @@ export function AppLayout(): ReactNode {
                         shell={shell}
                         isScrolled={isScrolled}
                         copilotOpen={copilotOpen}
-                        onToggleCopilot={() =>
-                            setCopilotOpen((open) => !open)
-                        }
+                        onToggleCopilot={() => setCopilotOpen((open) => !open)}
                     />
                     <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
                         <div

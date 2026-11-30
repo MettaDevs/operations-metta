@@ -98,39 +98,39 @@ export function CrossFieldSuggestionList({
                         ? rawSpan
                         : s.term_id;
                 return (
-                <div
-                    key={`${s.target_panel}:${s.snomed_code}`}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[11px] text-foreground"
-                >
-                    <span className="inline-flex items-center gap-1.5">
-                        <ArrowRight className="size-3 shrink-0 text-amber-600 dark:text-amber-400" />
-                        <span>
-                            Terdeteksi <strong>{displayLabel}</strong>{' '}
-                            <code className="font-mono text-[10px] text-muted-foreground">
-                                ({s.snomed_code})
-                            </code>{' '}
-                            lebih tepat dicatat di{' '}
-                            <strong>{s.target_label}</strong>.
+                    <div
+                        key={`${s.target_panel}:${s.snomed_code}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[11px] text-foreground"
+                    >
+                        <span className="inline-flex items-center gap-1.5">
+                            <ArrowRight className="size-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                            <span>
+                                Terdeteksi <strong>{displayLabel}</strong>{' '}
+                                <code className="font-mono text-[10px] text-muted-foreground">
+                                    ({s.snomed_code})
+                                </code>{' '}
+                                lebih tepat dicatat di{' '}
+                                <strong>{s.target_label}</strong>.
+                            </span>
                         </span>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                        <button
-                            type="button"
-                            onClick={() => onApply(s)}
-                            className="rounded bg-primary px-2 py-0.5 font-medium text-primary-foreground hover:opacity-90"
-                        >
-                            Pindahkan ke {s.target_label}
-                        </button>
-                        <button
-                            type="button"
-                            aria-label={`Abaikan saran ${displayLabel}`}
-                            onClick={() => onDismiss(s)}
-                            className="rounded p-0.5 text-muted-foreground hover:bg-background/70"
-                        >
-                            <X className="size-3" />
-                        </button>
-                    </span>
-                </div>
+                        <span className="inline-flex items-center gap-1.5">
+                            <button
+                                type="button"
+                                onClick={() => onApply(s)}
+                                className="rounded bg-primary px-2 py-0.5 font-medium text-primary-foreground hover:opacity-90"
+                            >
+                                Pindahkan ke {s.target_label}
+                            </button>
+                            <button
+                                type="button"
+                                aria-label={`Abaikan saran ${displayLabel}`}
+                                onClick={() => onDismiss(s)}
+                                className="rounded p-0.5 text-muted-foreground hover:bg-background/70"
+                            >
+                                <X className="size-3" />
+                            </button>
+                        </span>
+                    </div>
                 );
             })}
         </div>
@@ -548,7 +548,7 @@ export function DomainSnomedStrip({
                                 void searchPicker(picker.target, e.target.value)
                             }
                             placeholder={placeholder}
-                            className="h-7 flex-1 rounded border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="h-7 flex-1 rounded border border-input bg-background px-2 text-xs focus:ring-1 focus:ring-primary focus:outline-none"
                         />
                         <button
                             type="button"

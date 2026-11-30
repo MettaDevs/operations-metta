@@ -110,7 +110,11 @@ export function buildXlsxBytes(
                     if (val === null || val === undefined || val === '') {
                         return `<c r="${ref}"${isHeader ? ' s="1"' : ''}/>`;
                     }
-                    if (!isHeader && typeof val === 'number' && Number.isFinite(val)) {
+                    if (
+                        !isHeader &&
+                        typeof val === 'number' &&
+                        Number.isFinite(val)
+                    ) {
                         return `<c r="${ref}" s="2"><v>${val}</v></c>`;
                     }
                     return `<c r="${ref}" t="inlineStr"${isHeader ? ' s="1"' : ''}><is><t>${escapeXml(String(val))}</t></is></c>`;

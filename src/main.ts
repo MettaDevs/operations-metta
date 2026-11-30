@@ -408,7 +408,10 @@ export function createApplication(config: Config) {
                         : await handler.handle(request, { context });
                     response =
                         result.response ??
-                        Response.json({ message: 'Not Found' }, { status: 404 });
+                        Response.json(
+                            { message: 'Not Found' },
+                            { status: 404 },
+                        );
                     for (const [name, value] of Object.entries({
                         ...session.responseHeaders,
                         ...context.errorHeaders,
@@ -492,7 +495,10 @@ if (import.meta.main) {
                     const exported = getExportedExcel(exportId);
                     if (!exported) {
                         return Response.json(
-                            { message: 'File ekspor tidak ditemukan atau sudah kedaluwarsa.' },
+                            {
+                                message:
+                                    'File ekspor tidak ditemukan atau sudah kedaluwarsa.',
+                            },
                             { status: 404 },
                         );
                     }
@@ -508,7 +514,10 @@ if (import.meta.main) {
                 }
                 if (!aiRuntimeUrl) {
                     return Response.json(
-                        { status: 'unavailable', error: 'AI runtime tidak aktif.' },
+                        {
+                            status: 'unavailable',
+                            error: 'AI runtime tidak aktif.',
+                        },
                         { status: 503 },
                     );
                 }

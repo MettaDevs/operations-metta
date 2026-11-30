@@ -300,7 +300,12 @@ function hasMeaningfulResidual(
     if (!residual) return false;
     const meaningful = residual
         .split(/\s+/)
-        .filter((tok) => tok.length >= 3 && !/^\d+$/.test(tok) && !RESIDUAL_STOPWORDS.has(tok));
+        .filter(
+            (tok) =>
+                tok.length >= 3 &&
+                !/^\d+$/.test(tok) &&
+                !RESIDUAL_STOPWORDS.has(tok),
+        );
     return meaningful.length > 0;
 }
 
@@ -407,7 +412,10 @@ export function mapClinicalDomainTextWithGlossary(
         workText = normalizeClinicalText(workText, normalizer);
     }
 
-    const matchedWithPos: Array<{ start: number; item: ClinicalDomainSnomedItem }> = [];
+    const matchedWithPos: Array<{
+        start: number;
+        item: ClinicalDomainSnomedItem;
+    }> = [];
     const seen = new Set<string>();
     const occupied: Array<[number, number]> = [];
 
@@ -899,7 +907,8 @@ const PLAN_PATTERNS: ReadonlyArray<{
         regex: /\bpap\s*smear\b/i,
         term_id: 'Pemeriksaan Pap smear',
         snomed_code: '440623000',
-        snomed_display: 'Microscopic examination of cervical Papanicolaou smear',
+        snomed_display:
+            'Microscopic examination of cervical Papanicolaou smear',
     },
     {
         regex: /\b(?:rencana\s+|mau\s+|ingin\s+|konsul(?:tasi)?\s+hasil\s+)?(?:(?:cek|melakukan\s+pemeriksaan)\s+(?:lab|leb|laboratorium|darah|fungsi\s+ginjal)|(?:tes|cek|skrining)\s+ims|periksa\s+darah\s+ibu\s+hamil|(?:ambil|mengambil)\s+hasil\s+(?:pemeriksaan\s+)?(?:lab|laboratorium)|hasil\s+lab)\b/i,
@@ -1142,15 +1151,16 @@ export function detectCrossFieldSuggestions(
             compiled,
             undefined,
         );
-        const res =
-            rawRes.items.some((i) => i.status === 'matched' && i.snomed_code)
-                ? rawRes
-                : mapClinicalDomainTextWithGlossary(
-                      domain,
-                      subText,
-                      compiled,
-                      normalizer,
-                  );
+        const res = rawRes.items.some(
+            (i) => i.status === 'matched' && i.snomed_code,
+        )
+            ? rawRes
+            : mapClinicalDomainTextWithGlossary(
+                  domain,
+                  subText,
+                  compiled,
+                  normalizer,
+              );
         for (const item of res.items) {
             if (
                 item.status !== 'matched' ||
@@ -1264,7 +1274,10 @@ export function detectCrossFieldSuggestions(
                 ACTIVE_SYMPTOM_IN_CLAUSE_RE.test(clauseForSymptomCheck) ||
                 ACTIVE_SYMPTOM_IN_CLAUSE_RE.test(
                     normalizer
-                        ? normalizeClinicalText(clauseForSymptomCheck, normalizer)
+                        ? normalizeClinicalText(
+                              clauseForSymptomCheck,
+                              normalizer,
+                          )
                         : clauseForSymptomCheck,
                 );
 
@@ -1339,7 +1352,9 @@ export function detectCrossFieldSuggestions(
                     }
                 }
                 if (
-                    /\b(?:keluhan|riwayat|rpd|batuk|diare|demam)\b/i.test(nextText) ||
+                    /\b(?:keluhan|riwayat|rpd|batuk|diare|demam)\b/i.test(
+                        nextText,
+                    ) ||
                     ACTIVE_SYMPTOM_IN_CLAUSE_RE.test(nextText)
                 ) {
                     break;
@@ -1353,7 +1368,7 @@ export function detectCrossFieldSuggestions(
                 const isFacilityCont =
                     Boolean(
                         matchedPattern.specificReferral ||
-                            matchedPattern.genericReferral,
+                        matchedPattern.genericReferral,
                     ) && FACILITY_CONTINUATION_CLAUSE_RE.test(nextText);
                 const isWoundTimingCont =
                     matchedPattern.snomed_code === '225358003' &&
