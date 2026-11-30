@@ -108,6 +108,15 @@ const EXPANDED_WIDTH = 700;
 const MIN_WIDTH = 340;
 const MAX_WIDTH = 860;
 
+function aiHeaders(withJsonBody: boolean): Record<string, string> {
+    const match = /(?:^|;\s*)XSRF-TOKEN=([^;]+)/.exec(document.cookie);
+    const token = match?.[1] ? decodeURIComponent(match[1]) : null;
+    return {
+        ...(withJsonBody ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { 'x-xsrf-token': token } : {}),
+    };
+}
+
 function captureScreenContext(): string {
     const dialog = document.querySelector<HTMLElement>(
         '[data-shell-overlay-host] [role="dialog"]',
@@ -567,7 +576,12 @@ export function CopilotPane({
                 tenant_id: tenantId,
                 user_id: userId,
             });
-            const res = await fetch(`/api/v1/ai/memories?${params.toString()}`);
+            const res = await fetch(
+                `/api/v1/ai/memories?${params.toString()}`,
+                {
+                    credentials: 'same-origin',
+                },
+            );
             if (!res.ok) return;
             const raw: unknown = await res.json();
             if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
@@ -771,7 +785,8 @@ export function CopilotPane({
         try {
             const response = await fetch('/api/v1/ai/chat/stream', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: aiHeaders(true),
+                credentials: 'same-origin',
                 signal: controller.signal,
                 body: JSON.stringify({
                     session_id: overrideHistory
@@ -779,16 +794,6 @@ export function CopilotPane({
                         : (sessionId ?? undefined),
                     message: trimmed,
                     system_prompt: systemPrompt,
-                    auth: {
-                        authorization: 'Bearer shell-session',
-                        tenant_id:
-                            shell.auth.membership?.tenant_id ?? 'default',
-                        environment_id: envLabel,
-                        legal_entity_id:
-                            shell.workspace.active_legal_entity?.id ??
-                            undefined,
-                        user_id: shell.auth.user.id,
-                    },
                     max_steps: 10,
                 }),
             });
@@ -1068,7 +1073,8 @@ export function CopilotPane({
         setOtherDraft('');
         await fetch(`/api/v1/ai/decisions/${encodeURIComponent(decisionId)}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: aiHeaders(true),
+            credentials: 'same-origin',
             body: JSON.stringify({
                 selected_option_id: selectedOptionId,
                 other_text: otherText,
@@ -1090,7 +1096,8 @@ export function CopilotPane({
         );
         await fetch(`/api/v1/ai/approvals/${encodeURIComponent(approvalId)}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: aiHeaders(true),
+            credentials: 'same-origin',
             body: JSON.stringify({ decision }),
         });
     }
@@ -1133,7 +1140,8 @@ export function CopilotPane({
                 `/api/v1/ai/memories/${encodeURIComponent(id)}/review?${params.toString()}`,
                 {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: aiHeaders(true),
+                    credentials: 'same-origin',
                     body: JSON.stringify({ decision }),
                 },
             );
@@ -1149,7 +1157,11 @@ export function CopilotPane({
             const params = new URLSearchParams({ tenant_id: tenantId });
             const res = await fetch(
                 `/api/v1/ai/memories/${encodeURIComponent(id)}?${params.toString()}`,
-                { method: 'DELETE' },
+                {
+                    method: 'DELETE',
+                    headers: aiHeaders(false),
+                    credentials: 'same-origin',
+                },
             );
             if (res.ok) await loadMemories();
         } finally {

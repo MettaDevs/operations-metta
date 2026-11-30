@@ -2,6 +2,7 @@ import PizZip from 'pizzip';
 import type { McpTool } from './index.ts';
 
 type StoredExport = {
+    tenantId: string;
     filename: string;
     bytes: Uint8Array;
     expiresAt: number;
@@ -202,12 +203,14 @@ export function createExcelExport(
     sheetName: string,
     headers: string[],
     rows: (string | number | boolean | null | undefined)[][],
+    tenantId: string = '',
 ) {
     const filename = sanitizeFilename(rawFilename);
     const bytes = buildXlsxBytes(sheetName, headers, rows);
     pruneExports();
     const id = crypto.randomUUID();
     exportsStore.set(id, {
+        tenantId,
         filename,
         bytes,
         expiresAt: Date.now() + EXPORT_TTL_MS,
@@ -256,7 +259,7 @@ export const excelExportMcpTool: McpTool = {
         required: ['filename', 'headers', 'rows'],
     },
     annotations: { readOnlyHint: true, destructiveHint: false },
-    async execute(_ctx, args) {
+    async execute(ctx, args) {
         const rawFilename = String(args.filename ?? 'laporan.xlsx');
         const sheetName = String(args.sheet_name ?? 'Laporan');
         const headers = Array.isArray(args.headers)
@@ -268,6 +271,12 @@ export const excelExportMcpTool: McpTool = {
               )
             : [];
 
-        return createExcelExport(rawFilename, sheetName, headers, rows);
+        return createExcelExport(
+            rawFilename,
+            sheetName,
+            headers,
+            rows,
+            ctx.tenantId,
+        );
     },
 };

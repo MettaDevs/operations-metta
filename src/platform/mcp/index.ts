@@ -1,15 +1,19 @@
 import { z } from 'zod';
 import type { Database } from '../database/index.ts';
+import { verifyMcpToken } from './token.ts';
 export {
     createExcelExport,
     excelExportMcpTool,
     getExportedExcel,
 } from './excel.ts';
+export { issueMcpToken, verifyMcpToken, type McpTokenClaims } from './token.ts';
 
 export type McpToolContext = {
     db: Database;
     referenceDb: Database;
     tenantId: string;
+    userId: string;
+    permissions: Set<string>;
 };
 
 export type McpTool = {
@@ -20,10 +24,17 @@ export type McpTool = {
         readOnlyHint: boolean;
         destructiveHint: boolean;
     };
+    /** Bila diisi, pemanggil wajib memegang minimal satu dari kode permission ini. */
+    anyPermissions?: string[];
     execute: (
         ctx: McpToolContext,
         args: Record<string, unknown>,
     ) => Promise<unknown>;
+};
+
+export type McpHandleOptions = {
+    signingKey: Buffer;
+    expectedTenantId?: string | null;
 };
 
 const jsonRpcRequestSchema = z.object({
@@ -39,6 +50,11 @@ const jsonRpcRequestSchema = z.object({
 
 type JsonRpcRequest = z.infer<typeof jsonRpcRequestSchema>;
 
+function hasToolAccess(tool: McpTool, held: Set<string>): boolean {
+    if (!tool.anyPermissions?.length) return true;
+    return tool.anyPermissions.some((code) => held.has(code));
+}
+
 export function mcpCatalog(tools: McpTool[]) {
     const byName = new Map<string, McpTool>();
     for (const tool of tools) {
@@ -48,19 +64,23 @@ export function mcpCatalog(tools: McpTool[]) {
         byName.set(tool.name, tool);
     }
 
-    const definitions = tools.map((t) => ({
+    const toDefinition = (t: McpTool) => ({
         name: t.name,
         description: t.description,
         inputSchema: t.inputSchema,
         annotations: t.annotations,
-    }));
+    });
 
     return {
-        list: () => definitions,
+        list: () => tools.map(toDefinition),
+        permissionCodes: () => [
+            ...new Set(tools.flatMap((t) => t.anyPermissions ?? [])),
+        ],
         async handle(
             request: Request,
             db: Database,
-            referenceDb: Database = db,
+            referenceDb: Database,
+            options: McpHandleOptions,
         ): Promise<Response> {
             if (request.method !== 'POST') {
                 return Response.json(
@@ -69,14 +89,36 @@ export function mcpCatalog(tools: McpTool[]) {
                 );
             }
 
-            const auth = request.headers.get('authorization')?.trim() ?? '';
-            const tenantId = request.headers.get('x-tenant-id')?.trim() ?? '';
-            if (!auth || !tenantId) {
+            const claims = verifyMcpToken(
+                options.signingKey,
+                request.headers.get('authorization'),
+            );
+            if (!claims) {
                 return Response.json(
                     { error: 'unauthorized' },
                     { status: 401 },
                 );
             }
+
+            const headerTenant =
+                request.headers.get('x-tenant-id')?.trim() ?? '';
+            if (headerTenant && headerTenant !== claims.tenantId) {
+                return Response.json(
+                    { error: 'unauthorized' },
+                    { status: 401 },
+                );
+            }
+            if (
+                options.expectedTenantId &&
+                options.expectedTenantId !== claims.tenantId
+            ) {
+                return Response.json(
+                    { error: 'unauthorized' },
+                    { status: 401 },
+                );
+            }
+
+            const heldPermissions = new Set(claims.permissions);
 
             let rpc: JsonRpcRequest;
             try {
@@ -97,17 +139,18 @@ export function mcpCatalog(tools: McpTool[]) {
                 const filterParam = new URL(request.url).searchParams
                     .get('tools')
                     ?.trim();
-                const filtered = filterParam
-                    ? (() => {
-                          const allow = new Set(
-                              filterParam
-                                  .split(',')
-                                  .map((s) => s.trim())
-                                  .filter(Boolean),
-                          );
-                          return definitions.filter((d) => allow.has(d.name));
-                      })()
-                    : definitions;
+                const allow = filterParam
+                    ? new Set(
+                          filterParam
+                              .split(',')
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                      )
+                    : null;
+                const filtered = tools
+                    .filter((t) => hasToolAccess(t, heldPermissions))
+                    .filter((t) => !allow || allow.has(t.name))
+                    .map(toDefinition);
                 return Response.json({
                     jsonrpc: '2.0',
                     id,
@@ -129,9 +172,26 @@ export function mcpCatalog(tools: McpTool[]) {
                     });
                 }
 
+                if (!hasToolAccess(tool, heldPermissions)) {
+                    return Response.json({
+                        jsonrpc: '2.0',
+                        id,
+                        error: {
+                            code: -32003,
+                            message: 'Tidak diizinkan menjalankan tool ini.',
+                        },
+                    });
+                }
+
                 try {
                     const result = await tool.execute(
-                        { db, referenceDb, tenantId },
+                        {
+                            db,
+                            referenceDb,
+                            tenantId: claims.tenantId,
+                            userId: claims.userId,
+                            permissions: heldPermissions,
+                        },
                         rpc.params?.arguments ?? {},
                     );
                     return Response.json({
@@ -155,10 +215,7 @@ export function mcpCatalog(tools: McpTool[]) {
             return Response.json({
                 jsonrpc: '2.0',
                 id,
-                error: {
-                    code: -32601,
-                    message: `unknown method: ${String(rpc.method ?? '')}`,
-                },
+                error: { code: -32601, message: 'method not found' },
             });
         },
     };

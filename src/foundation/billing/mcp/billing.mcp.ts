@@ -95,6 +95,7 @@ export const billingMcpTools: McpTool[] = [
             },
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: ['core.payment.read'],
         async execute({ db, tenantId }, args) {
             const todayStr = new Date().toISOString().slice(0, 10);
             const period = String(
@@ -239,6 +240,7 @@ export const billingMcpTools: McpTool[] = [
                               t.nilai_idr,
                               t.status,
                           ]),
+                          tenantId,
                       )
                     : null;
 
@@ -283,6 +285,7 @@ export const billingMcpTools: McpTool[] = [
             required: ['pasien_id'],
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: ['core.payment.read'],
         async execute({ db, tenantId }, args) {
             const pasienId = String(args.pasien_id ?? '').trim();
             const rows = await db.rows(

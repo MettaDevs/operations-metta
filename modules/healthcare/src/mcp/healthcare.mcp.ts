@@ -173,6 +173,10 @@ export const healthcareMcpTools: McpTool[] = [
             required: ['query'],
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: [
+            'healthcare.examination.read',
+            'healthcare.patient.read',
+        ],
         async execute({ db, tenantId }, args) {
             const raw = String(args.query ?? '')
                 .trim()
@@ -223,6 +227,10 @@ export const healthcareMcpTools: McpTool[] = [
             required: ['pasien_id'],
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: [
+            'healthcare.examination.read',
+            'healthcare.patient.read',
+        ],
         async execute({ db, tenantId }, args) {
             const pasienId = String(args.pasien_id ?? '').trim();
             const rows = await db.rows(
@@ -291,7 +299,9 @@ export const healthcareMcpTools: McpTool[] = [
             },
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
-        async execute({ referenceDb }, args) {
+        anyPermissions: ['healthcare.examination.read'],
+        async execute(ctx, args) {
+            const { referenceDb } = ctx;
             const rawQuery = String(args.query ?? '').trim();
             const codeFrom = args.code_from
                 ? String(args.code_from).trim().toUpperCase()
@@ -342,6 +352,7 @@ export const healthcareMcpTools: McpTool[] = [
                                   r.non_spesialis ? 'Ya' : 'Tidak',
                                   r.skdr ? 'Ya' : 'Tidak',
                               ]),
+                              ctx.tenantId,
                           )
                         : null;
                 return {
@@ -430,6 +441,7 @@ export const healthcareMcpTools: McpTool[] = [
                               r.non_spesialis ? 'Ya' : 'Tidak',
                               r.skdr ? 'Ya' : 'Tidak',
                           ]),
+                          ctx.tenantId,
                       )
                     : null;
 
@@ -469,7 +481,9 @@ export const healthcareMcpTools: McpTool[] = [
             required: ['query'],
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
-        async execute({ referenceDb }, args) {
+        anyPermissions: ['healthcare.examination.read'],
+        async execute(ctx, args) {
+            const { referenceDb } = ctx;
             const rawQuery = String(args.query ?? '').trim();
             const extra = Array.isArray(args.keywords)
                 ? args.keywords
@@ -577,6 +591,10 @@ export const healthcareMcpTools: McpTool[] = [
             },
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: [
+            'healthcare.examination.read',
+            'healthcare.patient.read',
+        ],
         async execute({ db, tenantId }, args) {
             const todayStr = new Date().toISOString().slice(0, 10);
             const dateFrom = args.date_from
@@ -677,6 +695,10 @@ export const healthcareMcpTools: McpTool[] = [
             },
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: [
+            'healthcare.examination.read',
+            'healthcare.patient.read',
+        ],
         async execute({ db, tenantId }, args) {
             const todayStr = new Date().toISOString().slice(0, 10);
             const dateFrom = args.date_from
@@ -813,6 +835,7 @@ export const healthcareMcpTools: McpTool[] = [
             },
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: ['healthcare.examination.read'],
         async execute(_ctx, args) {
             const allowedKeys = [
                 'education',
@@ -868,6 +891,7 @@ export const healthcareMcpTools: McpTool[] = [
             required: ['queries'],
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: ['healthcare.examination.read'],
         async execute({ referenceDb }, args) {
             const rawQueries = Array.isArray(args.queries)
                 ? args.queries
@@ -986,6 +1010,7 @@ export const healthcareMcpTools: McpTool[] = [
             required: ['items'],
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: ['healthcare.examination.read'],
         async execute(_ctx, args) {
             const rawItems = Array.isArray(args.items) ? args.items : [];
             const validItems = [];
@@ -1062,6 +1087,7 @@ export const healthcareMcpTools: McpTool[] = [
             required: ['queries'],
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: ['healthcare.examination.read'],
         async execute({ referenceDb }, args) {
             const rawQueries = Array.isArray(args.queries)
                 ? args.queries
@@ -1109,6 +1135,7 @@ export const healthcareMcpTools: McpTool[] = [
             required: ['queries'],
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: ['healthcare.examination.read'],
         async execute({ referenceDb }, args) {
             const rawQueries = Array.isArray(args.queries)
                 ? args.queries
@@ -1156,6 +1183,7 @@ export const healthcareMcpTools: McpTool[] = [
             required: ['queries'],
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: ['healthcare.examination.read'],
         async execute({ referenceDb }, args) {
             const rawQueries = Array.isArray(args.queries)
                 ? args.queries
@@ -1271,6 +1299,7 @@ export const healthcareMcpTools: McpTool[] = [
             required: ['items'],
         },
         annotations: { readOnlyHint: true, destructiveHint: false },
+        anyPermissions: ['healthcare.examination.read'],
         async execute(_ctx, args) {
             const rawItems = Array.isArray(args.items) ? args.items : [];
             const validItems = [];
