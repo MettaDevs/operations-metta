@@ -107,23 +107,60 @@ export class Memberships {
             'select id, name, is_owner from roles where tenant_id=$1 and is_active=true and deleted_at is null order by name',
             [tenantId],
         );
-        const [policies, policyCodes, organizations] = await Promise.all([
-            tenantDataPolicies(this.db, tenantId),
-            roleDataPolicyCodes(
-                this.db,
-                tenantId,
-                roles.map((role) => role.id),
-            ),
-            this.db.rows(
-                z.object({
-                    id: z.string(),
-                    name: z.string(),
-                    classification: z.enum(['legal_entity', 'operating_unit']),
-                }),
-                "select id, name, classification from organizations where tenant_id=$1 and status='active' order by name",
-                [tenantId],
-            ),
-        ]);
+        const [policies, policyCodes, organizations, legalEntityUnits] =
+            await Promise.all([
+                tenantDataPolicies(this.db, tenantId),
+                roleDataPolicyCodes(
+                    this.db,
+                    tenantId,
+                    roles.map((role) => role.id),
+                ),
+                this.db.rows(
+                    z.object({
+                        id: z.string(),
+                        name: z.string(),
+                        classification: z.enum([
+                            'legal_entity',
+                            'operating_unit',
+                        ]),
+                    }),
+                    "select id, name, classification from organizations where tenant_id=$1 and status='active' order by name",
+                    [tenantId],
+                ),
+                this.db.rows(
+                    z.object({
+                        legal_entity_id: z.string(),
+                        operating_unit_id: z.string(),
+                    }),
+                    `with latest_versions as (
+                         select distinct on (v.hierarchy_id) v.id
+                         from organization_hierarchy_versions v
+                         join organization_hierarchies h on h.id = v.hierarchy_id
+                         where h.tenant_id = $1
+                           and h.status = 'active'
+                           and v.status = 'published'
+                           and v.effective_from <= current_timestamp
+                         order by v.hierarchy_id, v.effective_from desc, v.version_number desc
+                     )
+                     select distinct
+                         c.ancestor_organization_id as legal_entity_id,
+                         c.descendant_organization_id as operating_unit_id
+                     from organization_hierarchy_closures c
+                     join latest_versions lv on lv.id = c.version_id
+                     join organizations le
+                       on le.id = c.ancestor_organization_id
+                      and le.tenant_id = $1
+                      and le.classification = 'legal_entity'
+                      and le.status = 'active'
+                     join organizations ou
+                       on ou.id = c.descendant_organization_id
+                      and ou.tenant_id = $1
+                      and ou.classification = 'operating_unit'
+                      and ou.status = 'active'
+                     where c.deleted_at is null`,
+                    [tenantId],
+                ),
+            ]);
         return {
             canManage: this.canManage,
             roles: roles.map((role) => ({
@@ -134,6 +171,7 @@ export class Memberships {
                 ({ protected_permissions: _, ...policy }) => policy,
             ),
             organizations,
+            legalEntityUnits,
         };
     }
 

@@ -1,15 +1,28 @@
 import { ActionButton } from '@operations-metta/ui/action-button';
 import { Badge } from '@operations-metta/ui/badge';
+import { Button } from '@operations-metta/ui/button';
+import { Checkbox } from '@operations-metta/ui/checkbox';
 import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
+import {
+    Dialog,
+    DialogAction,
+    DialogBody,
+    DialogCancel,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@operations-metta/ui/dialog';
 import { FieldDescription } from '@operations-metta/ui/field';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
 import { Input } from '@operations-metta/ui/input';
-import { MultiSelect } from '@operations-metta/ui/multi-select';
 import {
     PageDialogBody,
     PageDialogContent,
     PageDialogToolbar,
 } from '@operations-metta/ui/page-dialog';
+import { RadioCardGroup } from '@operations-metta/ui/radio-group';
 import { Select } from '@operations-metta/ui/select';
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
@@ -24,8 +37,9 @@ import {
     type ApiBody,
 } from '../shell/index.ts';
 
-// Kartu akses satu user: 1 baris per role unik dengan MultiSelect untuk Legal entity dan Unit kerja langsung di
-// dalam tabel, sehingga satu role yang berlaku di beberapa legal entity / unit kerja tidak perlu diduplikasi barisnya.
+// Kartu akses satu user mengikuti pola Dynamics 365 F&O (Assign organizations):
+// 1 baris per role unik di tabel utama, dan pembatasan Legal entity + Operating unit diatur lewat panel
+// "Atur organisasi" yang mengelompokkan unit kerja berdasarkan hierarchy organisasi aktif.
 
 export type AccessPage = ApiBody<'accessPage'>['data'];
 type Member = ApiBody<'membershipShow'>['data'];
@@ -39,49 +53,104 @@ type Scope = {
     include_descendants: boolean;
     unrestricted: boolean;
 };
+type CompanyGrant = {
+    legal_entity_id: string;
+    // Kosong berarti berlaku pada semua unit kerja di bawah legal entity ini.
+    operating_unit_ids: string[];
+};
 type RoleLine = {
     key: string;
     role_id: string;
     source: string;
-    legal_entity_ids: string[];
-    organization_ids: string[];
     unrestricted: boolean;
+    grants: CompanyGrant[];
 };
 
-const ALL_ORG = '__all_org__';
+const SCOPE_MODE_OPTIONS = [
+    {
+        value: 'all',
+        label: 'Seluruh organisasi',
+        description:
+            'Berlaku di semua legal entity dan unit kerja, termasuk yang ditambahkan nanti.',
+    },
+    {
+        value: 'specific',
+        label: 'Organisasi tertentu',
+        description:
+            'Batasi role hanya pada legal entity dan unit kerja yang dipilih di bawah.',
+    },
+] as const;
 
 function linesFromMember(member: Member): RoleLine[] {
     return member.assignments.map((assignment) => {
         const unrestricted = assignment.policy_scopes.some(
             (scope) => scope.unrestricted,
         );
-        const legal_entity_ids = unrestricted
-            ? []
-            : [
-                  ...new Set(
-                      assignment.policy_scopes
-                          .map((scope) => scope.legal_entity_id)
-                          .filter((id): id is string => id !== null),
-                  ),
-              ];
-        const organization_ids = unrestricted
-            ? []
-            : [
-                  ...new Set(
-                      assignment.policy_scopes
-                          .map((scope) => scope.organization_id)
-                          .filter((id): id is string => id !== null),
-                  ),
-              ];
+        if (unrestricted) {
+            return {
+                key: assignment.role_id,
+                role_id: assignment.role_id,
+                source: assignment.source,
+                unrestricted: true,
+                grants: [],
+            };
+        }
+        const byCompany = new Map<
+            string,
+            { allUnits: boolean; units: Set<string> }
+        >();
+        for (const scope of assignment.policy_scopes) {
+            if (!scope.legal_entity_id) continue;
+            const entry = byCompany.get(scope.legal_entity_id) ?? {
+                allUnits: false,
+                units: new Set<string>(),
+            };
+            if (scope.organization_id === null) {
+                entry.allUnits = true;
+            } else {
+                entry.units.add(scope.organization_id);
+            }
+            byCompany.set(scope.legal_entity_id, entry);
+        }
+        const grants: CompanyGrant[] = [...byCompany.entries()].map(
+            ([legal_entity_id, entry]) => ({
+                legal_entity_id,
+                operating_unit_ids: entry.allUnits ? [] : [...entry.units],
+            }),
+        );
         return {
             key: assignment.role_id,
             role_id: assignment.role_id,
             source: assignment.source,
-            legal_entity_ids,
-            organization_ids,
-            unrestricted,
+            unrestricted: false,
+            grants,
         };
     });
+}
+
+function summarizeLine(
+    line: RoleLine,
+    role: Pick<Role, 'data_policy_codes'> | undefined,
+    orgsById: Map<string, Organization>,
+): string {
+    if (!role) return '—';
+    if (!role.data_policy_codes.length) return 'Tidak dibatasi unit';
+    if (line.unrestricted) return 'Seluruh organisasi';
+    if (line.grants.length === 0) return 'Belum diatur';
+    return line.grants
+        .map((grant) => {
+            const company =
+                orgsById.get(grant.legal_entity_id)?.name ??
+                'Organisasi tidak aktif';
+            if (grant.operating_unit_ids.length === 0) {
+                return `${company} (Semua unit)`;
+            }
+            const unitNames = grant.operating_unit_ids
+                .map((id) => orgsById.get(id)?.name ?? 'Organisasi tidak aktif')
+                .join(', ');
+            return `${company} (${unitNames})`;
+        })
+        .join('; ');
 }
 
 function buildAssignmentsPayload(
@@ -102,7 +171,7 @@ function buildAssignmentsPayload(
         const role = rolesById.get(line.role_id);
         if (seenRoles.has(line.role_id)) {
             return {
-                error: `Role ${role?.name ?? ''} sudah ada di daftar. Pilih beberapa legal entity langsung pada baris yang sama.`,
+                error: `Role ${role?.name ?? ''} sudah ada di daftar. Atur semua legal entity dan unit kerja langsung pada baris yang sama.`,
             };
         }
         seenRoles.add(line.role_id);
@@ -128,41 +197,27 @@ function buildAssignmentsPayload(
             });
             continue;
         }
-        const hasLimit =
-            line.legal_entity_ids.length > 0 ||
-            line.organization_ids.length > 0;
-        if (!hasLimit) {
+        if (line.grants.length === 0) {
             if (line.source === 'manual') {
                 return {
-                    error: `Pilih legal entity atau Seluruh organisasi untuk role ${role?.name ?? ''}.`,
+                    error: `Atur organisasi atau pilih Seluruh organisasi untuk role ${role?.name ?? ''}.`,
                 };
             }
             assignments.push({ role_id: line.role_id, policy_scopes: [] });
             continue;
         }
-        const needsCompany = policies.some(
-            (policy) => policy.requires_legal_entity,
-        );
-        if (needsCompany && line.legal_entity_ids.length === 0) {
-            return {
-                error: `Pilih minimal satu legal entity untuk role ${role?.name ?? ''}.`,
-            };
-        }
-
-        const companyTargets: (string | null)[] = line.legal_entity_ids.length
-            ? line.legal_entity_ids
-            : [null];
-        const unitTargets: (string | null)[] = line.organization_ids.length
-            ? line.organization_ids
-            : [null];
 
         const policy_scopes: Scope[] = [];
-        for (const legal_entity_id of companyTargets) {
+        for (const grant of line.grants) {
+            const unitTargets: (string | null)[] =
+                grant.operating_unit_ids.length > 0
+                    ? grant.operating_unit_ids
+                    : [null];
             for (const organization_id of unitTargets) {
                 for (const policy of policies) {
                     policy_scopes.push({
                         policy_code: policy.code,
-                        legal_entity_id,
+                        legal_entity_id: grant.legal_entity_id,
                         organization_id,
                         hierarchy_id: null,
                         include_descendants: false,
@@ -200,6 +255,298 @@ export function limitLabel(
     );
 }
 
+function AssignOrganizationsDialog({
+    roleName,
+    page,
+    initialUnrestricted,
+    initialGrants,
+    onClose,
+    onApply,
+}: {
+    roleName: string;
+    page: AccessPage;
+    initialUnrestricted: boolean;
+    initialGrants: CompanyGrant[];
+    onClose: () => void;
+    onApply: (next: { unrestricted: boolean; grants: CompanyGrant[] }) => void;
+}): ReactNode {
+    const [mode, setMode] = useState<'all' | 'specific'>(
+        initialUnrestricted ? 'all' : 'specific',
+    );
+    const [grants, setGrants] = useState<CompanyGrant[]>(initialGrants);
+
+    const legalEntities = useMemo(
+        () =>
+            page.organizations.filter(
+                (org) => org.classification === 'legal_entity',
+            ),
+        [page.organizations],
+    );
+    const allOperatingUnits = useMemo(
+        () =>
+            page.organizations.filter(
+                (org) => org.classification === 'operating_unit',
+            ),
+        [page.organizations],
+    );
+    const hasHierarchyLinks = page.legalEntityUnits.length > 0;
+    const unitsByCompany = useMemo(() => {
+        const unitsById = new Map(allOperatingUnits.map((u) => [u.id, u]));
+        const map = new Map<string, Organization[]>();
+        for (const le of legalEntities) {
+            if (!hasHierarchyLinks) {
+                map.set(le.id, allOperatingUnits);
+                continue;
+            }
+            const linked = page.legalEntityUnits
+                .filter((link) => link.legal_entity_id === le.id)
+                .map((link) => unitsById.get(link.operating_unit_id))
+                .filter((u): u is Organization => u !== undefined);
+            map.set(le.id, linked);
+        }
+        return map;
+    }, [
+        allOperatingUnits,
+        hasHierarchyLinks,
+        legalEntities,
+        page.legalEntityUnits,
+    ]);
+
+    const grantFor = (legalEntityId: string) =>
+        grants.find((g) => g.legal_entity_id === legalEntityId);
+
+    const toggleCompany = (legalEntityId: string, checked: boolean) => {
+        if (checked) {
+            if (grantFor(legalEntityId)) return;
+            setGrants([
+                ...grants,
+                { legal_entity_id: legalEntityId, operating_unit_ids: [] },
+            ]);
+            return;
+        }
+        setGrants(grants.filter((g) => g.legal_entity_id !== legalEntityId));
+    };
+
+    const setAllUnitsForCompany = (legalEntityId: string) => {
+        setGrants(
+            grants.map((g) =>
+                g.legal_entity_id === legalEntityId
+                    ? { ...g, operating_unit_ids: [] }
+                    : g,
+            ),
+        );
+    };
+
+    const toggleUnit = (
+        legalEntityId: string,
+        unitId: string,
+        checked: boolean,
+    ) => {
+        const existing = grantFor(legalEntityId);
+        if (!existing) {
+            if (!checked) return;
+            setGrants([
+                ...grants,
+                {
+                    legal_entity_id: legalEntityId,
+                    operating_unit_ids: [unitId],
+                },
+            ]);
+            return;
+        }
+        if (checked) {
+            const nextUnits = existing.operating_unit_ids.includes(unitId)
+                ? existing.operating_unit_ids
+                : [...existing.operating_unit_ids, unitId];
+            setGrants(
+                grants.map((g) =>
+                    g.legal_entity_id === legalEntityId
+                        ? { ...g, operating_unit_ids: nextUnits }
+                        : g,
+                ),
+            );
+            return;
+        }
+        const remaining = existing.operating_unit_ids.filter(
+            (id) => id !== unitId,
+        );
+        if (remaining.length === 0) {
+            setGrants(
+                grants.filter((g) => g.legal_entity_id !== legalEntityId),
+            );
+            return;
+        }
+        setGrants(
+            grants.map((g) =>
+                g.legal_entity_id === legalEntityId
+                    ? { ...g, operating_unit_ids: remaining }
+                    : g,
+            ),
+        );
+    };
+
+    const apply = () => {
+        if (mode === 'all') {
+            onApply({ unrestricted: true, grants: [] });
+            return;
+        }
+        onApply({ unrestricted: false, grants });
+    };
+
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent size="panel">
+                <DialogHeader>
+                    <DialogTitle>Atur organisasi — {roleName}</DialogTitle>
+                    <DialogDescription>
+                        Pilih apakah role ini berlaku di seluruh organisasi atau
+                        dibatasi pada legal entity dan unit kerja tertentu
+                        sesuai hierarchy aktif.
+                    </DialogDescription>
+                </DialogHeader>
+                <DialogBody className="space-y-4">
+                    <RadioCardGroup
+                        className="max-w-none"
+                        value={mode}
+                        onValueChange={(value) =>
+                            setMode(value === 'all' ? 'all' : 'specific')
+                        }
+                        options={SCOPE_MODE_OPTIONS}
+                    />
+                    {mode === 'specific' && (
+                        <div className="space-y-3">
+                            {legalEntities.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">
+                                    Belum ada legal entity aktif.
+                                </p>
+                            ) : (
+                                legalEntities.map((le) => {
+                                    const grant = grantFor(le.id);
+                                    const companyChecked = Boolean(grant);
+                                    const allUnitsChecked =
+                                        companyChecked &&
+                                        grant?.operating_unit_ids.length === 0;
+                                    const units =
+                                        unitsByCompany.get(le.id) ?? [];
+                                    return (
+                                        <div
+                                            key={le.id}
+                                            className="rounded-lg border p-3"
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium">
+                                                    <Checkbox
+                                                        checked={companyChecked}
+                                                        onCheckedChange={(
+                                                            value,
+                                                        ) =>
+                                                            toggleCompany(
+                                                                le.id,
+                                                                value === true,
+                                                            )
+                                                        }
+                                                    />
+                                                    <span>{le.name}</span>
+                                                </label>
+                                                {companyChecked && (
+                                                    <Badge
+                                                        variant={
+                                                            allUnitsChecked
+                                                                ? 'secondary'
+                                                                : 'outline'
+                                                        }
+                                                    >
+                                                        {allUnitsChecked
+                                                            ? 'Semua unit'
+                                                            : `${grant?.operating_unit_ids.length ?? 0} unit`}
+                                                    </Badge>
+                                                )}
+                                            </div>
+                                            {units.length > 0 ? (
+                                                <div className="mt-2.5 ml-6 space-y-2 border-l pl-3">
+                                                    {companyChecked && (
+                                                        <label className="flex cursor-pointer items-center gap-2.5 text-sm text-muted-foreground">
+                                                            <Checkbox
+                                                                checked={
+                                                                    allUnitsChecked
+                                                                }
+                                                                onCheckedChange={(
+                                                                    value,
+                                                                ) => {
+                                                                    if (
+                                                                        value ===
+                                                                        true
+                                                                    )
+                                                                        setAllUnitsForCompany(
+                                                                            le.id,
+                                                                        );
+                                                                }}
+                                                            />
+                                                            <span>
+                                                                Semua unit kerja
+                                                                di {le.name}
+                                                            </span>
+                                                        </label>
+                                                    )}
+                                                    {units.map((unit) => {
+                                                        const unitChecked =
+                                                            Boolean(
+                                                                grant?.operating_unit_ids.includes(
+                                                                    unit.id,
+                                                                ),
+                                                            );
+                                                        return (
+                                                            <label
+                                                                key={unit.id}
+                                                                className="flex cursor-pointer items-center gap-2.5 text-sm"
+                                                            >
+                                                                <Checkbox
+                                                                    checked={
+                                                                        unitChecked
+                                                                    }
+                                                                    onCheckedChange={(
+                                                                        value,
+                                                                    ) =>
+                                                                        toggleUnit(
+                                                                            le.id,
+                                                                            unit.id,
+                                                                            value ===
+                                                                                true,
+                                                                        )
+                                                                    }
+                                                                />
+                                                                <span>
+                                                                    {unit.name}
+                                                                </span>
+                                                            </label>
+                                                        );
+                                                    })}
+                                                </div>
+                                            ) : (
+                                                <p className="mt-2 ml-6 text-xs text-muted-foreground">
+                                                    Belum ada unit kerja di
+                                                    bawah legal entity ini pada
+                                                    hierarchy aktif.
+                                                </p>
+                                            )}
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
+                    )}
+                </DialogBody>
+                <DialogFooter>
+                    <DialogAction type="button" onClick={apply}>
+                        Terapkan
+                    </DialogAction>
+                    <DialogCancel onClick={onClose} />
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 function RoleAccessGrid({
     page,
     lines,
@@ -217,6 +564,7 @@ function RoleAccessGrid({
     onChange: (next: RoleLine[]) => void;
     emptyMessage: string;
 }): ReactNode {
+    const [assigningKey, setAssigningKey] = useState<string | null>(null);
     const rolesById = useMemo(
         () => new Map(page.roles.map((r) => [r.id, r])),
         [page.roles],
@@ -228,22 +576,6 @@ function RoleAccessGrid({
     const usedRoleIds = useMemo(
         () => new Set(lines.map((l) => l.role_id).filter(Boolean)),
         [lines],
-    );
-    const companyItems = useMemo(
-        () => [
-            { value: ALL_ORG, label: 'Seluruh organisasi' },
-            ...page.organizations
-                .filter((o) => o.classification === 'legal_entity')
-                .map((o) => ({ value: o.id, label: o.name })),
-        ],
-        [page.organizations],
-    );
-    const unitItems = useMemo(
-        () =>
-            page.organizations
-                .filter((o) => o.classification === 'operating_unit')
-                .map((o) => ({ value: o.id, label: o.name })),
-        [page.organizations],
     );
 
     const updateLine = (key: string, patch: Partial<RoleLine>) => {
@@ -257,20 +589,26 @@ function RoleAccessGrid({
     const removeOrResetLine = (target: RoleLine) => {
         if (target.source !== 'manual') {
             updateLine(target.key, {
-                legal_entity_ids: [],
-                organization_ids: [],
                 unrestricted: false,
+                grants: [],
             });
             return;
         }
         onChange(lines.filter((line) => line.key !== target.key));
     };
 
+    const assigningLine = assigningKey
+        ? lines.find((l) => l.key === assigningKey)
+        : undefined;
+    const assigningRole = assigningLine
+        ? rolesById.get(assigningLine.role_id)
+        : undefined;
+
     const columns = [
         {
             id: 'role',
             header: 'Role',
-            width: 210,
+            width: 220,
             cell: (line: RoleLine) => {
                 const role = rolesById.get(line.role_id);
                 if (!canEdit || line.source !== 'manual') {
@@ -288,9 +626,8 @@ function RoleAccessGrid({
                         onValueChange={(value) =>
                             updateLine(line.key, {
                                 role_id: value ?? '',
-                                legal_entity_ids: [],
-                                organization_ids: [],
                                 unrestricted: false,
+                                grants: [],
                             })
                         }
                         placeholder="Pilih role..."
@@ -303,99 +640,29 @@ function RoleAccessGrid({
             },
         },
         {
-            id: 'legal_entity',
-            header: 'Legal entity',
-            width: 250,
+            id: 'scope',
+            header: 'Berlaku di',
             cell: (line: RoleLine) => {
                 const role = rolesById.get(line.role_id);
                 const hasPolicies = Boolean(role?.data_policy_codes.length);
-                if (!role) return <DataTableText>—</DataTableText>;
-                if (!hasPolicies)
-                    return <DataTableText>Tidak dibatasi unit</DataTableText>;
-                if (!canEdit) {
-                    const label = line.unrestricted
-                        ? 'Seluruh organisasi'
-                        : line.legal_entity_ids.length
-                          ? line.legal_entity_ids
-                                .map(
-                                    (id) =>
-                                        orgsById.get(id)?.name ??
-                                        'Organisasi tidak aktif',
-                                )
-                                .join(', ')
-                          : 'Belum diatur';
-                    return <DataTableText>{label}</DataTableText>;
-                }
-                const selectedValues = line.unrestricted
-                    ? [ALL_ORG]
-                    : line.legal_entity_ids;
-                return (
-                    <MultiSelect
-                        items={companyItems}
-                        value={selectedValues}
-                        onValueChange={(next) => {
-                            const hasAll = next.includes(ALL_ORG);
-                            if (hasAll && !line.unrestricted) {
-                                updateLine(line.key, {
-                                    unrestricted: true,
-                                    legal_entity_ids: [],
-                                    organization_ids: [],
-                                });
-                            } else {
-                                const specifics = next.filter(
-                                    (v) => v !== ALL_ORG,
-                                );
-                                updateLine(line.key, {
-                                    unrestricted: false,
-                                    legal_entity_ids: specifics,
-                                });
-                            }
-                        }}
-                        placeholder="Pilih legal entity..."
-                        searchPlaceholder="Cari legal entity"
-                        emptyMessage="Legal entity tidak ditemukan."
-                        portalContainer={portalContainer}
-                        ariaLabel="Legal entity"
-                    />
-                );
-            },
-        },
-        {
-            id: 'unit',
-            header: 'Unit kerja',
-            width: 230,
-            cell: (line: RoleLine) => {
-                const role = rolesById.get(line.role_id);
-                const hasPolicies = Boolean(role?.data_policy_codes.length);
-                if (!role || !hasPolicies)
-                    return <DataTableText>—</DataTableText>;
-                if (line.unrestricted)
-                    return <DataTableText>Semua unit kerja</DataTableText>;
-                if (!canEdit) {
-                    const label = line.organization_ids.length
-                        ? line.organization_ids
-                              .map(
-                                  (id) =>
-                                      orgsById.get(id)?.name ??
-                                      'Organisasi tidak aktif',
-                              )
-                              .join(', ')
-                        : 'Semua unit kerja';
+                const label = summarizeLine(line, role, orgsById);
+                if (!canEdit || !role || !hasPolicies) {
                     return <DataTableText>{label}</DataTableText>;
                 }
                 return (
-                    <MultiSelect
-                        items={unitItems}
-                        value={line.organization_ids}
-                        onValueChange={(next) =>
-                            updateLine(line.key, { organization_ids: next })
-                        }
-                        placeholder="Semua unit kerja"
-                        searchPlaceholder="Cari unit kerja"
-                        emptyMessage="Unit kerja tidak ditemukan."
-                        portalContainer={portalContainer}
-                        ariaLabel="Unit kerja"
-                    />
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-sm">
+                            {label}
+                        </span>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setAssigningKey(line.key)}
+                        >
+                            Atur organisasi
+                        </Button>
+                    </div>
                 );
             },
         },
@@ -416,36 +683,79 @@ function RoleAccessGrid({
     ];
 
     return (
-        <DataTable
-            data={lines}
-            getRowKey={(line) => line.key}
-            getRowLabel={(line) =>
-                rolesById.get(line.role_id)?.name ?? 'Baris role'
-            }
-            scrollMode="inline"
-            showRowNumbers={false}
-            actionsPlacement="inline"
-            actions={canEdit ? [{ id: 'remove', label: 'Hapus' }] : []}
-            getRowActions={(line) => {
-                if (!canEdit) return [];
-                if (line.source === 'manual')
-                    return [
-                        { id: 'remove', label: 'Hapus', destructive: true },
-                    ];
-                if (
-                    line.unrestricted ||
-                    line.legal_entity_ids.length > 0 ||
-                    line.organization_ids.length > 0
-                )
-                    return [
-                        { id: 'remove', label: 'Reset', destructive: true },
-                    ];
-                return [];
-            }}
-            onRowAction={(_, line) => removeOrResetLine(line)}
-            emptyMessage={emptyMessage}
-            columns={columns}
-        />
+        <>
+            <DataTable
+                data={lines}
+                getRowKey={(line) => line.key}
+                getRowLabel={(line) =>
+                    rolesById.get(line.role_id)?.name ?? 'Baris role'
+                }
+                scrollMode="inline"
+                showRowNumbers={false}
+                actionsPlacement="inline"
+                actions={
+                    canEdit
+                        ? [
+                              { id: 'assign', label: 'Atur organisasi' },
+                              { id: 'remove', label: 'Hapus' },
+                          ]
+                        : []
+                }
+                getRowActions={(line) => {
+                    if (!canEdit) return [];
+                    const role = rolesById.get(line.role_id);
+                    const hasPolicies = Boolean(role?.data_policy_codes.length);
+                    const rowActions: {
+                        id: string;
+                        label: string;
+                        destructive?: boolean;
+                    }[] = [];
+                    if (role && hasPolicies) {
+                        rowActions.push({
+                            id: 'assign',
+                            label: 'Atur organisasi',
+                        });
+                    }
+                    if (line.source === 'manual') {
+                        rowActions.push({
+                            id: 'remove',
+                            label: 'Hapus',
+                            destructive: true,
+                        });
+                    } else if (line.unrestricted || line.grants.length > 0) {
+                        rowActions.push({
+                            id: 'remove',
+                            label: 'Reset',
+                            destructive: true,
+                        });
+                    }
+                    return rowActions;
+                }}
+                onRowAction={(action, line) => {
+                    if (action === 'assign') {
+                        setAssigningKey(line.key);
+                        return;
+                    }
+                    removeOrResetLine(line);
+                }}
+                emptyMessage={emptyMessage}
+                columns={columns}
+            />
+            {assigningLine && assigningRole && (
+                <AssignOrganizationsDialog
+                    key={assigningLine.key}
+                    roleName={assigningRole.name}
+                    page={page}
+                    initialUnrestricted={assigningLine.unrestricted}
+                    initialGrants={assigningLine.grants}
+                    onClose={() => setAssigningKey(null)}
+                    onApply={(next) => {
+                        updateLine(assigningLine.key, next);
+                        setAssigningKey(null);
+                    }}
+                />
+            )}
+        </>
     );
 }
 
@@ -493,9 +803,8 @@ export function StaffAccessCard({
                 key: `new:${nextRowId.current++}`,
                 role_id: '',
                 source: 'manual',
-                legal_entity_ids: [],
-                organization_ids: [],
                 unrestricted: false,
+                grants: [],
             },
         ]);
     };
@@ -652,9 +961,8 @@ export function InviteUserCard({
                 key: `new:${nextRowId.current++}`,
                 role_id: '',
                 source: 'manual',
-                legal_entity_ids: [],
-                organization_ids: [],
                 unrestricted: false,
+                grants: [],
             },
         ]);
     };
