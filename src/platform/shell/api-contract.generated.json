@@ -141,6 +141,18 @@
             }
         }
     },
+    "accessMemberCreate": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "POST",
+                "path": "/api/v1/access/members",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
     "membershipShow": {
         "~orpc": {
             "errorMap": {},

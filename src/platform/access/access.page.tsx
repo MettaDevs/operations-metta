@@ -1,3 +1,4 @@
+import { ActionButton } from '@operations-metta/ui/action-button';
 import { Badge } from '@operations-metta/ui/badge';
 import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
 import { FilterPane } from '@operations-metta/ui/filter-pane';
@@ -15,7 +16,11 @@ import { Suspense, useCallback, useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
 import { api, definePage, orpc, type ApiBody } from '../shell/index.ts';
-import { limitLabel, StaffAccessCard } from './staff-access-card.tsx';
+import {
+    InviteUserCard,
+    limitLabel,
+    StaffAccessCard,
+} from './staff-access-card.tsx';
 
 // Daftar staf tenant beserta role yang dipegangnya di unit kerja mana, dipindah dari daftar anggota layar akses
 // CoreERP. Undangan, pengguna baru, SSO, dan 2FA milik control plane dan tidak ada di layar ini.
@@ -46,6 +51,7 @@ function AccessPage(): ReactNode {
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [dirty, setDirty] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [inviting, setInviting] = useState(false);
     const transition = useRecordTransition(dirty, busy);
     const filterPanelId = useId();
     const { role, organization, status } = search;
@@ -134,11 +140,11 @@ function AccessPage(): ReactNode {
             <ListPageLayout
                 header={
                     <RecordActionBar
-                        title="Staf"
+                        title="User"
                         search={{
                             value: search.q ?? '',
                             onValueChange: (q) => setSearch({ q }),
-                            label: 'Cari staf',
+                            label: 'Cari user',
                             placeholder: 'Cari nama atau email...',
                         }}
                         filter={{
@@ -147,7 +153,19 @@ function AccessPage(): ReactNode {
                             active: Boolean(role || organization || status),
                             controls: filterPanelId,
                         }}
-                    />
+                    >
+                        {page.canManage && (
+                            <ActionButton
+                                action="create"
+                                onClick={() =>
+                                    transition.request(() => {
+                                        setDirty(false);
+                                        setInviting(true);
+                                    })
+                                }
+                            />
+                        )}
+                    </RecordActionBar>
                 }
                 filterPanel={
                     filtersOpen ? (
@@ -243,7 +261,7 @@ function AccessPage(): ReactNode {
                 }
                 footer={
                     <p className="p-3 text-sm text-muted-foreground">
-                        {list.items.length} staf dimuat
+                        {list.items.length} user dimuat
                     </p>
                 }
             >
@@ -260,7 +278,7 @@ function AccessPage(): ReactNode {
                     onSortChange={list.onSortChange}
                     serverSort
                     incremental={list}
-                    emptyMessage="Belum ada staf yang cocok."
+                    emptyMessage="Belum ada user yang cocok."
                     columns={[
                         {
                             id: 'name',
@@ -309,6 +327,37 @@ function AccessPage(): ReactNode {
                     ]}
                 />
             </ListPageLayout>
+            {inviting && (
+                <PageDialog
+                    open
+                    onOpenChange={(next) => {
+                        if (!next)
+                            transition.request(() => {
+                                setDirty(false);
+                                setInviting(false);
+                            });
+                    }}
+                >
+                    <InviteUserCard
+                        page={page}
+                        busy={busy}
+                        onBusyChange={setBusy}
+                        onDirtyChange={setDirty}
+                        onCreated={(id) => {
+                            setDirty(false);
+                            setInviting(false);
+                            list.reload();
+                            setSearch({ member: id });
+                        }}
+                        onCancel={() =>
+                            transition.request(() => {
+                                setDirty(false);
+                                setInviting(false);
+                            })
+                        }
+                    />
+                </PageDialog>
+            )}
             {search.member && (
                 <PageDialog
                     open
@@ -338,7 +387,7 @@ export const page = definePage({
     path: '/sysadmin/access/staff',
     previousPaths: ['/settings/access'],
     layout: 'app',
-    title: 'Staf',
+    title: 'User',
     validateSearch: searchSchema,
     component: AccessPage,
 });
