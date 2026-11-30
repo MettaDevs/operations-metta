@@ -4,6 +4,7 @@ import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
 import { FieldDescription } from '@operations-metta/ui/field';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
 import { Input } from '@operations-metta/ui/input';
+import { MultiSelect } from '@operations-metta/ui/multi-select';
 import {
     PageDialogBody,
     PageDialogContent,
@@ -23,9 +24,8 @@ import {
     type ApiBody,
 } from '../shell/index.ts';
 
-// Kartu akses satu user: role yang dipegangnya beserta legal entity dan unit kerja tempat role itu berlaku.
-// Bentuknya mengikuti User Permission Sets subform di Business Central: edit langsung di baris tabel, satu tombol
-// Simpan di toolbar atas. Duty dan privilege tetap milik layar Susun role.
+// Kartu akses satu user: 1 baris per role unik dengan MultiSelect untuk Legal entity dan Unit kerja langsung di
+// dalam tabel, sehingga satu role yang berlaku di beberapa legal entity / unit kerja tidak perlu diduplikasi barisnya.
 
 export type AccessPage = ApiBody<'accessPage'>['data'];
 type Member = ApiBody<'membershipShow'>['data'];
@@ -43,51 +43,44 @@ type RoleLine = {
     key: string;
     role_id: string;
     source: string;
-    legal_entity_id: string | null;
-    organization_id: string | null;
+    legal_entity_ids: string[];
+    organization_ids: string[];
     unrestricted: boolean;
 };
 
 const ALL_ORG = '__all_org__';
-const ALL_UNITS = '__all_units__';
-
-// Batas yang sama untuk semua kebijakan data satu role tampil sebagai satu baris.
-const limitKey = (scope: Scope) =>
-    scope.unrestricted
-        ? 'all'
-        : [
-              scope.legal_entity_id ?? '',
-              scope.organization_id ?? '',
-              scope.include_descendants ? scope.hierarchy_id : '',
-          ].join('|');
 
 function linesFromMember(member: Member): RoleLine[] {
-    let seq = 0;
-    return member.assignments.flatMap((assignment) => {
-        const groups = Map.groupBy(assignment.policy_scopes, limitKey);
-        if (!groups.size) {
-            return [
-                {
-                    key: `${assignment.role_id}:${seq++}`,
-                    role_id: assignment.role_id,
-                    source: assignment.source,
-                    legal_entity_id: null,
-                    organization_id: null,
-                    unrestricted: false,
-                },
-            ];
-        }
-        return [...groups.values()].map((scopes) => {
-            const first = scopes[0];
-            return {
-                key: `${assignment.role_id}:${seq++}`,
-                role_id: assignment.role_id,
-                source: assignment.source,
-                legal_entity_id: first?.legal_entity_id ?? null,
-                organization_id: first?.organization_id ?? null,
-                unrestricted: first?.unrestricted ?? false,
-            };
-        });
+    return member.assignments.map((assignment) => {
+        const unrestricted = assignment.policy_scopes.some(
+            (scope) => scope.unrestricted,
+        );
+        const legal_entity_ids = unrestricted
+            ? []
+            : [
+                  ...new Set(
+                      assignment.policy_scopes
+                          .map((scope) => scope.legal_entity_id)
+                          .filter((id): id is string => id !== null),
+                  ),
+              ];
+        const organization_ids = unrestricted
+            ? []
+            : [
+                  ...new Set(
+                      assignment.policy_scopes
+                          .map((scope) => scope.organization_id)
+                          .filter((id): id is string => id !== null),
+                  ),
+              ];
+        return {
+            key: assignment.role_id,
+            role_id: assignment.role_id,
+            source: assignment.source,
+            legal_entity_ids,
+            organization_ids,
+            unrestricted,
+        };
     });
 }
 
@@ -99,80 +92,89 @@ function buildAssignmentsPayload(
     error?: string;
 } {
     const rolesById = new Map(page.roles.map((r) => [r.id, r]));
-    const byRole = new Map<string, Scope[]>();
-    const seenKeys = new Map<string, Set<string>>();
+    const seenRoles = new Set<string>();
+    const assignments: { role_id: string; policy_scopes: Scope[] }[] = [];
 
     for (const line of lines) {
         if (!line.role_id) {
             return { error: 'Pilih role pada setiap baris sebelum menyimpan.' };
         }
         const role = rolesById.get(line.role_id);
+        if (seenRoles.has(line.role_id)) {
+            return {
+                error: `Role ${role?.name ?? ''} sudah ada di daftar. Pilih beberapa legal entity langsung pada baris yang sama.`,
+            };
+        }
+        seenRoles.add(line.role_id);
+
         const policies = page.dataPolicies.filter((policy) =>
             role?.data_policy_codes.includes(policy.code),
         );
+        if (policies.length === 0) {
+            assignments.push({ role_id: line.role_id, policy_scopes: [] });
+            continue;
+        }
+        if (line.unrestricted) {
+            assignments.push({
+                role_id: line.role_id,
+                policy_scopes: policies.map((policy) => ({
+                    policy_code: policy.code,
+                    legal_entity_id: null,
+                    organization_id: null,
+                    hierarchy_id: null,
+                    include_descendants: false,
+                    unrestricted: true,
+                })),
+            });
+            continue;
+        }
         const hasLimit =
-            line.unrestricted ||
-            line.legal_entity_id !== null ||
-            line.organization_id !== null;
-        if (policies.length > 0 && !hasLimit) {
+            line.legal_entity_ids.length > 0 ||
+            line.organization_ids.length > 0;
+        if (!hasLimit) {
             if (line.source === 'manual') {
                 return {
                     error: `Pilih legal entity atau Seluruh organisasi untuk role ${role?.name ?? ''}.`,
                 };
             }
-            if (!byRole.has(line.role_id)) byRole.set(line.role_id, []);
+            assignments.push({ role_id: line.role_id, policy_scopes: [] });
             continue;
         }
         const needsCompany = policies.some(
             (policy) => policy.requires_legal_entity,
         );
-        if (
-            policies.length > 0 &&
-            !line.unrestricted &&
-            needsCompany &&
-            !line.legal_entity_id
-        ) {
+        if (needsCompany && line.legal_entity_ids.length === 0) {
             return {
-                error: `Pilih legal entity untuk role ${role?.name ?? ''}.`,
+                error: `Pilih minimal satu legal entity untuk role ${role?.name ?? ''}.`,
             };
         }
-        const lineScopes: Scope[] = policies.map((policy) => ({
-            policy_code: policy.code,
-            legal_entity_id: line.unrestricted ? null : line.legal_entity_id,
-            organization_id: line.unrestricted ? null : line.organization_id,
-            hierarchy_id: null,
-            include_descendants: false,
-            unrestricted: line.unrestricted,
-        }));
-        const roleKeySet = seenKeys.get(line.role_id) ?? new Set<string>();
-        const lineLimitKey = line.unrestricted
-            ? 'all'
-            : `${line.legal_entity_id ?? ''}|${line.organization_id ?? ''}`;
-        if (roleKeySet.has(lineLimitKey)) {
-            return {
-                error: `${role?.name ?? 'Role'} memiliki batas yang sama lebih dari satu kali.`,
-            };
-        }
-        roleKeySet.add(lineLimitKey);
-        seenKeys.set(line.role_id, roleKeySet);
 
-        const existing = byRole.get(line.role_id) ?? [];
-        if (line.unrestricted) {
-            byRole.set(line.role_id, lineScopes);
-        } else {
-            byRole.set(line.role_id, [
-                ...existing.filter((s) => !s.unrestricted),
-                ...lineScopes,
-            ]);
+        const companyTargets: (string | null)[] = line.legal_entity_ids.length
+            ? line.legal_entity_ids
+            : [null];
+        const unitTargets: (string | null)[] = line.organization_ids.length
+            ? line.organization_ids
+            : [null];
+
+        const policy_scopes: Scope[] = [];
+        for (const legal_entity_id of companyTargets) {
+            for (const organization_id of unitTargets) {
+                for (const policy of policies) {
+                    policy_scopes.push({
+                        policy_code: policy.code,
+                        legal_entity_id,
+                        organization_id,
+                        hierarchy_id: null,
+                        include_descendants: false,
+                        unrestricted: false,
+                    });
+                }
+            }
         }
+        assignments.push({ role_id: line.role_id, policy_scopes });
     }
 
-    return {
-        assignments: [...byRole.entries()].map(([role_id, policy_scopes]) => ({
-            role_id,
-            policy_scopes,
-        })),
-    };
+    return { assignments };
 }
 
 export function limitLabel(
@@ -223,9 +225,9 @@ function RoleAccessGrid({
         () => new Map(page.organizations.map((o) => [o.id, o])),
         [page.organizations],
     );
-    const roleItems = useMemo(
-        () => page.roles.map((r) => ({ value: r.id, label: r.name })),
-        [page.roles],
+    const usedRoleIds = useMemo(
+        () => new Set(lines.map((l) => l.role_id).filter(Boolean)),
+        [lines],
     );
     const companyItems = useMemo(
         () => [
@@ -237,12 +239,10 @@ function RoleAccessGrid({
         [page.organizations],
     );
     const unitItems = useMemo(
-        () => [
-            { value: ALL_UNITS, label: 'Semua unit kerja' },
-            ...page.organizations
+        () =>
+            page.organizations
                 .filter((o) => o.classification === 'operating_unit')
                 .map((o) => ({ value: o.id, label: o.name })),
-        ],
         [page.organizations],
     );
 
@@ -257,8 +257,8 @@ function RoleAccessGrid({
     const removeOrResetLine = (target: RoleLine) => {
         if (target.source !== 'manual') {
             updateLine(target.key, {
-                legal_entity_id: null,
-                organization_id: null,
+                legal_entity_ids: [],
+                organization_ids: [],
                 unrestricted: false,
             });
             return;
@@ -276,21 +276,26 @@ function RoleAccessGrid({
                 if (!canEdit || line.source !== 'manual') {
                     return <DataTableText>{role?.name ?? '—'}</DataTableText>;
                 }
+                const availableRoles = page.roles
+                    .filter(
+                        (r) => !usedRoleIds.has(r.id) || r.id === line.role_id,
+                    )
+                    .map((r) => ({ value: r.id, label: r.name }));
                 return (
                     <Select
-                        items={roleItems}
+                        items={availableRoles}
                         value={line.role_id || null}
                         onValueChange={(value) =>
                             updateLine(line.key, {
                                 role_id: value ?? '',
-                                legal_entity_id: null,
-                                organization_id: null,
+                                legal_entity_ids: [],
+                                organization_ids: [],
                                 unrestricted: false,
                             })
                         }
                         placeholder="Pilih role..."
                         searchPlaceholder="Cari role"
-                        emptyMessage="Role tidak ditemukan."
+                        emptyMessage="Semua role sudah ditambahkan."
                         portalContainer={portalContainer}
                         ariaLabel="Role"
                     />
@@ -300,7 +305,7 @@ function RoleAccessGrid({
         {
             id: 'legal_entity',
             header: 'Legal entity',
-            width: 220,
+            width: 250,
             cell: (line: RoleLine) => {
                 const role = rolesById.get(line.role_id);
                 const hasPolicies = Boolean(role?.data_policy_codes.length);
@@ -310,35 +315,43 @@ function RoleAccessGrid({
                 if (!canEdit) {
                     const label = line.unrestricted
                         ? 'Seluruh organisasi'
-                        : line.legal_entity_id
-                          ? (orgsById.get(line.legal_entity_id)?.name ??
-                            'Organisasi tidak aktif')
+                        : line.legal_entity_ids.length
+                          ? line.legal_entity_ids
+                                .map(
+                                    (id) =>
+                                        orgsById.get(id)?.name ??
+                                        'Organisasi tidak aktif',
+                                )
+                                .join(', ')
                           : 'Belum diatur';
                     return <DataTableText>{label}</DataTableText>;
                 }
+                const selectedValues = line.unrestricted
+                    ? [ALL_ORG]
+                    : line.legal_entity_ids;
                 return (
-                    <Select
+                    <MultiSelect
                         items={companyItems}
-                        value={
-                            line.unrestricted
-                                ? ALL_ORG
-                                : (line.legal_entity_id ?? null)
-                        }
-                        onValueChange={(value) => {
-                            if (value === ALL_ORG) {
+                        value={selectedValues}
+                        onValueChange={(next) => {
+                            const hasAll = next.includes(ALL_ORG);
+                            if (hasAll && !line.unrestricted) {
                                 updateLine(line.key, {
                                     unrestricted: true,
-                                    legal_entity_id: null,
-                                    organization_id: null,
+                                    legal_entity_ids: [],
+                                    organization_ids: [],
                                 });
                             } else {
+                                const specifics = next.filter(
+                                    (v) => v !== ALL_ORG,
+                                );
                                 updateLine(line.key, {
                                     unrestricted: false,
-                                    legal_entity_id: value ?? null,
+                                    legal_entity_ids: specifics,
                                 });
                             }
                         }}
-                        placeholder="Belum diatur"
+                        placeholder="Pilih legal entity..."
                         searchPlaceholder="Cari legal entity"
                         emptyMessage="Legal entity tidak ditemukan."
                         portalContainer={portalContainer}
@@ -350,7 +363,7 @@ function RoleAccessGrid({
         {
             id: 'unit',
             header: 'Unit kerja',
-            width: 210,
+            width: 230,
             cell: (line: RoleLine) => {
                 const role = rolesById.get(line.role_id);
                 const hasPolicies = Boolean(role?.data_policy_codes.length);
@@ -359,23 +372,23 @@ function RoleAccessGrid({
                 if (line.unrestricted)
                     return <DataTableText>Semua unit kerja</DataTableText>;
                 if (!canEdit) {
-                    const label = line.organization_id
-                        ? (orgsById.get(line.organization_id)?.name ??
-                          'Organisasi tidak aktif')
+                    const label = line.organization_ids.length
+                        ? line.organization_ids
+                              .map(
+                                  (id) =>
+                                      orgsById.get(id)?.name ??
+                                      'Organisasi tidak aktif',
+                              )
+                              .join(', ')
                         : 'Semua unit kerja';
                     return <DataTableText>{label}</DataTableText>;
                 }
                 return (
-                    <Select
+                    <MultiSelect
                         items={unitItems}
-                        value={line.organization_id ?? ALL_UNITS}
-                        onValueChange={(value) =>
-                            updateLine(line.key, {
-                                organization_id:
-                                    !value || value === ALL_UNITS
-                                        ? null
-                                        : value,
-                            })
+                        value={line.organization_ids}
+                        onValueChange={(next) =>
+                            updateLine(line.key, { organization_ids: next })
                         }
                         placeholder="Semua unit kerja"
                         searchPlaceholder="Cari unit kerja"
@@ -421,8 +434,8 @@ function RoleAccessGrid({
                     ];
                 if (
                     line.unrestricted ||
-                    line.legal_entity_id !== null ||
-                    line.organization_id !== null
+                    line.legal_entity_ids.length > 0 ||
+                    line.organization_ids.length > 0
                 )
                     return [
                         { id: 'remove', label: 'Reset', destructive: true },
@@ -480,8 +493,8 @@ export function StaffAccessCard({
                 key: `new:${nextRowId.current++}`,
                 role_id: '',
                 source: 'manual',
-                legal_entity_id: null,
-                organization_id: null,
+                legal_entity_ids: [],
+                organization_ids: [],
                 unrestricted: false,
             },
         ]);
@@ -639,8 +652,8 @@ export function InviteUserCard({
                 key: `new:${nextRowId.current++}`,
                 role_id: '',
                 source: 'manual',
-                legal_entity_id: null,
-                organization_id: null,
+                legal_entity_ids: [],
+                organization_ids: [],
                 unrestricted: false,
             },
         ]);
