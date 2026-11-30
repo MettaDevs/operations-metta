@@ -95,6 +95,9 @@ export function limitLabel(
         .map((id) => organizations.get(id)?.name ?? 'Organisasi tidak aktif');
     return (
         names.join(' — ') +
+        (first.legal_entity_id && !first.organization_id
+            ? ' (Semua unit)'
+            : '') +
         (first.include_descendants ? ' beserta turunannya' : '')
     );
 }
@@ -142,7 +145,6 @@ function AddRole({
     const needsCompany = policies.some(
         (policy) => policy.requires_legal_entity,
     );
-    const needsUnit = policies.some((policy) => policy.requires_operating_unit);
     const companies = page.organizations.filter(
         (item) => item.classification === 'legal_entity',
     );
@@ -167,10 +169,6 @@ function AddRole({
         if (policies.length && !everywhere) {
             if (needsCompany && !company) {
                 setError('Pilih legal entity tempat role ini berlaku.');
-                return;
-            }
-            if (needsUnit && !unit) {
-                setError('Pilih unit kerja tempat role ini berlaku.');
                 return;
             }
             if (!company && !unit) {
@@ -253,7 +251,6 @@ function AddRole({
                         <FormControl>
                             <InlineLookup
                                 label="Unit kerja"
-                                required={needsUnit}
                                 items={units}
                                 value={unit}
                                 onValueChange={setUnit}
@@ -263,6 +260,10 @@ function AddRole({
                                 portalContainer={portalContainer}
                                 showDetails={false}
                             />
+                            <FieldDescription>
+                                Opsional. Kosongkan agar berlaku di semua unit
+                                kerja pada legal entity ini.
+                            </FieldDescription>
                         </FormControl>
                     </>
                 )}
