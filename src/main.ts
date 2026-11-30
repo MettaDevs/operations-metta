@@ -4,6 +4,7 @@ import { Elysia } from 'elysia';
 import type { z } from 'zod';
 import { assetManagementRoutes } from '../modules/asset-management/src/index.ts';
 import {
+    healthcareMcpTools,
     healthcareRoutes,
     registerHealthcareEventHandlers,
 } from '../modules/healthcare/src/index.ts';
@@ -48,6 +49,7 @@ import {
 import { bankAccountRoutes } from './foundation/bank/index.ts';
 import { calendarRoutes } from './foundation/calendar/index.ts';
 import {
+    billingMcpTools,
     billingRoutes,
     paymentReceiptReport,
     registerBillingEventHandlers,
@@ -94,6 +96,11 @@ import {
     ValkeySessions,
 } from './platform/identity/index.ts';
 import { organizationRoutes } from './platform/organization/index.ts';
+import {
+    excelExportMcpTool,
+    getExportedExcel,
+    mcpCatalog,
+} from './platform/mcp/index.ts';
 import { reportCatalog, reportingRoutes } from './platform/reporting/index.ts';
 
 registerOrganizationDefaults();
@@ -140,6 +147,12 @@ export const reports = reportCatalog([
     stockCardReport,
     lplpoReport,
     inventoryValueReport,
+]);
+
+export const mcpTools = mcpCatalog([
+    ...billingMcpTools,
+    ...healthcareMcpTools,
+    excelExportMcpTool,
 ]);
 
 // Seluruh procedure aplikasi. Tipenya dipakai klien oRPC di layar (`src/platform/shell/api.ts`), dan bentuk route-nya
@@ -346,42 +359,67 @@ export function createApplication(config: Config) {
                 config.TRACE_FILE,
                 requestCorrelationId(request),
             );
+            const activeDatabaseName =
+                environment?.database_name ?? config.DB_DATABASE;
+            const useSeparateReferenceDb =
+                Boolean(config.REFERENCE_DB_DATABASE) &&
+                config.REFERENCE_DB_DATABASE !== activeDatabaseName;
+            const referenceConnection = useSeparateReferenceDb
+                ? await poolForDatabase(
+                      config.REFERENCE_DB_DATABASE ?? null,
+                  ).reserve()
+                : null;
+            const referenceDb = referenceConnection
+                ? new Database(
+                      referenceConnection,
+                      config.TRACE_FILE,
+                      requestCorrelationId(request),
+                  )
+                : db;
             let session: Session | undefined;
             let response: Response;
             try {
-                session = await Session.open(
-                    db,
-                    config,
-                    request,
-                    clientAddress,
-                    valkey,
-                    environment,
-                );
-                const context: Context = {
-                    db,
-                    session,
-                    sso,
-                    renderer: config.renderer,
-                    request,
-                    errorHeaders: {},
-                };
-                const ssoResponse =
-                    ssoPath && sso
-                        ? await sso.handleEnvironment(db, session, request)
-                        : null;
-                const result = ssoPath
-                    ? { response: ssoResponse ?? undefined }
-                    : await handler.handle(request, { context });
-                response =
-                    result.response ??
-                    Response.json({ message: 'Not Found' }, { status: 404 });
-                for (const [name, value] of Object.entries({
-                    ...session.responseHeaders,
-                    ...context.errorHeaders,
-                }))
-                    response.headers.set(name, value);
-                for (const cookie of await session.save())
-                    response.headers.append('Set-Cookie', cookie);
+                if (pathname === '/api/v1/mcp') {
+                    response = await mcpTools.handle(request, db, referenceDb);
+                } else {
+                    session = await Session.open(
+                        db,
+                        config,
+                        request,
+                        clientAddress,
+                        valkey,
+                        environment,
+                    );
+                    const context: Context = {
+                        db,
+                        referenceDb,
+                        session,
+                        sso,
+                        renderer: config.renderer,
+                        request,
+                        errorHeaders: {},
+                    };
+                    const ssoResponse =
+                        ssoPath && sso
+                            ? await sso.handleEnvironment(db, session, request)
+                            : null;
+                    const result = ssoPath
+                        ? { response: ssoResponse ?? undefined }
+                        : await handler.handle(request, { context });
+                    response =
+                        result.response ??
+                        Response.json(
+                            { message: 'Not Found' },
+                            { status: 404 },
+                        );
+                    for (const [name, value] of Object.entries({
+                        ...session.responseHeaders,
+                        ...context.errorHeaders,
+                    }))
+                        response.headers.set(name, value);
+                    for (const cookie of await session.save())
+                        response.headers.append('Set-Cookie', cookie);
+                }
             } catch (error) {
                 if (error instanceof HttpFailure) {
                     // Di luar handler hanya ValkeySessions yang melempar HttpFailure (503); lognya sudah ditulis di sana.
@@ -416,6 +454,7 @@ export function createApplication(config: Config) {
             } finally {
                 await db.actor(null);
                 connection.release();
+                referenceConnection?.release();
             }
             response.headers.set('Cache-Control', 'no-cache, private');
             response.headers.set(correlationHeader, db.correlationId);
@@ -438,13 +477,115 @@ if (import.meta.main) {
     startErrorReporting(config, 'http');
     const application = createApplication(config);
     const app = new Elysia({ aot: true, precompile: true });
+    const aiRuntimeUrl = process.env.AI_RUNTIME_URL?.replace(/\/+$/, '');
+    const aiMcpUrl = process.env.AI_MCP_URL?.trim();
+
     app.all(
         '*',
-        ({ request, server }) =>
-            application.handle(
+        async ({ request, server }) => {
+            const requestUrl = new URL(request.url);
+            const pathname = requestUrl.pathname;
+            if (pathname.startsWith('/api/v1/ai/')) {
+                const targetPath = pathname.slice('/api/v1/ai'.length);
+                if (
+                    request.method === 'GET' &&
+                    targetPath.startsWith('/exports/')
+                ) {
+                    const exportId = targetPath.split('/')[2] ?? '';
+                    const exported = getExportedExcel(exportId);
+                    if (!exported) {
+                        return Response.json(
+                            {
+                                message:
+                                    'File ekspor tidak ditemukan atau sudah kedaluwarsa.',
+                            },
+                            { status: 404 },
+                        );
+                    }
+                    return new Response(new Uint8Array(exported.bytes), {
+                        status: 200,
+                        headers: {
+                            'Content-Type':
+                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                            'Content-Disposition': `attachment; filename="${exported.filename}"`,
+                            'Cache-Control': 'no-store',
+                        },
+                    });
+                }
+                if (!aiRuntimeUrl) {
+                    return Response.json(
+                        {
+                            status: 'unavailable',
+                            error: 'AI runtime tidak aktif.',
+                        },
+                        { status: 503 },
+                    );
+                }
+                if (targetPath === '/health') {
+                    try {
+                        const up = await fetch(`${aiRuntimeUrl}/up`, {
+                            signal: AbortSignal.timeout(2500),
+                        });
+                        return Response.json(
+                            { status: up.ok ? 'ok' : 'unavailable' },
+                            { status: up.ok ? 200 : 503 },
+                        );
+                    } catch {
+                        return Response.json(
+                            { status: 'unavailable' },
+                            { status: 503 },
+                        );
+                    }
+                }
+                let body: BodyInit | undefined;
+                if (request.method !== 'GET' && request.method !== 'HEAD') {
+                    const text = await request.text();
+                    if (targetPath === '/chat/stream') {
+                        const resolvedMcpUrl =
+                            aiMcpUrl || `${requestUrl.origin}/api/v1/mcp`;
+                        try {
+                            const payload = JSON.parse(text);
+                            if (
+                                payload &&
+                                typeof payload === 'object' &&
+                                !Array.isArray(payload) &&
+                                !payload.mcp_endpoints
+                            ) {
+                                payload.mcp_endpoints = [
+                                    { id: 'ops', url: resolvedMcpUrl },
+                                ];
+                            }
+                            body = JSON.stringify(payload);
+                        } catch {
+                            body = text;
+                        }
+                    } else {
+                        body = text;
+                    }
+                }
+                const upstream = await fetch(
+                    `${aiRuntimeUrl}/v1${targetPath}${requestUrl.search}`,
+                    {
+                        method: request.method,
+                        headers: { 'Content-Type': 'application/json' },
+                        body,
+                    },
+                );
+                return new Response(upstream.body, {
+                    status: upstream.status,
+                    headers: {
+                        'Content-Type':
+                            upstream.headers.get('Content-Type') ??
+                            'application/json',
+                        'Cache-Control': 'no-cache',
+                    },
+                });
+            }
+            return application.handle(
                 request,
                 server?.requestIP(request)?.address ?? '',
-            ),
+            );
+        },
         { parse: 'none' },
     );
     app.listen({

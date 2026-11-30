@@ -14,7 +14,11 @@ import type {
 import { MedicalRecords } from './medical-record.service.ts';
 
 async function records(context: Context, body?: unknown) {
-    return new MedicalRecords(context.db, await moduleWorkspace(context, body));
+    return new MedicalRecords(
+        context.db,
+        await moduleWorkspace(context, body),
+        context.referenceDb,
+    );
 }
 
 // Isi tab Rekam Medis satu tujuan kunjungan di halaman pemeriksaan: data acuan, baca, dan Simpan.

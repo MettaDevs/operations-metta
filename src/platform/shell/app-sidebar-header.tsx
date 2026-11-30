@@ -9,7 +9,7 @@ import { Kbd } from '@operations-metta/ui/kbd';
 import { SidebarTrigger } from '@operations-metta/ui/sidebar';
 import { cn } from '@operations-metta/ui/utils';
 import { Link } from '@tanstack/react-router';
-import { Command, House, Moon, Search, Sun } from 'lucide-react';
+import { Command, House, Moon, Search, Sparkles, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ShellData } from './api.ts';
 import { AppCommandPalette } from './app-command-palette.tsx';
@@ -23,9 +23,13 @@ import { WorkspaceSwitcher } from './workspace-switcher.tsx';
 export function AppSidebarHeader({
     shell,
     isScrolled = false,
+    copilotOpen = false,
+    onToggleCopilot,
 }: {
     shell: ShellData;
     isScrolled?: boolean;
+    copilotOpen?: boolean;
+    onToggleCopilot?: () => void;
 }) {
     const [commandOpen, setCommandOpen] = useState(false);
     const { resolvedAppearance, updateAppearance } = useAppearance();
@@ -85,6 +89,18 @@ export function AppSidebarHeader({
                 <EnvironmentBadge environment={shell.environment} />
 
                 <div className="ml-auto flex items-center gap-1">
+                    {onToggleCopilot && (
+                        <Button
+                            variant={copilotOpen ? 'secondary' : 'ghost'}
+                            size="icon"
+                            aria-label="Buka Asisten AI"
+                            aria-pressed={copilotOpen}
+                            title="Asisten AI (Ctrl+I)"
+                            onClick={onToggleCopilot}
+                        >
+                            <Sparkles />
+                        </Button>
+                    )}
                     <Button
                         variant="ghost"
                         size="icon"

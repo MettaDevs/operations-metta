@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+    clinicalDomainSnomedItemSchema,
+    complaintSnomedItemSchema,
+} from '../../clinical/snomed/snomed.schema.ts';
 import { dischargeSchema } from '../discharge/discharge.schema.ts';
 
 // Isi tab Rekam Medis poli sistem lama, panel Anamnesa sampai E-Resep. Satu bentuk untuk dibaca dan disimpan: layar
@@ -270,6 +274,8 @@ export const medicalRecordSchema = z.object({
     id: text,
     version: number,
     anamnesis: anamnesisSchema.optional(),
+    complaint_snomed: z.array(complaintSnomedItemSchema).optional(),
+    domain_snomed: z.array(clinicalDomainSnomedItemSchema).optional(),
     history: historySchema.optional(),
     allergy: allergySchema.optional(),
     status: statusSchema.optional(),
@@ -294,6 +300,8 @@ const panel = z.record(z.string(), z.unknown()).optional();
 export const medicalRecordInputSchema = z.object({
     version: z.number().nullable().optional(),
     anamnesis: panel,
+    complaint_snomed: z.array(z.unknown()).optional(),
+    domain_snomed: z.array(z.unknown()).optional(),
     history: panel,
     allergy: panel,
     status: panel,

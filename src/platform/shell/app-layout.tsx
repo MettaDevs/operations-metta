@@ -6,6 +6,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { shellQuery } from './api.ts';
 import { AppSidebar } from './app-sidebar.tsx';
 import { AppSidebarHeader } from './app-sidebar-header.tsx';
+import { CopilotPane } from './copilot-pane.tsx';
 import { areaOf, rememberArea } from './home.ts';
 import { useDocumentTitle } from './use-document-title.ts';
 import { RecordDialogs } from './record-dialogs.tsx';
@@ -28,7 +29,21 @@ function sidebarOpen(): boolean {
 export function AppLayout(): ReactNode {
     const { data: shell } = useSuspenseQuery(shellQuery);
     const [isScrolled, setIsScrolled] = useState(false);
+    const [copilotOpen, setCopilotOpen] = useState(false);
     const [defaultOpen] = useState(sidebarOpen);
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (
+                (event.metaKey || event.ctrlKey) &&
+                event.key.toLowerCase() === 'i'
+            ) {
+                event.preventDefault();
+                setCopilotOpen((open) => !open);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
     useDocumentTitle(shell.auth.membership?.tenant_name ?? null);
     const pathname = useLocation({ select: (location) => location.pathname });
     const areaId = areaOf(shell.navigation, pathname)?.id;
@@ -69,28 +84,43 @@ export function AppLayout(): ReactNode {
             />
             <SidebarInset className="h-svh min-w-0 overflow-hidden bg-muted/30 p-2">
                 <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-2xl border bg-background shadow-sm">
-                    <AppSidebarHeader shell={shell} isScrolled={isScrolled} />
-                    <div
-                        data-shell-content=""
-                        className="@container/shell-content relative isolate min-h-0 min-w-0 flex-1 overflow-hidden"
-                    >
+                    <AppSidebarHeader
+                        shell={shell}
+                        isScrolled={isScrolled}
+                        copilotOpen={copilotOpen}
+                        onToggleCopilot={() => setCopilotOpen((open) => !open)}
+                    />
+                    <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
                         <div
-                            data-shell-page-content=""
-                            scroll-region=""
-                            className="relative isolate z-0 h-full min-h-0 min-w-0 overflow-auto bg-muted/30 has-[[data-layout=full-height]]:overflow-hidden"
-                            onScroll={(event) =>
-                                setIsScrolled(event.currentTarget.scrollTop > 8)
-                            }
+                            data-shell-content=""
+                            className="@container/shell-content relative isolate min-h-0 min-w-0 flex-1 overflow-hidden"
                         >
-                            <Fragment key={scope}>
-                                <RecordDialogs>
-                                    <Outlet />
-                                </RecordDialogs>
-                            </Fragment>
+                            <div
+                                data-shell-page-content=""
+                                scroll-region=""
+                                className="relative isolate z-0 h-full min-h-0 min-w-0 overflow-auto bg-muted/30 has-[[data-layout=full-height]]:overflow-hidden"
+                                onScroll={(event) =>
+                                    setIsScrolled(
+                                        event.currentTarget.scrollTop > 8,
+                                    )
+                                }
+                            >
+                                <Fragment key={scope}>
+                                    <RecordDialogs>
+                                        <Outlet />
+                                    </RecordDialogs>
+                                </Fragment>
+                            </div>
+                            <div
+                                data-shell-overlay-host=""
+                                className="pointer-events-none absolute inset-0 z-10"
+                            />
                         </div>
-                        <div
-                            data-shell-overlay-host=""
-                            className="pointer-events-none absolute inset-0 z-10"
+                        <CopilotPane
+                            shell={shell}
+                            pathname={pathname}
+                            open={copilotOpen}
+                            onClose={() => setCopilotOpen(false)}
                         />
                     </div>
                 </div>
