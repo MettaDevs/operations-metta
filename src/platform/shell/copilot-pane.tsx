@@ -338,37 +338,47 @@ function MarkdownContent({ text }: { text: string }): ReactNode {
                     key={key++}
                     className="my-1.5 overflow-x-auto rounded-lg border"
                 >
-                    <table className="w-full border-collapse text-xs">
-                        <thead>
-                            <tr className="border-b bg-muted/50">
-                                {headers.map((h, idx) => (
-                                    <th
-                                        key={idx}
-                                        className="px-2.5 py-1.5 text-left font-medium text-muted-foreground"
-                                    >
-                                        {renderInlineMarkdown(h)}
-                                    </th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
+                    <div role="table" className="w-full text-xs">
+                        <div
+                            role="row"
+                            className="grid border-b bg-muted/50"
+                            style={{
+                                gridTemplateColumns: `repeat(${Math.max(1, headers.length)}, minmax(0, 1fr))`,
+                            }}
+                        >
+                            {headers.map((h, idx) => (
+                                <div
+                                    key={idx}
+                                    role="columnheader"
+                                    className="px-2.5 py-1.5 text-left font-medium text-muted-foreground"
+                                >
+                                    {renderInlineMarkdown(h)}
+                                </div>
+                            ))}
+                        </div>
+                        <div role="rowgroup">
                             {rows.map((row, rIdx) => (
-                                <tr
+                                <div
                                     key={rIdx}
-                                    className="border-b last:border-0"
+                                    role="row"
+                                    className="grid border-b last:border-0"
+                                    style={{
+                                        gridTemplateColumns: `repeat(${Math.max(1, headers.length)}, minmax(0, 1fr))`,
+                                    }}
                                 >
                                     {row.map((cell, cIdx) => (
-                                        <td
+                                        <div
                                             key={cIdx}
+                                            role="cell"
                                             className="px-2.5 py-1.5 align-top"
                                         >
                                             {renderInlineMarkdown(cell)}
-                                        </td>
+                                        </div>
                                     ))}
-                                </tr>
+                                </div>
                             ))}
-                        </tbody>
-                    </table>
+                        </div>
+                    </div>
                 </div>,
             );
             continue;
@@ -1842,6 +1852,7 @@ export function CopilotPane({
                         </span>
                     </div>
                     <form
+                        noValidate
                         onSubmit={onSubmit}
                         className="flex items-end gap-1.5 rounded-xl border bg-background p-1.5 focus-within:ring-1 focus-within:ring-ring"
                     >

@@ -30,19 +30,21 @@ INSERT INTO sim_ref_snomed_id_glossary (
     snomed_display,
     assertion_override,
     priority,
-    source_tag,
-    is_active
+    active
 )
 SELECT
     d.phrase_id,
     d.term_id,
-    f.snomed_code,
+    f.kode,
     f.preferred_term,
     NULL,
     d.priority,
-    'devwin1_top_unresolved_0083',
     TRUE
 FROM desired d
 JOIN sim_ref_snomed_finding f
-  ON f.snomed_code = d.snomed_code
-ON CONFLICT (phrase_id, snomed_code) DO NOTHING;
+  ON f.kode = d.snomed_code
+ON CONFLICT (phrase_id, snomed_code) DO UPDATE SET
+    term_id = EXCLUDED.term_id,
+    snomed_display = EXCLUDED.snomed_display,
+    priority = GREATEST(sim_ref_snomed_id_glossary.priority, EXCLUDED.priority),
+    active = TRUE;
