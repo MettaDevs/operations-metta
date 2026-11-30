@@ -75,12 +75,28 @@ export function snomedRoutes() {
                     const parsed = mapComplaintsInputSchema.parse(
                         input.body ?? {},
                     );
-                    const requestOrigin = new URL(context.request.url).origin;
+                    const requestUrl = new URL(context.request.url);
+                    const requestOrigin = requestUrl.origin;
+                    const environmentHost =
+                        context.request.headers.get('host') ?? requestUrl.host;
+                    const mcpToken = context.session.signMcpToken({
+                        tenantId: ws.tenantId,
+                        userId: ws.userId,
+                        permissions: ['healthcare.examination.read'],
+                        host: environmentHost,
+                    });
                     return ok(
                         await mapComplaintsWithAi(context.referenceDb, parsed, {
                             requestOrigin,
                             tenantDb: context.db,
                             tenantId: ws.tenantId,
+                            environmentId:
+                                context.session.environment?.kind ??
+                                'production',
+                            environmentHost,
+                            legalEntityId: ws.legalEntityId ?? undefined,
+                            userId: ws.userId,
+                            mcpToken,
                         }),
                     );
                 },
@@ -231,7 +247,16 @@ export function snomedRoutes() {
                     const parsed = mapClinicalDomainInputSchema.parse(
                         input.body ?? {},
                     );
-                    const requestOrigin = new URL(context.request.url).origin;
+                    const requestUrl = new URL(context.request.url);
+                    const requestOrigin = requestUrl.origin;
+                    const environmentHost =
+                        context.request.headers.get('host') ?? requestUrl.host;
+                    const mcpToken = context.session.signMcpToken({
+                        tenantId: ws.tenantId,
+                        userId: ws.userId,
+                        permissions: ['healthcare.examination.read'],
+                        host: environmentHost,
+                    });
                     return ok(
                         await mapClinicalDomainWithAi(
                             context.referenceDb,
@@ -240,6 +265,13 @@ export function snomedRoutes() {
                                 requestOrigin,
                                 tenantDb: context.db,
                                 tenantId: ws.tenantId,
+                                environmentId:
+                                    context.session.environment?.kind ??
+                                    'production',
+                                environmentHost,
+                                legalEntityId: ws.legalEntityId ?? undefined,
+                                userId: ws.userId,
+                                mcpToken,
                             },
                         ),
                     );

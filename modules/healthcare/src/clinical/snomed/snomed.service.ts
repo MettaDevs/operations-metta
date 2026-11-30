@@ -659,6 +659,10 @@ export async function mapComplaintsWithAi(
         tenantDb?: Database;
         tenantId?: string;
         environmentId?: string;
+        environmentHost?: string;
+        legalEntityId?: string;
+        userId?: string;
+        mcpToken?: string;
         skipCache?: boolean;
         reasoningEffort?: string | null;
     },
@@ -797,9 +801,18 @@ export async function mapComplaintsWithAi(
                 system_prompt: SNOMED_LAYER2_SYSTEM_PROMPT,
                 mcp_endpoints: [{ id: 'ops', url: mcpUrl }],
                 auth: {
-                    authorization: 'Bearer shell-session',
+                    authorization: options.mcpToken
+                        ? `Bearer ${options.mcpToken}`
+                        : 'Bearer shell-session',
                     tenant_id: options.tenantId ?? 'default',
                     environment_id: options.environmentId ?? 'demo',
+                    ...(options.legalEntityId
+                        ? { legal_entity_id: options.legalEntityId }
+                        : {}),
+                    ...(options.userId ? { user_id: options.userId } : {}),
+                    ...(options.environmentHost
+                        ? { environment_host: options.environmentHost }
+                        : {}),
                 },
                 max_steps: 4,
                 minimal_mode: true,
@@ -1399,6 +1412,10 @@ export async function mapClinicalDomainWithAi(
         tenantDb?: Database;
         tenantId?: string;
         environmentId?: string;
+        environmentHost?: string;
+        legalEntityId?: string;
+        userId?: string;
+        mcpToken?: string;
         skipCache?: boolean;
         reasoningEffort?: string | null;
     },
@@ -1551,9 +1568,18 @@ export async function mapClinicalDomainWithAi(
                 system_prompt: cfg.systemPrompt,
                 mcp_endpoints: [{ id: 'ops', url: mcpUrl }],
                 auth: {
-                    authorization: 'Bearer shell-session',
+                    authorization: options.mcpToken
+                        ? `Bearer ${options.mcpToken}`
+                        : 'Bearer shell-session',
                     tenant_id: options.tenantId ?? 'default',
                     environment_id: options.environmentId ?? 'demo',
+                    ...(options.legalEntityId
+                        ? { legal_entity_id: options.legalEntityId }
+                        : {}),
+                    ...(options.userId ? { user_id: options.userId } : {}),
+                    ...(options.environmentHost
+                        ? { environment_host: options.environmentHost }
+                        : {}),
                 },
                 max_steps: 4,
                 minimal_mode: true,

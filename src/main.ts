@@ -100,6 +100,7 @@ import {
     excelExportMcpTool,
     getExportedExcel,
     mcpCatalog,
+    verifyMcpToken,
 } from './platform/mcp/index.ts';
 import { reportCatalog, reportingRoutes } from './platform/reporting/index.ts';
 
@@ -271,11 +272,18 @@ export function createApplication(config: Config) {
     // domain dasar diisi, supaya tidak ada request yang jatuh ke database runtime tanpa tenant.
     async function resolve(
         request: Request,
+        pathname: string,
     ): Promise<EnvironmentRoute | null | 'not-found'> {
-        const address = parseAddress(
-            request.headers.get('host') ?? new URL(request.url).host,
-            config.BASE_DOMAIN,
-        );
+        let hostHeader =
+            request.headers.get('host') ?? new URL(request.url).host;
+        if (pathname === '/api/v1/mcp') {
+            const claims = verifyMcpToken(
+                config.key,
+                request.headers.get('authorization'),
+            );
+            if (claims?.host) hostHeader = claims.host;
+        }
+        const address = parseAddress(hostHeader, config.BASE_DOMAIN);
         switch (address.kind) {
             case 'unrouted':
                 return config.BASE_DOMAIN ? 'not-found' : null;
@@ -303,12 +311,175 @@ export function createApplication(config: Config) {
         customErrorResponseBodyEncoder: (error): unknown =>
             error.data ?? { message: error.message },
     });
+    async function handleAiRequest(
+        request: Request,
+        requestUrl: URL,
+        db: Database,
+        session: Session,
+        environment: EnvironmentRoute | null,
+    ): Promise<Response> {
+        session.requireUser();
+        const ws = await Workspace.core(db, session);
+        const targetPath = requestUrl.pathname.slice('/api/v1/ai'.length);
+
+        if (request.method === 'GET' && targetPath.startsWith('/exports/')) {
+            const exportId = targetPath.split('/')[2] ?? '';
+            const exported = getExportedExcel(exportId);
+            if (
+                !exported ||
+                (exported.tenantId && exported.tenantId !== ws.tenantId)
+            ) {
+                return Response.json(
+                    {
+                        message:
+                            'File ekspor tidak ditemukan atau sudah kedaluwarsa.',
+                    },
+                    { status: 404 },
+                );
+            }
+            return new Response(new Uint8Array(exported.bytes), {
+                status: 200,
+                headers: {
+                    'Content-Type':
+                        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'Content-Disposition': `attachment; filename="${exported.filename}"`,
+                    'Cache-Control': 'no-store',
+                },
+            });
+        }
+
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+            session.csrf(undefined);
+        }
+
+        const aiRuntimeUrl = process.env.AI_RUNTIME_URL?.replace(/\/+$/, '');
+        if (!aiRuntimeUrl) {
+            return Response.json(
+                { status: 'unavailable', error: 'AI runtime tidak aktif.' },
+                { status: 503 },
+            );
+        }
+
+        const upstreamUrl = new URL(
+            `${aiRuntimeUrl}/v1${targetPath}${requestUrl.search}`,
+        );
+        if (targetPath === '/memories' || targetPath.startsWith('/memories/')) {
+            upstreamUrl.searchParams.set('tenant_id', ws.tenantId);
+            upstreamUrl.searchParams.set('user_id', ws.userId);
+        }
+
+        let body: BodyInit | undefined;
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+            const text = await request.text();
+            if (targetPath === '/chat/stream') {
+                const aiMcpUrl = process.env.AI_MCP_URL?.trim();
+                const resolvedMcpUrl =
+                    aiMcpUrl || `${requestUrl.origin}/api/v1/mcp`;
+                const environmentHost =
+                    request.headers.get('host') ?? requestUrl.host;
+                const heldPermissions = await ws.holds(
+                    db,
+                    mcpTools.permissionCodes(),
+                );
+                const mcpToken = session.signMcpToken({
+                    tenantId: ws.tenantId,
+                    userId: ws.userId,
+                    permissions: [...heldPermissions],
+                    host: environmentHost,
+                });
+                let parsed: Record<string, unknown>;
+                try {
+                    const raw: unknown = JSON.parse(text);
+                    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+                        return Response.json(
+                            { message: 'Body permintaan AI tidak valid.' },
+                            { status: 400 },
+                        );
+                    }
+                    parsed = Object.fromEntries(Object.entries(raw));
+                } catch {
+                    return Response.json(
+                        { message: 'Body permintaan AI tidak valid.' },
+                        { status: 400 },
+                    );
+                }
+                parsed.mcp_endpoints = [{ id: 'ops', url: resolvedMcpUrl }];
+                parsed.auth = {
+                    authorization: `Bearer ${mcpToken}`,
+                    tenant_id: ws.tenantId,
+                    environment_id: environment?.kind ?? 'production',
+                    ...(ws.legalEntityId
+                        ? { legal_entity_id: ws.legalEntityId }
+                        : {}),
+                    user_id: ws.userId,
+                    environment_host: environmentHost,
+                };
+                body = JSON.stringify(parsed);
+            } else {
+                body = text;
+            }
+        }
+
+        const upstream = await fetch(upstreamUrl.toString(), {
+            method: request.method,
+            headers: { 'Content-Type': 'application/json' },
+            body,
+        });
+        return new Response(upstream.body, {
+            status: upstream.status,
+            headers: {
+                'Content-Type':
+                    upstream.headers.get('Content-Type') ?? 'application/json',
+                'Cache-Control': 'no-cache',
+            },
+        });
+    }
+
     return {
         async handle(
             request: Request,
             clientAddress: string,
         ): Promise<Response> {
-            const { pathname } = new URL(request.url);
+            const requestUrl = new URL(request.url);
+            const { pathname } = requestUrl;
+            if (pathname === '/api/v1/ai/health' && request.method === 'GET') {
+                const aiRuntimeUrl = process.env.AI_RUNTIME_URL?.replace(
+                    /\/+$/,
+                    '',
+                );
+                if (!aiRuntimeUrl) {
+                    return Response.json(
+                        {
+                            status: 'unavailable',
+                            error: 'AI runtime tidak aktif.',
+                        },
+                        {
+                            status: 503,
+                            headers: { 'Cache-Control': 'no-cache, private' },
+                        },
+                    );
+                }
+                try {
+                    const up = await fetch(`${aiRuntimeUrl}/up`, {
+                        signal: AbortSignal.timeout(2500),
+                    });
+                    return Response.json(
+                        { status: up.ok ? 'ok' : 'unavailable' },
+                        {
+                            status: up.ok ? 200 : 503,
+                            headers: { 'Cache-Control': 'no-cache, private' },
+                        },
+                    );
+                } catch {
+                    return Response.json(
+                        { status: 'unavailable' },
+                        {
+                            status: 503,
+                            headers: { 'Cache-Control': 'no-cache, private' },
+                        },
+                    );
+                }
+            }
             const ssoPath = pathname.startsWith('/sso/');
             if (ssoPath) {
                 // SSO yang tidak disetel tidak punya satu pun alamat /sso/*.
@@ -328,7 +499,7 @@ export function createApplication(config: Config) {
             if (served) return served;
             let environment: EnvironmentRoute | null;
             try {
-                const resolved = await resolve(request);
+                const resolved = await resolve(request, pathname);
                 // Pesan ini sampai ke layar "Ruang kerja belum dapat dibuka"; ia menyebut penyebab yang paling sering,
                 // yaitu alamat tanpa nama tenant di depannya, tanpa membocorkan tenant mana yang ada.
                 if (resolved === 'not-found')
@@ -380,7 +551,10 @@ export function createApplication(config: Config) {
             let response: Response;
             try {
                 if (pathname === '/api/v1/mcp') {
-                    response = await mcpTools.handle(request, db, referenceDb);
+                    response = await mcpTools.handle(request, db, referenceDb, {
+                        signingKey: config.key,
+                        expectedTenantId: environment?.tenant_id ?? null,
+                    });
                 } else {
                     session = await Session.open(
                         db,
@@ -390,35 +564,55 @@ export function createApplication(config: Config) {
                         valkey,
                         environment,
                     );
-                    const context: Context = {
-                        db,
-                        referenceDb,
-                        session,
-                        sso,
-                        renderer: config.renderer,
-                        request,
-                        errorHeaders: {},
-                    };
-                    const ssoResponse =
-                        ssoPath && sso
-                            ? await sso.handleEnvironment(db, session, request)
-                            : null;
-                    const result = ssoPath
-                        ? { response: ssoResponse ?? undefined }
-                        : await handler.handle(request, { context });
-                    response =
-                        result.response ??
-                        Response.json(
-                            { message: 'Not Found' },
-                            { status: 404 },
+                    if (pathname.startsWith('/api/v1/ai/')) {
+                        response = await handleAiRequest(
+                            request,
+                            requestUrl,
+                            db,
+                            session,
+                            environment,
                         );
-                    for (const [name, value] of Object.entries({
-                        ...session.responseHeaders,
-                        ...context.errorHeaders,
-                    }))
-                        response.headers.set(name, value);
-                    for (const cookie of await session.save())
-                        response.headers.append('Set-Cookie', cookie);
+                        for (const [name, value] of Object.entries(
+                            session.responseHeaders,
+                        ))
+                            response.headers.set(name, value);
+                        for (const cookie of await session.save())
+                            response.headers.append('Set-Cookie', cookie);
+                    } else {
+                        const context: Context = {
+                            db,
+                            referenceDb,
+                            session,
+                            sso,
+                            renderer: config.renderer,
+                            request,
+                            errorHeaders: {},
+                        };
+                        const ssoResponse =
+                            ssoPath && sso
+                                ? await sso.handleEnvironment(
+                                      db,
+                                      session,
+                                      request,
+                                  )
+                                : null;
+                        const result = ssoPath
+                            ? { response: ssoResponse ?? undefined }
+                            : await handler.handle(request, { context });
+                        response =
+                            result.response ??
+                            Response.json(
+                                { message: 'Not Found' },
+                                { status: 404 },
+                            );
+                        for (const [name, value] of Object.entries({
+                            ...session.responseHeaders,
+                            ...context.errorHeaders,
+                        }))
+                            response.headers.set(name, value);
+                        for (const cookie of await session.save())
+                            response.headers.append('Set-Cookie', cookie);
+                    }
                 }
             } catch (error) {
                 if (error instanceof HttpFailure) {
@@ -477,115 +671,14 @@ if (import.meta.main) {
     startErrorReporting(config, 'http');
     const application = createApplication(config);
     const app = new Elysia({ aot: true, precompile: true });
-    const aiRuntimeUrl = process.env.AI_RUNTIME_URL?.replace(/\/+$/, '');
-    const aiMcpUrl = process.env.AI_MCP_URL?.trim();
 
     app.all(
         '*',
-        async ({ request, server }) => {
-            const requestUrl = new URL(request.url);
-            const pathname = requestUrl.pathname;
-            if (pathname.startsWith('/api/v1/ai/')) {
-                const targetPath = pathname.slice('/api/v1/ai'.length);
-                if (
-                    request.method === 'GET' &&
-                    targetPath.startsWith('/exports/')
-                ) {
-                    const exportId = targetPath.split('/')[2] ?? '';
-                    const exported = getExportedExcel(exportId);
-                    if (!exported) {
-                        return Response.json(
-                            {
-                                message:
-                                    'File ekspor tidak ditemukan atau sudah kedaluwarsa.',
-                            },
-                            { status: 404 },
-                        );
-                    }
-                    return new Response(new Uint8Array(exported.bytes), {
-                        status: 200,
-                        headers: {
-                            'Content-Type':
-                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                            'Content-Disposition': `attachment; filename="${exported.filename}"`,
-                            'Cache-Control': 'no-store',
-                        },
-                    });
-                }
-                if (!aiRuntimeUrl) {
-                    return Response.json(
-                        {
-                            status: 'unavailable',
-                            error: 'AI runtime tidak aktif.',
-                        },
-                        { status: 503 },
-                    );
-                }
-                if (targetPath === '/health') {
-                    try {
-                        const up = await fetch(`${aiRuntimeUrl}/up`, {
-                            signal: AbortSignal.timeout(2500),
-                        });
-                        return Response.json(
-                            { status: up.ok ? 'ok' : 'unavailable' },
-                            { status: up.ok ? 200 : 503 },
-                        );
-                    } catch {
-                        return Response.json(
-                            { status: 'unavailable' },
-                            { status: 503 },
-                        );
-                    }
-                }
-                let body: BodyInit | undefined;
-                if (request.method !== 'GET' && request.method !== 'HEAD') {
-                    const text = await request.text();
-                    if (targetPath === '/chat/stream') {
-                        const resolvedMcpUrl =
-                            aiMcpUrl || `${requestUrl.origin}/api/v1/mcp`;
-                        try {
-                            const payload = JSON.parse(text);
-                            if (
-                                payload &&
-                                typeof payload === 'object' &&
-                                !Array.isArray(payload) &&
-                                !payload.mcp_endpoints
-                            ) {
-                                payload.mcp_endpoints = [
-                                    { id: 'ops', url: resolvedMcpUrl },
-                                ];
-                            }
-                            body = JSON.stringify(payload);
-                        } catch {
-                            body = text;
-                        }
-                    } else {
-                        body = text;
-                    }
-                }
-                const upstream = await fetch(
-                    `${aiRuntimeUrl}/v1${targetPath}${requestUrl.search}`,
-                    {
-                        method: request.method,
-                        headers: { 'Content-Type': 'application/json' },
-                        body,
-                    },
-                );
-                return new Response(upstream.body, {
-                    status: upstream.status,
-                    headers: {
-                        'Content-Type':
-                            upstream.headers.get('Content-Type') ??
-                            'application/json',
-                        'Cache-Control': 'no-cache',
-                    },
-                });
-            }
-            return application.handle(
+        async ({ request, server }) =>
+            application.handle(
                 request,
                 server?.requestIP(request)?.address ?? '',
-            );
-        },
+            ),
         { parse: 'none' },
     );
     app.listen({
