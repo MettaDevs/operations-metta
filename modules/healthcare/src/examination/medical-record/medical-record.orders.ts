@@ -588,7 +588,7 @@ export class ExaminationOrders {
                 urutan: index + 1,
                 jumlah: row.quantity,
                 dokter_id: row.doctor_id,
-                diagnosa_id: diagnosisOf(row.diagnosis_icd10_id),
+                diagnosa_id: diagnosisOf(row.diagnosis_icd10_id, true),
             };
             const match = existing.find(
                 (item) => item.procedure_id === row.procedure_id,
@@ -1206,15 +1206,22 @@ export class ExaminationOrders {
     // Baris diagnosa pemeriksaan menurut kode ICD-10-nya, dibaca sesudah diagnosa Simpan ini ditulis.
     private async diagnosisIds(
         recordId: string,
-    ): Promise<(icd10Id: string | null) => string | null> {
+    ): Promise<(icd10Id: string | null, allowPrimaryFallback?: boolean) => string | null> {
         const rows = await this.db.rows(
             z.object({ id: z.string(), icd10_id: z.string() }),
             `select id, icd10_id from sim_tr_pemeriksaan_diagnosa
-             where tenant_id = $1 and pemeriksaan_id = $2 and deleted_at is null`,
+             where tenant_id = $1 and pemeriksaan_id = $2 and deleted_at is null
+             order by urutan asc`,
             [this.tenantId, recordId],
         );
         const ids = new Map(rows.map((row) => [row.icd10_id, row.id]));
-        return (icd10Id) => (icd10Id ? (ids.get(icd10Id) ?? null) : null);
+        const primaryId = rows[0]?.id ?? null;
+        return (icd10Id, allowPrimaryFallback = false) =>
+            icd10Id
+                ? (ids.get(icd10Id) ?? null)
+                : allowPrimaryFallback
+                  ? primaryId
+                  : null;
     }
 
     async writePrescriptions(
@@ -1275,7 +1282,10 @@ export class ExaminationOrders {
     private async writeLines(
         prescriptionId: string,
         lines: PrescriptionLine[],
-        diagnosisOf: (icd10Id: string | null) => string | null,
+        diagnosisOf: (
+            icd10Id: string | null,
+            allowPrimaryFallback?: boolean,
+        ) => string | null,
         stamp: string,
     ): Promise<void> {
         const existing = await this.savedLines(prescriptionId);
@@ -1300,7 +1310,10 @@ export class ExaminationOrders {
                 lama_hari: line.dosage.duration_days,
                 dtd: line.preparation.dtd,
                 bentuk_sediaan_id: line.preparation.dosage_form_id,
-                diagnosa_id: diagnosisOf(line.diagnosis_icd10_id),
+                diagnosa_id: diagnosisOf(
+                    line.diagnosis_icd10_id,
+                    line.compound === null || line.drug_id === null,
+                ),
                 keterangan: line.notes,
             };
             const match = existing.find(

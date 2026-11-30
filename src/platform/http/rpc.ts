@@ -8,6 +8,8 @@ import type { PdfRenderer } from '../reporting/index.ts';
 
 export type Context = {
     db: Database;
+    // Database referensi terminologi bersama (fallback ke `db` bila REFERENCE_DB_DATABASE tidak disetel).
+    referenceDb: Database;
     session: Session;
     // Masuk lewat SSO; null bila SSO tidak disetel.
     sso: Sso | null;

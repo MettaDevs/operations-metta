@@ -7,6 +7,7 @@ import { lifeCycleRoutes } from './clinical/life-cycle/life-cycle.routes.ts';
 import { procedureCategoryRoutes } from './clinical/procedure-category/procedure-category.routes.ts';
 import { procedureGroupRoutes } from './clinical/procedure-group/procedure-group.routes.ts';
 import { procedureRoutes } from './clinical/procedure/procedure.routes.ts';
+import { snomedRoutes } from './clinical/snomed/snomed.routes.ts';
 import { cpptRoutes } from './examination/cppt/cppt.routes.ts';
 import { dischargeRoutes } from './examination/discharge/discharge.routes.ts';
 import {
@@ -31,6 +32,7 @@ import { practiceScheduleRoutes } from './service/practice-schedule/practice-sch
 import { roomRoutes } from './service/room/room.routes.ts';
 import { sectionRoutes } from './service/section/section.routes.ts';
 import { moduleId } from './module.ts';
+export { healthcareMcpTools } from './mcp/healthcare.mcp.ts';
 
 export function healthcareRoutes() {
     return {
@@ -51,6 +53,7 @@ export function healthcareRoutes() {
         ...procedureGroupRoutes(),
         ...drugRoutes(),
         ...diagnosisReferenceRoutes(),
+        ...snomedRoutes(),
         ...visitRoutes(),
         ...examinationQueueRoutes(),
         ...medicalRecordRoutes(),

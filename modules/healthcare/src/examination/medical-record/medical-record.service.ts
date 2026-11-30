@@ -14,6 +14,17 @@ import {
     staleMessage,
     validation,
 } from '@core/platform/http/index.ts';
+import {
+    recordClinicianSnomedFeedback,
+    type ClinicianFeedbackInput,
+} from '../../clinical/snomed/snomed.learning.ts';
+import { invalidateTenantSnomedCaches } from '../../clinical/snomed/snomed.service.ts';
+import {
+    clinicalDomainSnomedItemSchema,
+    complaintSnomedItemSchema,
+    type ClinicalDomainSnomedItem,
+    type ComplaintSnomedItem,
+} from '../../clinical/snomed/snomed.schema.ts';
 import { visitVisibility } from '../../registration/visit/visit.service.ts';
 import { Discharges } from '../discharge/discharge.service.ts';
 import {
@@ -416,6 +427,7 @@ export class MedicalRecords {
     constructor(
         private readonly db: Database,
         private readonly workspace: Workspace,
+        private readonly referenceDb?: Database,
     ) {
         this.orders = new ExaminationOrders(db, workspace);
         this.allergies = new PatientAllergies(db, workspace);
@@ -780,6 +792,14 @@ export class MedicalRecords {
                       errors,
                   )
                 : null;
+            const complaintSnomed =
+                uses('anamnesis') && input.complaint_snomed !== undefined
+                    ? this.readComplaintSnomed(input.complaint_snomed, errors)
+                    : null;
+            const domainSnomed =
+                input.domain_snomed !== undefined
+                    ? this.readDomainSnomed(input.domain_snomed, errors)
+                    : null;
             if (values.physical) {
                 const required = await requiredErrors(
                     this.db,
@@ -831,6 +851,63 @@ export class MedicalRecords {
                     created_at: stamp,
                     updated_at: stamp,
                 });
+            }
+            if (complaintSnomed !== null)
+                await this.writeComplaintSnomed(
+                    recordId,
+                    complaintSnomed,
+                    stamp,
+                );
+            if (domainSnomed !== null)
+                await this.writeDomainSnomed(recordId, domainSnomed, stamp);
+            const feedbackItems: ClinicianFeedbackInput[] = [];
+            for (const item of complaintSnomed ?? []) {
+                if (
+                    item.method === 'manual_clinician' &&
+                    item.status === 'matched' &&
+                    item.snomed_code &&
+                    item.snomed_display
+                ) {
+                    feedbackItems.push({
+                        domain: 'complaint',
+                        raw_span: item.source_span,
+                        term_id: item.term_id,
+                        chosen_code: item.snomed_code,
+                        chosen_display: item.snomed_display,
+                        assertion: item.assertion,
+                    });
+                }
+            }
+            for (const item of domainSnomed ?? []) {
+                if (
+                    item.method === 'manual_clinician' &&
+                    item.status === 'matched' &&
+                    item.snomed_code &&
+                    item.snomed_display
+                ) {
+                    feedbackItems.push({
+                        domain: item.domain,
+                        raw_span: item.source_span,
+                        term_id: item.term_id,
+                        chosen_code: item.snomed_code,
+                        chosen_display: item.snomed_display,
+                        assertion: item.assertion,
+                    });
+                }
+            }
+            if (feedbackItems.length > 0) {
+                try {
+                    await recordClinicianSnomedFeedback(
+                        this.db,
+                        this.referenceDb ?? this.db,
+                        this.workspace.tenantId,
+                        doctorId,
+                        feedbackItems,
+                        invalidateTenantSnomedCaches,
+                    );
+                } catch {
+                    // Feedback learning is best-effort and never blocks saving a medical record.
+                }
             }
             for (const name of usedPanels)
                 await this.writePanel(
@@ -1126,7 +1203,7 @@ export class MedicalRecords {
             id: header?.id ?? null,
             version: header?.version ?? null,
         };
-        if (uses('anamnesis'))
+        if (uses('anamnesis')) {
             data.anamnesis = anamnesisSchema.parse({
                 doctor_id: header
                     ? header.doctor_id
@@ -1140,6 +1217,15 @@ export class MedicalRecords {
                 illness_months: header?.illness_months ?? null,
                 illness_days: header?.illness_days ?? null,
             });
+            data.complaint_snomed = header
+                ? await this.complaintSnomedRows(header.id)
+                : [];
+        }
+        if (uses('history') || uses('other')) {
+            data.domain_snomed = header
+                ? await this.domainSnomedRows(header.id)
+                : [];
+        }
         if (uses('history')) {
             data.history = panelSchemas.history.parse(panelValues.history);
             data.allergy = {
@@ -1831,5 +1917,137 @@ export class MedicalRecords {
         for (const item of existing)
             if (!kept.has(item.id))
                 await this.retire('sim_tr_pemeriksaan_anatomi', item.id, stamp);
+    }
+
+    private readComplaintSnomed(
+        raw: unknown[] | undefined,
+        errors: Errors,
+    ): ComplaintSnomedItem[] {
+        if (!Array.isArray(raw)) return [];
+        const items: ComplaintSnomedItem[] = [];
+        for (const [index, entry] of raw.entries()) {
+            const parsed = complaintSnomedItemSchema.safeParse(entry);
+            if (!parsed.success) {
+                add(
+                    errors,
+                    `complaint_snomed.${index}`,
+                    'Kode SNOMED CT keluhan tidak valid.',
+                );
+                continue;
+            }
+            items.push(parsed.data);
+        }
+        return items;
+    }
+
+    private async complaintSnomedRows(
+        recordId: string,
+    ): Promise<ComplaintSnomedItem[]> {
+        return this.db.rows(
+            complaintSnomedItemSchema,
+            `select source_field, source_span, term_id, assertion, status,
+                    snomed_code, snomed_display, reason, method
+             from sim_tr_pemeriksaan_keluhan_snomed
+             where tenant_id = $1 and pemeriksaan_id = $2
+             order by source_field asc, urutan asc`,
+            [this.workspace.tenantId, recordId],
+        );
+    }
+
+    private async writeComplaintSnomed(
+        recordId: string,
+        items: ComplaintSnomedItem[],
+        stamp: string,
+    ): Promise<void> {
+        await this.db.execute(
+            `delete from sim_tr_pemeriksaan_keluhan_snomed
+             where tenant_id = $1 and pemeriksaan_id = $2`,
+            [this.workspace.tenantId, recordId],
+        );
+        for (const [index, item] of items.entries()) {
+            await this.db.insert('sim_tr_pemeriksaan_keluhan_snomed', {
+                id: Bun.randomUUIDv7(),
+                tenant_id: this.workspace.tenantId,
+                pemeriksaan_id: recordId,
+                source_field: item.source_field,
+                source_span: item.source_span,
+                term_id: item.term_id,
+                assertion: item.assertion,
+                status: item.status,
+                snomed_code: item.snomed_code,
+                snomed_display: item.snomed_display,
+                reason: item.reason,
+                method: item.method,
+                urutan: index + 1,
+                created_at: stamp,
+                updated_at: stamp,
+            });
+        }
+    }
+
+    private readDomainSnomed(
+        raw: unknown[] | undefined,
+        errors: Errors,
+    ): ClinicalDomainSnomedItem[] {
+        if (!Array.isArray(raw)) return [];
+        const items: ClinicalDomainSnomedItem[] = [];
+        for (const [index, entry] of raw.entries()) {
+            const parsed = clinicalDomainSnomedItemSchema.safeParse(entry);
+            if (!parsed.success) {
+                add(
+                    errors,
+                    `domain_snomed.${index}`,
+                    'Kode SNOMED CT tidak valid.',
+                );
+                continue;
+            }
+            items.push(parsed.data);
+        }
+        return items;
+    }
+
+    private async domainSnomedRows(
+        recordId: string,
+    ): Promise<ClinicalDomainSnomedItem[]> {
+        return this.db.rows(
+            clinicalDomainSnomedItemSchema,
+            `select domain, source_field, source_span, term_id, assertion, status,
+                    snomed_code, snomed_display, reason, method
+             from sim_tr_pemeriksaan_domain_snomed
+             where tenant_id = $1 and pemeriksaan_id = $2
+             order by source_field asc, sort_order asc`,
+            [this.workspace.tenantId, recordId],
+        );
+    }
+
+    private async writeDomainSnomed(
+        recordId: string,
+        items: ClinicalDomainSnomedItem[],
+        stamp: string,
+    ): Promise<void> {
+        await this.db.execute(
+            `delete from sim_tr_pemeriksaan_domain_snomed
+             where tenant_id = $1 and pemeriksaan_id = $2`,
+            [this.workspace.tenantId, recordId],
+        );
+        for (const [index, item] of items.entries()) {
+            await this.db.insert('sim_tr_pemeriksaan_domain_snomed', {
+                id: Bun.randomUUIDv7(),
+                tenant_id: this.workspace.tenantId,
+                pemeriksaan_id: recordId,
+                domain: item.domain,
+                source_field: item.source_field ?? 'education',
+                sort_order: index + 1,
+                source_span: item.source_span,
+                term_id: item.term_id,
+                assertion: item.assertion,
+                status: item.status,
+                snomed_code: item.snomed_code,
+                snomed_display: item.snomed_display,
+                reason: item.reason,
+                method: item.method,
+                created_at: stamp,
+            });
+        }
     }
 }
