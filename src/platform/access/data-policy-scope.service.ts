@@ -67,7 +67,7 @@ export async function resolveScope(
         db,
         tenantId,
         data.organization_id,
-        policy.requires_operating_unit,
+        policy.requires_operating_unit && legalEntityId === null,
     );
     if (
         organization?.classification === 'legal_entity' &&
