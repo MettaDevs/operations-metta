@@ -67,7 +67,8 @@ export async function resolveScope(
         db,
         tenantId,
         data.organization_id,
-        policy.requires_operating_unit && legalEntityId === null,
+        policy.requires_operating_unit,
+        legalEntityId !== null,
     );
     if (
         organization?.classification === 'legal_entity' &&
@@ -194,9 +195,10 @@ async function organizationFor(
     tenantId: string,
     id: string | null,
     requiresOperatingUnit: boolean,
+    allowCompanyOnly = false,
 ) {
     if (id === null) {
-        if (requiresOperatingUnit)
+        if (requiresOperatingUnit && !allowCompanyOnly)
             validation({
                 organization_id:
                     'Pilih unit atau node organisasi untuk batas akses ini.',
