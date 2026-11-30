@@ -102,18 +102,39 @@ export function limitLabel(
 function AddRole({
     page,
     portalContainer,
+    editingRow,
     onAdd,
     onCancel,
 }: {
     page: AccessPage;
     portalContainer: React.RefObject<HTMLDivElement | null>;
+    editingRow?: Row | null;
     onAdd: (role: Role, scopes: Scope[]) => void;
     onCancel: () => void;
 }) {
-    const [role, setRole] = useState<Role | null>(null);
-    const [company, setCompany] = useState<Organization | null>(null);
-    const [unit, setUnit] = useState<Organization | null>(null);
-    const [everywhere, setEverywhere] = useState(false);
+    const initialRole = editingRow
+        ? (page.roles.find((r) => r.id === editingRow.assignment.role_id) ??
+          null)
+        : null;
+    const firstScope = editingRow?.scopes[0];
+    const [role, setRole] = useState<Role | null>(initialRole);
+    const [company, setCompany] = useState<Organization | null>(
+        firstScope?.legal_entity_id
+            ? (page.organizations.find(
+                  (o) => o.id === firstScope.legal_entity_id,
+              ) ?? null)
+            : null,
+    );
+    const [unit, setUnit] = useState<Organization | null>(
+        firstScope?.organization_id
+            ? (page.organizations.find(
+                  (o) => o.id === firstScope.organization_id,
+              ) ?? null)
+            : null,
+    );
+    const [everywhere, setEverywhere] = useState(
+        firstScope?.unrestricted ?? false,
+    );
     const [error, setError] = useState<string | null>(null);
     const policies = page.dataPolicies.filter((policy) =>
         role?.data_policy_codes.includes(policy.code),
@@ -174,26 +195,30 @@ function AddRole({
 
     return (
         <section
-            aria-label="Tambah role"
+            aria-label={editingRow ? 'Edit batas role' : 'Tambah role'}
             className="border-b border-border px-4 pt-3 pb-4"
         >
             <FormGrid>
                 <FormControl>
-                    <InlineLookup
-                        label="Role"
-                        required
-                        items={page.roles}
-                        value={role}
-                        onValueChange={(item) => {
-                            setRole(item);
-                            setError(null);
-                        }}
-                        getItemValue={(item) => item.id}
-                        getItemLabel={(item) => item.name}
-                        columns={columns}
-                        portalContainer={portalContainer}
-                        showDetails={false}
-                    />
+                    {editingRow ? (
+                        <Input label="Role" value={role?.name ?? ''} readOnly />
+                    ) : (
+                        <InlineLookup
+                            label="Role"
+                            required
+                            items={page.roles}
+                            value={role}
+                            onValueChange={(item) => {
+                                setRole(item);
+                                setError(null);
+                            }}
+                            getItemValue={(item) => item.id}
+                            getItemLabel={(item) => item.name}
+                            columns={columns}
+                            portalContainer={portalContainer}
+                            showDetails={false}
+                        />
+                    )}
                 </FormControl>
                 {role && policies.length > 0 && (
                     <FormControl>
@@ -254,7 +279,11 @@ function AddRole({
                 </p>
             )}
             <div className="mt-3 flex gap-1">
-                <ActionButton action="add" type="button" onClick={add} />
+                <ActionButton
+                    action={editingRow ? 'save' : 'add'}
+                    type="button"
+                    onClick={add}
+                />
                 <ActionButton action="cancel" onClick={onCancel} />
             </div>
         </section>
@@ -291,8 +320,28 @@ function mergeRoleScope(
     draft: Assignment[],
     role: Role,
     scopes: Scope[],
+    editingRow?: Row | null,
 ): { next?: Assignment[]; error?: string } {
     const existing = draft.find((assignment) => assignment.role_id === role.id);
+    if (editingRow && existing) {
+        const replaced = scopes.some((scope) => scope.unrestricted)
+            ? scopes
+            : [
+                  ...existing.policy_scopes.filter(
+                      (scope) =>
+                          !scope.unrestricted &&
+                          !editingRow.scopes.includes(scope),
+                  ),
+                  ...scopes,
+              ];
+        return {
+            next: draft.map((assignment) =>
+                assignment.role_id === role.id
+                    ? { ...assignment, policy_scopes: replaced }
+                    : assignment,
+            ),
+        };
+    }
     const keys = new Set(existing?.policy_scopes.map(limitKey));
     if (existing && scopes.every((scope) => keys.has(limitKey(scope)))) {
         return { error: `${role.name} sudah berlaku di batas yang sama.` };
@@ -365,6 +414,7 @@ export function StaffAccessCard({
     });
     const { data: member } = useSuspenseQuery(query);
     const [adding, setAdding] = useState(false);
+    const [editingRow, setEditingRow] = useState<Row | null>(null);
     const [draft, setDraft] = useState<Assignment[]>(() => fromMember(member));
     const [errors, setErrors] = useState<Record<string, string[]>>({});
     const [message, setMessage] = useState<string | null>(null);
@@ -386,7 +436,7 @@ export function StaffAccessCard({
     };
 
     const add = (role: Role, scopes: Scope[]) => {
-        const result = mergeRoleScope(draft, role, scopes);
+        const result = mergeRoleScope(draft, role, scopes, editingRow);
         if (result.error) {
             setMessage(result.error);
             return;
@@ -394,6 +444,7 @@ export function StaffAccessCard({
         setMessage(null);
         if (result.next) change(result.next);
         setAdding(false);
+        setEditingRow(null);
     };
 
     // Mencabut batas terakhir sebuah role mencabut role itu.
@@ -404,6 +455,7 @@ export function StaffAccessCard({
         setErrors({});
         setMessage(null);
         setAdding(false);
+        setEditingRow(null);
         onDirtyChange(false);
     };
 
@@ -498,10 +550,15 @@ export function StaffAccessCard({
                 {adding && (
                     <div className="mt-4">
                         <AddRole
+                            key={editingRow?.key ?? 'new'}
                             page={page}
                             portalContainer={contentRef}
+                            editingRow={editingRow}
                             onAdd={add}
-                            onCancel={() => setAdding(false)}
+                            onCancel={() => {
+                                setAdding(false);
+                                setEditingRow(null);
+                            }}
                         />
                     </div>
                 )}
@@ -515,21 +572,39 @@ export function StaffAccessCard({
                     scrollMode="inline"
                     showRowNumbers={false}
                     actionsPlacement="inline"
-                    actions={canEdit ? [{ id: 'revoke', label: 'Cabut' }] : []}
-                    getRowActions={(row) =>
-                        canEdit &&
-                        (row.assignment.source === 'manual' ||
-                            row.scopes.length > 0)
+                    actions={
+                        canEdit
                             ? [
-                                  {
-                                      id: 'revoke',
-                                      label: 'Cabut',
-                                      destructive: true,
-                                  },
+                                  { id: 'edit', label: 'Edit' },
+                                  { id: 'revoke', label: 'Cabut' },
                               ]
                             : []
                     }
-                    onRowAction={(_, row) => revoke(row)}
+                    getRowActions={(row) =>
+                        canEdit
+                            ? [
+                                  { id: 'edit', label: 'Edit' },
+                                  ...(row.assignment.source === 'manual' ||
+                                  row.scopes.length > 0
+                                      ? [
+                                            {
+                                                id: 'revoke',
+                                                label: 'Cabut',
+                                                destructive: true,
+                                            },
+                                        ]
+                                      : []),
+                              ]
+                            : []
+                    }
+                    onRowAction={(action, row) => {
+                        if (action === 'edit') {
+                            setEditingRow(row);
+                            setAdding(true);
+                        } else {
+                            revoke(row);
+                        }
+                    }}
                     emptyMessage={
                         canEdit
                             ? 'Belum ada role. Pilih Tambah untuk memberikan role.'
@@ -593,6 +668,7 @@ export function InviteUserCard({
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [adding, setAdding] = useState(false);
+    const [editingRow, setEditingRow] = useState<Row | null>(null);
     const [draft, setDraft] = useState<Assignment[]>([]);
     const [errors, setErrors] = useState<Record<string, string[]>>({});
     const [message, setMessage] = useState<string | null>(null);
@@ -607,7 +683,7 @@ export function InviteUserCard({
     const rows = buildAssignmentRows(draft, roles, organizations);
 
     const add = (role: Role, scopes: Scope[]) => {
-        const result = mergeRoleScope(draft, role, scopes);
+        const result = mergeRoleScope(draft, role, scopes, editingRow);
         if (result.error) {
             setMessage(result.error);
             return;
@@ -618,6 +694,7 @@ export function InviteUserCard({
             onDirtyChange(true);
         }
         setAdding(false);
+        setEditingRow(null);
     };
 
     const revoke = (row: Row) => {
@@ -732,10 +809,15 @@ export function InviteUserCard({
                 {adding && (
                     <div className="mt-4">
                         <AddRole
+                            key={editingRow?.key ?? 'new'}
                             page={page}
                             portalContainer={contentRef}
+                            editingRow={editingRow}
                             onAdd={add}
-                            onCancel={() => setAdding(false)}
+                            onCancel={() => {
+                                setAdding(false);
+                                setEditingRow(null);
+                            }}
                         />
                     </div>
                 )}
@@ -749,11 +831,22 @@ export function InviteUserCard({
                     scrollMode="inline"
                     showRowNumbers={false}
                     actionsPlacement="inline"
-                    actions={[{ id: 'revoke', label: 'Cabut' }]}
+                    actions={[
+                        { id: 'edit', label: 'Edit' },
+                        { id: 'revoke', label: 'Cabut' },
+                    ]}
                     getRowActions={() => [
+                        { id: 'edit', label: 'Edit' },
                         { id: 'revoke', label: 'Cabut', destructive: true },
                     ]}
-                    onRowAction={(_, row) => revoke(row)}
+                    onRowAction={(action, row) => {
+                        if (action === 'edit') {
+                            setEditingRow(row);
+                            setAdding(true);
+                        } else {
+                            revoke(row);
+                        }
+                    }}
                     emptyMessage="Belum ada role. Pilih Tambah untuk menugaskan role beserta legal entity atau unit kerja."
                     columns={[
                         {
