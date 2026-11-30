@@ -261,6 +261,87 @@ function AddRole({
     );
 }
 
+function buildAssignmentRows(
+    assignments: Assignment[],
+    roles: Map<string, Role>,
+    organizations: Map<string, Organization>,
+): Row[] {
+    return assignments.flatMap((assignment) => {
+        const groups = Map.groupBy(assignment.policy_scopes, limitKey);
+        const role = roles.get(assignment.role_id);
+        if (!groups.size)
+            return [
+                {
+                    key: `${assignment.role_id}:none`,
+                    assignment,
+                    limit: limitLabel([], role, organizations),
+                    scopes: [],
+                },
+            ];
+        return [...groups].map(([key, scopes]) => ({
+            key: `${assignment.role_id}:${key}`,
+            assignment,
+            limit: limitLabel(scopes, role, organizations),
+            scopes,
+        }));
+    });
+}
+
+function mergeRoleScope(
+    draft: Assignment[],
+    role: Role,
+    scopes: Scope[],
+): { next?: Assignment[]; error?: string } {
+    const existing = draft.find((assignment) => assignment.role_id === role.id);
+    const keys = new Set(existing?.policy_scopes.map(limitKey));
+    if (existing && scopes.every((scope) => keys.has(limitKey(scope)))) {
+        return { error: `${role.name} sudah berlaku di batas yang sama.` };
+    }
+    return {
+        next: existing
+            ? draft.map((assignment) =>
+                  assignment.role_id === role.id
+                      ? {
+                            ...assignment,
+                            // Seluruh organisasi menggantikan batas lain pada role yang sama.
+                            policy_scopes: scopes.some(
+                                (scope) => scope.unrestricted,
+                            )
+                                ? scopes
+                                : [
+                                      ...assignment.policy_scopes.filter(
+                                          (scope) => !scope.unrestricted,
+                                      ),
+                                      ...scopes,
+                                  ],
+                        }
+                      : assignment,
+              )
+            : [
+                  ...draft,
+                  {
+                      role_id: role.id,
+                      role_name: role.name,
+                      source: 'manual',
+                      policy_scopes: scopes,
+                  },
+              ],
+    };
+}
+
+function revokeScopeRow(draft: Assignment[], row: Row): Assignment[] {
+    const remaining = row.assignment.policy_scopes.filter(
+        (scope) => !row.scopes.includes(scope),
+    );
+    return remaining.length || row.assignment.source !== 'manual'
+        ? draft.map((assignment) =>
+              assignment === row.assignment
+                  ? { ...assignment, policy_scopes: remaining }
+                  : assignment,
+          )
+        : draft.filter((assignment) => assignment !== row.assignment);
+}
+
 export function StaffAccessCard({
     memberId,
     page,
@@ -297,26 +378,7 @@ export function StaffAccessCard({
     );
     // Akses staf langsung terbuka untuk diubah bila pengguna berhak mengubahnya.
     const canEdit = page.canManage && member.can_edit_access;
-
-    const rows: Row[] = draft.flatMap((assignment) => {
-        const groups = Map.groupBy(assignment.policy_scopes, limitKey);
-        const role = roles.get(assignment.role_id);
-        if (!groups.size)
-            return [
-                {
-                    key: `${assignment.role_id}:none`,
-                    assignment,
-                    limit: limitLabel([], role, organizations),
-                    scopes: [],
-                },
-            ];
-        return [...groups].map(([key, scopes]) => ({
-            key: `${assignment.role_id}:${key}`,
-            assignment,
-            limit: limitLabel(scopes, role, organizations),
-            scopes,
-        }));
-    });
+    const rows = buildAssignmentRows(draft, roles, organizations);
 
     const change = (next: Assignment[]) => {
         setDraft(next);
@@ -324,69 +386,18 @@ export function StaffAccessCard({
     };
 
     const add = (role: Role, scopes: Scope[]) => {
-        const existing = draft.find(
-            (assignment) => assignment.role_id === role.id,
-        );
-        if (existing?.source && existing.source !== 'manual') {
-            setMessage(
-                `${role.name} sudah diberikan otomatis dan tidak diatur dari kartu ini.`,
-            );
-            return;
-        }
-        const keys = new Set(existing?.policy_scopes.map(limitKey));
-        if (existing && scopes.every((scope) => keys.has(limitKey(scope)))) {
-            setMessage(`${role.name} sudah berlaku di batas yang sama.`);
+        const result = mergeRoleScope(draft, role, scopes);
+        if (result.error) {
+            setMessage(result.error);
             return;
         }
         setMessage(null);
-        change(
-            existing
-                ? draft.map((assignment) =>
-                      assignment.role_id === role.id
-                          ? {
-                                ...assignment,
-                                // Seluruh organisasi menggantikan batas lain pada role yang sama.
-                                policy_scopes: scopes.some(
-                                    (scope) => scope.unrestricted,
-                                )
-                                    ? scopes
-                                    : [
-                                          ...assignment.policy_scopes.filter(
-                                              (scope) => !scope.unrestricted,
-                                          ),
-                                          ...scopes,
-                                      ],
-                            }
-                          : assignment,
-                  )
-                : [
-                      ...draft,
-                      {
-                          role_id: role.id,
-                          role_name: role.name,
-                          source: 'manual',
-                          policy_scopes: scopes,
-                      },
-                  ],
-        );
+        if (result.next) change(result.next);
         setAdding(false);
     };
 
     // Mencabut batas terakhir sebuah role mencabut role itu.
-    const revoke = (row: Row) => {
-        const remaining = row.assignment.policy_scopes.filter(
-            (scope) => !row.scopes.includes(scope),
-        );
-        change(
-            remaining.length
-                ? draft.map((assignment) =>
-                      assignment === row.assignment
-                          ? { ...assignment, policy_scopes: remaining }
-                          : assignment,
-                  )
-                : draft.filter((assignment) => assignment !== row.assignment),
-        );
-    };
+    const revoke = (row: Row) => change(revokeScopeRow(draft, row));
 
     const reset = () => {
         setDraft(fromMember(member));
@@ -405,12 +416,10 @@ export function StaffAccessCard({
                 params: { id: member.id },
                 body: {
                     version: member.version,
-                    assignments: draft
-                        .filter((assignment) => assignment.source === 'manual')
-                        .map((assignment) => ({
-                            role_id: assignment.role_id,
-                            policy_scopes: assignment.policy_scopes,
-                        })),
+                    assignments: draft.map((assignment) => ({
+                        role_id: assignment.role_id,
+                        policy_scopes: assignment.policy_scopes,
+                    })),
                 },
             });
             queryClient.setQueryData(query.queryKey, {
@@ -421,12 +430,12 @@ export function StaffAccessCard({
             setDraft(fromMember(body.data));
             setAdding(false);
             onDirtyChange(false);
-            toast.success('Akses staf disimpan.');
+            toast.success('Akses user disimpan.');
             onSaved();
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
-            else setMessage(errorText(caught, 'Akses staf belum disimpan.'));
+            else setMessage(errorText(caught, 'Akses user belum disimpan.'));
         } finally {
             onBusyChange(false);
         }
@@ -435,7 +444,7 @@ export function StaffAccessCard({
     return (
         <PageDialogContent
             ref={contentRef}
-            title="Akses staf"
+            title="Akses user"
             recordTitle={member.name}
             editing={canEdit}
             busy={busy}
@@ -467,7 +476,7 @@ export function StaffAccessCard({
             <FormErrorHeader
                 errors={errors}
                 message={message}
-                operation="Akses staf belum disimpan"
+                operation="Akses user belum disimpan"
             />
             <PageDialogBody className="py-3">
                 <FormGrid>
@@ -508,7 +517,9 @@ export function StaffAccessCard({
                     actionsPlacement="inline"
                     actions={canEdit ? [{ id: 'revoke', label: 'Cabut' }] : []}
                     getRowActions={(row) =>
-                        canEdit && row.assignment.source === 'manual'
+                        canEdit &&
+                        (row.assignment.source === 'manual' ||
+                            row.scopes.length > 0)
                             ? [
                                   {
                                       id: 'revoke',
@@ -522,7 +533,7 @@ export function StaffAccessCard({
                     emptyMessage={
                         canEdit
                             ? 'Belum ada role. Pilih Tambah untuk memberikan role.'
-                            : 'Staf ini belum memegang role.'
+                            : 'User ini belum memegang role.'
                     }
                     columns={[
                         {
@@ -553,6 +564,214 @@ export function StaffAccessCard({
                                         ? 'Manual'
                                         : 'Otomatis'}
                                 </Badge>
+                            ),
+                        },
+                    ]}
+                />
+            </PageDialogBody>
+        </PageDialogContent>
+    );
+}
+
+export function InviteUserCard({
+    page,
+    busy,
+    onBusyChange,
+    onDirtyChange,
+    onCreated,
+    onCancel,
+}: {
+    page: AccessPage;
+    busy: boolean;
+    onBusyChange: (busy: boolean) => void;
+    onDirtyChange: (dirty: boolean) => void;
+    onCreated: (memberId: string) => void;
+    onCancel: () => void;
+}): ReactNode {
+    const contentRef = useRef<HTMLDivElement>(null);
+    const [name, setName] = useState('');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+    const [adding, setAdding] = useState(false);
+    const [draft, setDraft] = useState<Assignment[]>([]);
+    const [errors, setErrors] = useState<Record<string, string[]>>({});
+    const [message, setMessage] = useState<string | null>(null);
+    const roles = useMemo(
+        () => new Map(page.roles.map((item) => [item.id, item])),
+        [page.roles],
+    );
+    const organizations = useMemo(
+        () => new Map(page.organizations.map((item) => [item.id, item])),
+        [page.organizations],
+    );
+    const rows = buildAssignmentRows(draft, roles, organizations);
+
+    const add = (role: Role, scopes: Scope[]) => {
+        const result = mergeRoleScope(draft, role, scopes);
+        if (result.error) {
+            setMessage(result.error);
+            return;
+        }
+        setMessage(null);
+        if (result.next) {
+            setDraft(result.next);
+            onDirtyChange(true);
+        }
+        setAdding(false);
+    };
+
+    const revoke = (row: Row) => {
+        setDraft(revokeScopeRow(draft, row));
+        onDirtyChange(true);
+    };
+
+    const save = async () => {
+        onBusyChange(true);
+        setErrors({});
+        setMessage(null);
+        try {
+            const { body } = await api.accessMemberCreate({
+                body: {
+                    name,
+                    email,
+                    password: password || null,
+                    assignments: draft.map((assignment) => ({
+                        role_id: assignment.role_id,
+                        policy_scopes: assignment.policy_scopes,
+                    })),
+                },
+            });
+            onDirtyChange(false);
+            toast.success('User ditambahkan.');
+            onCreated(body.data.id);
+        } catch (caught) {
+            if (caught instanceof ApiError && caught.status === 422)
+                setErrors(caught.errors);
+            else setMessage(errorText(caught, 'User belum ditambahkan.'));
+        } finally {
+            onBusyChange(false);
+        }
+    };
+
+    return (
+        <PageDialogContent
+            ref={contentRef}
+            title="Tambah user"
+            recordTitle={name.trim() || 'User baru'}
+            editing
+            busy={busy}
+        >
+            <PageDialogToolbar>
+                <ActionButton
+                    action="save"
+                    type="button"
+                    disabled={busy}
+                    pending={busy}
+                    onClick={() => void save()}
+                />
+                <ActionButton
+                    action="cancel"
+                    disabled={busy}
+                    onClick={onCancel}
+                />
+                {!adding && (
+                    <ActionButton
+                        action="add"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setAdding(true)}
+                    />
+                )}
+            </PageDialogToolbar>
+            <FormErrorHeader
+                errors={errors}
+                message={message}
+                operation="User belum ditambahkan"
+            />
+            <PageDialogBody className="py-3">
+                <FormGrid>
+                    <FormControl error={errors.name?.[0]}>
+                        <Input
+                            label="Nama"
+                            required
+                            value={name}
+                            onChange={(e) => {
+                                setName(e.target.value);
+                                onDirtyChange(true);
+                            }}
+                        />
+                    </FormControl>
+                    <FormControl error={errors.email?.[0]}>
+                        <Input
+                            label="Email"
+                            type="email"
+                            required
+                            value={email}
+                            onChange={(e) => {
+                                setEmail(e.target.value);
+                                onDirtyChange(true);
+                            }}
+                        />
+                    </FormControl>
+                    <FormControl error={errors.password?.[0]}>
+                        <Input
+                            label="Password sementara"
+                            type="password"
+                            value={password}
+                            onChange={(e) => {
+                                setPassword(e.target.value);
+                                onDirtyChange(true);
+                            }}
+                        />
+                        <FieldDescription>
+                            Opsional, minimal 8 karakter. Kosongkan bila user
+                            masuk lewat SSO.
+                        </FieldDescription>
+                    </FormControl>
+                </FormGrid>
+                {adding && (
+                    <div className="mt-4">
+                        <AddRole
+                            page={page}
+                            portalContainer={contentRef}
+                            onAdd={add}
+                            onCancel={() => setAdding(false)}
+                        />
+                    </div>
+                )}
+                <h3 className="mt-4 mb-2 text-sm font-semibold">
+                    Role dan unit kerja
+                </h3>
+                <DataTable
+                    data={rows}
+                    getRowKey={(row) => row.key}
+                    getRowLabel={(row) => row.assignment.role_name}
+                    scrollMode="inline"
+                    showRowNumbers={false}
+                    actionsPlacement="inline"
+                    actions={[{ id: 'revoke', label: 'Cabut' }]}
+                    getRowActions={() => [
+                        { id: 'revoke', label: 'Cabut', destructive: true },
+                    ]}
+                    onRowAction={(_, row) => revoke(row)}
+                    emptyMessage="Belum ada role. Pilih Tambah untuk menugaskan role beserta legal entity atau unit kerja."
+                    columns={[
+                        {
+                            id: 'role',
+                            header: 'Role',
+                            width: 220,
+                            cell: (row) => (
+                                <DataTableText>
+                                    {row.assignment.role_name}
+                                </DataTableText>
+                            ),
+                        },
+                        {
+                            id: 'limit',
+                            header: 'Berlaku di',
+                            width: 320,
+                            cell: (row) => (
+                                <DataTableText>{row.limit}</DataTableText>
                             ),
                         },
                     ]}

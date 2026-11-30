@@ -59,7 +59,7 @@ function RoleMembers({ role }: { role: Role }): ReactNode {
             getRowKey={(member) => member.id}
             scrollMode="inline"
             incremental={list}
-            emptyMessage="Belum ada staf yang memegang role ini."
+            emptyMessage="Belum ada user yang memegang role ini."
             columns={[
                 {
                     id: 'name',
@@ -127,8 +127,8 @@ function RolesPage(): ReactNode {
             title: `Delete ${role.name}?`,
             description:
                 role.member_count > 0
-                    ? `${role.member_count} staf kehilangan hak dari role ini seketika. Role tidak lagi ditawarkan.`
-                    : 'Role ini tidak lagi ditawarkan saat memberi akses staf.',
+                    ? `${role.member_count} user kehilangan hak dari role ini seketika. Role tidak lagi ditawarkan.`
+                    : 'Role ini tidak lagi ditawarkan saat memberi akses user.',
             confirmLabel: 'Delete',
             destructive: true,
         });
@@ -232,7 +232,7 @@ function RolesPage(): ReactNode {
                         },
                         {
                             id: 'member_count',
-                            header: 'Staf',
+                            header: 'User',
                             width: 100,
                             cell: (role) => (
                                 <DataTableText>
@@ -281,7 +281,7 @@ function RolesPage(): ReactNode {
                     >
                         <PageDialogBody className="py-3">
                             <h3 className="mb-2 text-sm font-semibold">
-                                Staf pemegang role
+                                User pemegang role
                             </h3>
                             <RoleMembers role={selected} />
                         </PageDialogBody>
