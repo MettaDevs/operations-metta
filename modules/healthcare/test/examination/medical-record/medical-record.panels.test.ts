@@ -312,6 +312,8 @@ describe.skipIf(!process.env.DB_HOST)('examination panels per section', () => {
             'id',
             'version',
             'anamnesis',
+            'complaint_snomed',
+            'domain_snomed',
             'history',
             'allergy',
             'status',
