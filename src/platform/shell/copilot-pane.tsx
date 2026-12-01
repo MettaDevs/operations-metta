@@ -13,6 +13,7 @@ import {
     Download,
     Eye,
     EyeOff,
+    History,
     Loader2,
     Maximize2,
     Minimize2,
@@ -94,6 +95,13 @@ type MemoryItem = {
     content: string;
     category?: string;
     created_at?: string;
+};
+
+type SessionSummaryItem = {
+    session_id: string;
+    title: string;
+    message_count: number;
+    updated_at_epoch_s: number;
 };
 
 const QUICK_PROMPTS = [
@@ -556,19 +564,26 @@ export function CopilotPane({
         'checking' | 'available' | 'unavailable'
     >('checking');
     const [copiedId, setCopiedId] = useState<string | null>(null);
-    const [activeView, setActiveView] = useState<'chat' | 'memories'>('chat');
+    const [activeView, setActiveView] = useState<
+        'chat' | 'history' | 'memories'
+    >('chat');
     const [memories, setMemories] = useState<MemoryItem[]>([]);
     const [loadingMemories, setLoadingMemories] = useState(false);
     const [memoryActionId, setMemoryActionId] = useState<string | null>(null);
+    const [pastSessions, setPastSessions] = useState<SessionSummaryItem[]>([]);
+    const [loadingSessions, setLoadingSessions] = useState(false);
+    const [sessionActionId, setSessionActionId] = useState<string | null>(null);
 
     const tenantId = shell.auth.membership?.tenant_id ?? 'default';
     const userId = shell.auth.user.id;
+    const sessionStorageKey = `metta.copilot.session.${tenantId}.${userId}`;
 
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
     const listEndRef = useRef<HTMLDivElement | null>(null);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const abortRef = useRef<AbortController | null>(null);
     const stickToBottomRef = useRef(true);
+    const restoredRef = useRef(false);
 
     const fetchMemories = useCallback(async () => {
         try {
@@ -631,6 +646,105 @@ export function CopilotPane({
         }
     }, [fetchMemories]);
 
+    const fetchSessions = useCallback(async () => {
+        try {
+            const res = await fetch('/api/v1/ai/sessions?limit=30', {
+                credentials: 'same-origin',
+            });
+            if (!res.ok) return;
+            const raw: unknown = await res.json();
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+            const map = Object.fromEntries(Object.entries(raw));
+            const list = Array.isArray(map.sessions) ? map.sessions : [];
+            const parsed: SessionSummaryItem[] = [];
+            for (const entry of list) {
+                if (
+                    !entry ||
+                    typeof entry !== 'object' ||
+                    Array.isArray(entry)
+                ) {
+                    continue;
+                }
+                const s = Object.fromEntries(Object.entries(entry));
+                const sid = readString(s, 'session_id');
+                if (!sid) continue;
+                parsed.push({
+                    session_id: sid,
+                    title: readString(s, 'title') || 'Percakapan baru',
+                    message_count: readNumber(s, 'message_count') ?? 0,
+                    updated_at_epoch_s:
+                        readNumber(s, 'updated_at_epoch_s') ?? 0,
+                });
+            }
+            setPastSessions(parsed);
+        } catch {
+            // abaikan saat layanan tidak tersedia
+        }
+    }, []);
+
+    const loadSessions = useCallback(async () => {
+        setLoadingSessions(true);
+        try {
+            await fetchSessions();
+        } finally {
+            setLoadingSessions(false);
+        }
+    }, [fetchSessions]);
+
+    const openSession = useCallback(
+        async (targetSessionId: string) => {
+            try {
+                const res = await fetch(
+                    `/api/v1/ai/sessions/${encodeURIComponent(targetSessionId)}`,
+                    { credentials: 'same-origin' },
+                );
+                if (!res.ok) {
+                    if (res.status === 404) {
+                        try {
+                            window.localStorage.removeItem(sessionStorageKey);
+                        } catch {
+                            // abaikan
+                        }
+                    }
+                    return;
+                }
+                const raw: unknown = await res.json();
+                if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+                    return;
+                const map = Object.fromEntries(Object.entries(raw));
+                const msgs = Array.isArray(map.messages) ? map.messages : [];
+                const restored: ChatItem[] = [];
+                for (const entry of msgs) {
+                    if (
+                        !entry ||
+                        typeof entry !== 'object' ||
+                        Array.isArray(entry)
+                    ) {
+                        continue;
+                    }
+                    const m = Object.fromEntries(Object.entries(entry));
+                    const role = m.role === 'user' ? 'user' : 'assistant';
+                    const text = readString(m, 'content');
+                    if (!text) continue;
+                    restored.push({
+                        id: crypto.randomUUID(),
+                        role,
+                        text,
+                        ...(role === 'assistant'
+                            ? { status: 'done' as const }
+                            : {}),
+                    });
+                }
+                setSessionId(targetSessionId);
+                setItems(restored);
+                setActiveView('chat');
+            } catch {
+                // abaikan kegagalan sementara
+            }
+        },
+        [sessionStorageKey],
+    );
+
     const checkHealth = useCallback(async () => {
         try {
             const res = await fetch('/api/v1/ai/health');
@@ -649,7 +763,19 @@ export function CopilotPane({
                 const res = await fetch('/api/v1/ai/health');
                 if (cancelled) return;
                 setServiceStatus(res.ok ? 'available' : 'unavailable');
-                if (res.ok) await fetchMemories();
+                if (res.ok) {
+                    await fetchMemories();
+                    if (!restoredRef.current) {
+                        restoredRef.current = true;
+                        try {
+                            const saved =
+                                window.localStorage.getItem(sessionStorageKey);
+                            if (saved) await openSession(saved);
+                        } catch {
+                            // abaikan
+                        }
+                    }
+                }
             } catch {
                 if (!cancelled) setServiceStatus('unavailable');
             }
@@ -657,12 +783,29 @@ export function CopilotPane({
         return () => {
             cancelled = true;
         };
-    }, [open, fetchMemories]);
+    }, [open, fetchMemories, openSession, sessionStorageKey]);
+
+    useEffect(() => {
+        try {
+            if (sessionId) {
+                window.localStorage.setItem(sessionStorageKey, sessionId);
+            } else {
+                window.localStorage.removeItem(sessionStorageKey);
+            }
+        } catch {
+            // abaikan
+        }
+    }, [sessionId, sessionStorageKey]);
 
     useEffect(() => {
         if (!open || activeView !== 'memories') return;
         void fetchMemories();
     }, [open, activeView, fetchMemories]);
+
+    useEffect(() => {
+        if (!open || activeView !== 'history') return;
+        void fetchSessions();
+    }, [open, activeView, fetchSessions]);
 
     useEffect(() => {
         if (stickToBottomRef.current) {
@@ -1129,6 +1272,29 @@ export function CopilotPane({
         setActiveView('chat');
     }
 
+    async function deletePastSession(id: string): Promise<void> {
+        setSessionActionId(id);
+        try {
+            const res = await fetch(
+                `/api/v1/ai/sessions/${encodeURIComponent(id)}`,
+                {
+                    method: 'DELETE',
+                    headers: aiHeaders(false),
+                    credentials: 'same-origin',
+                },
+            );
+            if (res.ok) {
+                if (sessionId === id) {
+                    setItems([]);
+                    setSessionId(null);
+                }
+                await loadSessions();
+            }
+        } finally {
+            setSessionActionId(null);
+        }
+    }
+
     async function reviewMemory(
         id: string,
         decision: 'approve' | 'reject',
@@ -1211,6 +1377,21 @@ export function CopilotPane({
                     </div>
                 </div>
                 <div className="flex items-center gap-1">
+                    <Button
+                        variant={
+                            activeView === 'history' ? 'secondary' : 'ghost'
+                        }
+                        size="icon-sm"
+                        title="Riwayat percakapan"
+                        aria-label="Riwayat percakapan"
+                        onClick={() =>
+                            setActiveView((v) =>
+                                v === 'history' ? 'chat' : 'history',
+                            )
+                        }
+                    >
+                        <History className="size-3.5" />
+                    </Button>
                     <Button
                         variant={
                             activeView === 'memories' ? 'secondary' : 'ghost'
@@ -1299,7 +1480,96 @@ export function CopilotPane({
                 </div>
             )}
 
-            {activeView === 'memories' ? (
+            {activeView === 'history' ? (
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                        <div>
+                            <p className="text-xs font-semibold text-foreground">
+                                Riwayat Percakapan
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                                Pilih percakapan sebelumnya untuk melihat atau
+                                melanjutkannya.
+                            </p>
+                        </div>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1 text-xs"
+                            disabled={loadingSessions}
+                            onClick={() => void loadSessions()}
+                        >
+                            <RefreshCw
+                                className={cn(
+                                    'size-3',
+                                    loadingSessions && 'animate-spin',
+                                )}
+                            />
+                            <span>Muat</span>
+                        </Button>
+                    </div>
+                    {pastSessions.length === 0 ? (
+                        <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+                            {loadingSessions
+                                ? 'Memuat riwayat percakapan...'
+                                : 'Belum ada riwayat percakapan tersimpan.'}
+                        </div>
+                    ) : (
+                        <div className="space-y-2">
+                            {pastSessions.map((s) => (
+                                <div
+                                    key={s.session_id}
+                                    className={cn(
+                                        'flex items-start justify-between gap-2 rounded-lg border p-2.5 text-xs transition-colors',
+                                        sessionId === s.session_id
+                                            ? 'border-primary/50 bg-primary/5'
+                                            : 'hover:bg-muted/50',
+                                    )}
+                                >
+                                    <button
+                                        type="button"
+                                        className="min-w-0 flex-1 text-left"
+                                        onClick={() =>
+                                            void openSession(s.session_id)
+                                        }
+                                    >
+                                        <p className="line-clamp-2 font-medium text-foreground">
+                                            {s.title}
+                                        </p>
+                                        <p className="mt-1 text-[11px] text-muted-foreground">
+                                            {s.message_count} pesan ·{' '}
+                                            {s.updated_at_epoch_s
+                                                ? new Date(
+                                                      s.updated_at_epoch_s *
+                                                          1000,
+                                                  ).toLocaleString('id-ID', {
+                                                      dateStyle: 'short',
+                                                      timeStyle: 'short',
+                                                  })
+                                                : ''}
+                                        </p>
+                                    </button>
+                                    <Button
+                                        size="icon-sm"
+                                        variant="ghost"
+                                        className="size-7 shrink-0 text-muted-foreground hover:text-destructive"
+                                        title="Hapus percakapan"
+                                        aria-label="Hapus percakapan"
+                                        disabled={
+                                            sessionActionId === s.session_id
+                                        }
+                                        onClick={() =>
+                                            void deletePastSession(s.session_id)
+                                        }
+                                    >
+                                        <Trash2 className="size-3.5" />
+                                    </Button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            ) : activeView === 'memories' ? (
                 <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3.5 py-3">
                     <div className="flex items-center justify-between gap-2">
                         <div>
