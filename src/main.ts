@@ -97,8 +97,11 @@ import {
 } from './platform/identity/index.ts';
 import { organizationRoutes } from './platform/organization/index.ts';
 import {
+    handleAiHealthRequest,
+    handleAiProxyRequest,
+} from './platform/ai-runtime/index.ts';
+import {
     excelExportMcpTool,
-    getExportedExcel,
     mcpCatalog,
     verifyMcpToken,
 } from './platform/mcp/index.ts';
@@ -311,130 +314,6 @@ export function createApplication(config: Config) {
         customErrorResponseBodyEncoder: (error): unknown =>
             error.data ?? { message: error.message },
     });
-    async function handleAiRequest(
-        request: Request,
-        requestUrl: URL,
-        db: Database,
-        session: Session,
-        environment: EnvironmentRoute | null,
-    ): Promise<Response> {
-        session.requireUser();
-        const ws = await Workspace.core(db, session);
-        const targetPath = requestUrl.pathname.slice('/api/v1/ai'.length);
-
-        if (request.method === 'GET' && targetPath.startsWith('/exports/')) {
-            const exportId = targetPath.split('/')[2] ?? '';
-            const exported = getExportedExcel(exportId);
-            if (
-                !exported ||
-                (exported.tenantId && exported.tenantId !== ws.tenantId)
-            ) {
-                return Response.json(
-                    {
-                        message:
-                            'File ekspor tidak ditemukan atau sudah kedaluwarsa.',
-                    },
-                    { status: 404 },
-                );
-            }
-            return new Response(new Uint8Array(exported.bytes), {
-                status: 200,
-                headers: {
-                    'Content-Type':
-                        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                    'Content-Disposition': `attachment; filename="${exported.filename}"`,
-                    'Cache-Control': 'no-store',
-                },
-            });
-        }
-
-        if (request.method !== 'GET' && request.method !== 'HEAD') {
-            session.csrf(undefined);
-        }
-
-        const aiRuntimeUrl = process.env.AI_RUNTIME_URL?.replace(/\/+$/, '');
-        if (!aiRuntimeUrl) {
-            return Response.json(
-                { status: 'unavailable', error: 'AI runtime tidak aktif.' },
-                { status: 503 },
-            );
-        }
-
-        const upstreamUrl = new URL(
-            `${aiRuntimeUrl}/v1${targetPath}${requestUrl.search}`,
-        );
-        if (targetPath === '/memories' || targetPath.startsWith('/memories/')) {
-            upstreamUrl.searchParams.set('tenant_id', ws.tenantId);
-            upstreamUrl.searchParams.set('user_id', ws.userId);
-        }
-
-        let body: BodyInit | undefined;
-        if (request.method !== 'GET' && request.method !== 'HEAD') {
-            const text = await request.text();
-            if (targetPath === '/chat/stream') {
-                const aiMcpUrl = process.env.AI_MCP_URL?.trim();
-                const resolvedMcpUrl =
-                    aiMcpUrl || `${requestUrl.origin}/api/v1/mcp`;
-                const environmentHost =
-                    request.headers.get('host') ?? requestUrl.host;
-                const heldPermissions = await ws.holds(
-                    db,
-                    mcpTools.permissionCodes(),
-                );
-                const mcpToken = session.signMcpToken({
-                    tenantId: ws.tenantId,
-                    userId: ws.userId,
-                    permissions: [...heldPermissions],
-                    host: environmentHost,
-                });
-                let parsed: Record<string, unknown>;
-                try {
-                    const raw: unknown = JSON.parse(text);
-                    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-                        return Response.json(
-                            { message: 'Body permintaan AI tidak valid.' },
-                            { status: 400 },
-                        );
-                    }
-                    parsed = Object.fromEntries(Object.entries(raw));
-                } catch {
-                    return Response.json(
-                        { message: 'Body permintaan AI tidak valid.' },
-                        { status: 400 },
-                    );
-                }
-                parsed.mcp_endpoints = [{ id: 'ops', url: resolvedMcpUrl }];
-                parsed.auth = {
-                    authorization: `Bearer ${mcpToken}`,
-                    tenant_id: ws.tenantId,
-                    environment_id: environment?.kind ?? 'production',
-                    ...(ws.legalEntityId
-                        ? { legal_entity_id: ws.legalEntityId }
-                        : {}),
-                    user_id: ws.userId,
-                    environment_host: environmentHost,
-                };
-                body = JSON.stringify(parsed);
-            } else {
-                body = text;
-            }
-        }
-
-        const upstream = await fetch(upstreamUrl.toString(), {
-            method: request.method,
-            headers: { 'Content-Type': 'application/json' },
-            body,
-        });
-        return new Response(upstream.body, {
-            status: upstream.status,
-            headers: {
-                'Content-Type':
-                    upstream.headers.get('Content-Type') ?? 'application/json',
-                'Cache-Control': 'no-cache',
-            },
-        });
-    }
-
     return {
         async handle(
             request: Request,
@@ -443,42 +322,7 @@ export function createApplication(config: Config) {
             const requestUrl = new URL(request.url);
             const { pathname } = requestUrl;
             if (pathname === '/api/v1/ai/health' && request.method === 'GET') {
-                const aiRuntimeUrl = process.env.AI_RUNTIME_URL?.replace(
-                    /\/+$/,
-                    '',
-                );
-                if (!aiRuntimeUrl) {
-                    return Response.json(
-                        {
-                            status: 'unavailable',
-                            error: 'AI runtime tidak aktif.',
-                        },
-                        {
-                            status: 503,
-                            headers: { 'Cache-Control': 'no-cache, private' },
-                        },
-                    );
-                }
-                try {
-                    const up = await fetch(`${aiRuntimeUrl}/up`, {
-                        signal: AbortSignal.timeout(2500),
-                    });
-                    return Response.json(
-                        { status: up.ok ? 'ok' : 'unavailable' },
-                        {
-                            status: up.ok ? 200 : 503,
-                            headers: { 'Cache-Control': 'no-cache, private' },
-                        },
-                    );
-                } catch {
-                    return Response.json(
-                        { status: 'unavailable' },
-                        {
-                            status: 503,
-                            headers: { 'Cache-Control': 'no-cache, private' },
-                        },
-                    );
-                }
+                return handleAiHealthRequest();
             }
             const ssoPath = pathname.startsWith('/sso/');
             if (ssoPath) {
@@ -565,12 +409,13 @@ export function createApplication(config: Config) {
                         environment,
                     );
                     if (pathname.startsWith('/api/v1/ai/')) {
-                        response = await handleAiRequest(
+                        response = await handleAiProxyRequest(
                             request,
                             requestUrl,
                             db,
                             session,
                             environment,
+                            mcpTools.permissionCodes(),
                         );
                         for (const [name, value] of Object.entries(
                             session.responseHeaders,

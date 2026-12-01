@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sharedAiRuntimePool } from '@core/platform/ai-runtime/index.ts';
 import type { Database } from '@core/platform/database/index.ts';
 import {
     canonSnomedTerm,
@@ -651,6 +652,50 @@ const persistentCacheRowSchema = z.object({
     unresolved_count: z.coerce.number(),
 });
 
+async function callSnomedRuntime(options: {
+    requestOrigin: string;
+    environmentHost?: string;
+    mcpToolsQuery: string;
+    body: Record<string, unknown>;
+}): Promise<Response | null> {
+    const pool = sharedAiRuntimePool();
+    if (!pool.configured) return null;
+    const localMcp = process.env.AI_MCP_URL?.trim();
+    const publicBase = options.environmentHost
+        ? `https://${options.environmentHost}/api/v1/mcp`
+        : `${options.requestOrigin}/api/v1/mcp`;
+    const maxAttempts = Math.min(2, pool.allNodes().length);
+    const tried = new Set<string>();
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const node = pool.acquire();
+        if (!node || tried.has(node.id)) {
+            if (node) pool.release(node, true);
+            break;
+        }
+        tried.add(node.id);
+        const baseMcpUrl = node.isLocal && localMcp ? localMcp : publicBase;
+        const mcpUrl = `${baseMcpUrl}?tools=${options.mcpToolsQuery}`;
+        try {
+            const res = await fetch(`${node.baseUrl}/v1/chat`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal: AbortSignal.timeout(55_000),
+                body: JSON.stringify({
+                    ...options.body,
+                    mcp_endpoints: [{ id: 'ops', url: mcpUrl }],
+                }),
+            });
+            pool.release(node, res.status < 500);
+            if (res.status >= 500) continue;
+            return res;
+        } catch {
+            pool.release(node, false);
+        }
+    }
+    return null;
+}
+
 export async function mapComplaintsWithAi(
     db: Database,
     input: MapComplaintsInput,
@@ -678,8 +723,8 @@ export async function mapComplaintsWithAi(
         tenantDb: options.tenantDb,
         tenantId: options.tenantId,
     });
-    const aiRuntimeUrl = process.env.AI_RUNTIME_URL?.replace(/\/+$/, '');
-    if (!aiRuntimeUrl) {
+    const pool = sharedAiRuntimePool();
+    if (!pool.configured) {
         return {
             items: layer1.items,
             source: 'fallback',
@@ -776,10 +821,6 @@ export async function mapComplaintsWithAi(
         Boolean(chief) && Boolean(additional) && chiefNorm === additionalNorm;
     const effectiveAdditional = mirrorAdditional ? '' : additional;
 
-    const baseMcpUrl =
-        process.env.AI_MCP_URL?.trim() || `${options.requestOrigin}/api/v1/mcp`;
-    const mcpUrl = `${baseMcpUrl}?tools=healthcare_snomed_finding_search,suggest_complaint_snomed_codes`;
-
     const userPrompt = [
         `chief_complaint: ${chief ? JSON.stringify(chief) : '(kosong)'}`,
         `additional_complaint: ${effectiveAdditional ? JSON.stringify(effectiveAdditional) : '(kosong)'}`,
@@ -792,14 +833,14 @@ export async function mapComplaintsWithAi(
             : process.env.SNOMED_AI_REASONING_EFFORT?.trim() || 'none';
 
     try {
-        const res = await fetch(`${aiRuntimeUrl}/v1/chat`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: AbortSignal.timeout(55_000),
-            body: JSON.stringify({
+        const res = await callSnomedRuntime({
+            requestOrigin: options.requestOrigin,
+            environmentHost: options.environmentHost,
+            mcpToolsQuery:
+                'healthcare_snomed_finding_search,suggest_complaint_snomed_codes',
+            body: {
                 message: userPrompt,
                 system_prompt: SNOMED_LAYER2_SYSTEM_PROMPT,
-                mcp_endpoints: [{ id: 'ops', url: mcpUrl }],
                 auth: {
                     authorization: options.mcpToken
                         ? `Bearer ${options.mcpToken}`
@@ -820,10 +861,10 @@ export async function mapComplaintsWithAi(
                 ...(reasoningEffort
                     ? { reasoning_effort: reasoningEffort }
                     : {}),
-            }),
+            },
         });
 
-        if (!res.ok) {
+        if (!res || !res.ok) {
             return {
                 items: layer1.items,
                 source: 'fallback',
@@ -1530,8 +1571,8 @@ export async function mapClinicalDomainWithAi(
         }
     }
 
-    const aiRuntimeUrl = process.env.AI_RUNTIME_URL?.replace(/\/+$/, '');
-    if (!aiRuntimeUrl) {
+    const pool = sharedAiRuntimePool();
+    if (!pool.configured) {
         return {
             domain: input.domain,
             items: [],
@@ -1543,9 +1584,6 @@ export async function mapClinicalDomainWithAi(
     }
 
     const cfg = domainConfig(input.domain);
-    const baseMcpUrl =
-        process.env.AI_MCP_URL?.trim() || `${options.requestOrigin}/api/v1/mcp`;
-    const mcpUrl = `${baseMcpUrl}?tools=${cfg.searchTool},suggest_clinical_domain_snomed_codes`;
 
     const userPrompt = [
         `domain: ${input.domain}`,
@@ -1559,14 +1597,13 @@ export async function mapClinicalDomainWithAi(
             : process.env.SNOMED_AI_REASONING_EFFORT?.trim() || 'none';
 
     try {
-        const res = await fetch(`${aiRuntimeUrl}/v1/chat`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: AbortSignal.timeout(55_000),
-            body: JSON.stringify({
+        const res = await callSnomedRuntime({
+            requestOrigin: options.requestOrigin,
+            environmentHost: options.environmentHost,
+            mcpToolsQuery: `${cfg.searchTool},suggest_clinical_domain_snomed_codes`,
+            body: {
                 message: userPrompt,
                 system_prompt: cfg.systemPrompt,
-                mcp_endpoints: [{ id: 'ops', url: mcpUrl }],
                 auth: {
                     authorization: options.mcpToken
                         ? `Bearer ${options.mcpToken}`
@@ -1587,10 +1624,10 @@ export async function mapClinicalDomainWithAi(
                 ...(reasoningEffort
                     ? { reasoning_effort: reasoningEffort }
                     : {}),
-            }),
+            },
         });
 
-        if (!res.ok) {
+        if (!res || !res.ok) {
             return {
                 domain: input.domain,
                 items: [],
