@@ -11,13 +11,14 @@ Patokan penempatan (keputusan pemilik produk, 26 November 2026): fitur yang juga
 | Sudah ada                                                   | Tempat                                                                 |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------- |
 | Kategori pengadaan (Setup → Pengadaan → Kategori pengadaan) | `src/sourcing/procurement-category/`, tabel `pgd_m_kategori_pengadaan` |
+| Jenis vendor (Setup → Vendor → Jenis vendor)                | `src/vendor/vendor-type/`, tabel `pgd_m_jenis_vendor`                  |
 
-Rencana berikutnya, belum dibangun: jenis vendor, profil pengadaan vendor dan dokumen legalitasnya, prakualifikasi dan kualifikasi vendor, harga perkiraan sendiri (HPS), dan seleksi penawaran vendor.
+Rencana berikutnya, belum dibangun: profil pengadaan vendor dan dokumen legalitasnya, prakualifikasi dan kualifikasi vendor, harga perkiraan sendiri (HPS), dan seleksi penawaran vendor.
 
 ## Data
 
 - Awalan tabel `pgd_` (pengadaan), lalu `m_` untuk master dan `tr_` untuk transaksi.
-- Kategori pengadaan milik tenant, tanpa isi bawaan. Kodenya pendek dan diketik pengguna, unik per tenant tanpa membedakan huruf besar.
+- Kategori pengadaan dan jenis vendor milik tenant, tanpa isi bawaan. Kodenya pendek dan diketik pengguna, unik per tenant tanpa membedakan huruf besar.
 
 ## Izin
 
@@ -28,5 +29,5 @@ Rencana berikutnya, belum dibangun: jenis vendor, profil pengadaan vendor dan do
 
 ## Gap
 
-- Menghapus kategori belum memeriksa pemakaian, karena belum ada data yang merujuknya. Pemeriksaannya ditambah bersama fitur pertama yang memakai kategori.
+- Menghapus kategori pengadaan dan jenis vendor belum memeriksa pemakaian, karena belum ada data yang merujuknya. Pemeriksaannya ditambah bersama fitur pertama yang memakainya.
 - Persetujuan (approval) menunggu mesin workflow Core dipindah dari CoreERP; module ini tidak membuat mesin persetujuan sendiri.

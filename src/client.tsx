@@ -54,6 +54,7 @@ import { page as modulesPharmacySrcDrugDrugDrugsPage } from '../modules/pharmacy
 import { page as modulesPharmacySrcDrugGradingGroupGradingGroupsPage } from '../modules/pharmacy/src/drug/grading-group/grading-groups.page.tsx';
 import { page as modulesProcurementSrcDashboardDashboardPage } from '../modules/procurement/src/dashboard/dashboard.page.tsx';
 import { page as modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesPage } from '../modules/procurement/src/sourcing/procurement-category/procurement-categories.page.tsx';
+import { page as modulesProcurementSrcVendorVendorTypeVendorTypesPage } from '../modules/procurement/src/vendor/vendor-type/vendor-types.page.tsx';
 import { page as foundationBankBankAccountBankAccountsPage } from './foundation/bank/bank-account/bank-accounts.page.tsx';
 import { page as foundationBillingClerkClerkPage } from './foundation/billing/clerk/clerk.page.tsx';
 import { page as foundationBillingClerkClerksPage } from './foundation/billing/clerk/clerks.page.tsx';
@@ -863,6 +864,17 @@ const modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesRoute
             title: modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesPage.title,
         },
     });
+
+const modulesProcurementSrcVendorVendorTypeVendorTypesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: modulesProcurementSrcVendorVendorTypeVendorTypesPage.path,
+    component: modulesProcurementSrcVendorVendorTypeVendorTypesPage.component,
+    validateSearch:
+        modulesProcurementSrcVendorVendorTypeVendorTypesPage.validateSearch,
+    staticData: {
+        title: modulesProcurementSrcVendorVendorTypeVendorTypesPage.title,
+    },
+});
 
 const foundationBankBankAccountBankAccountsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
@@ -1684,6 +1696,7 @@ const routeTree = rootRoute.addChildren([
         modulesPharmacySrcDrugGradingGroupGradingGroupsRoute,
         modulesProcurementSrcDashboardDashboardRoute,
         modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesRoute,
+        modulesProcurementSrcVendorVendorTypeVendorTypesRoute,
         foundationBankBankAccountBankAccountsRoute,
         foundationBillingClerkClerkRoute,
         foundationBillingClerkClerksRoute,
