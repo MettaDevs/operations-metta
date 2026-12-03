@@ -47,6 +47,9 @@ export type VendorPaymentPermissions =
     ApiBody<'purchasingVendorPaymentList'>['permissions'];
 type BankAccount = ApiBody<'bankAccountList'>['data'][number];
 type BankAccountChoice = NonNullable<VendorPayment['bank_account']>;
+type RecipientChoice = NonNullable<VendorPayment['recipient_bank_account']>;
+// Baris rekening vendor untuk MasterLookup, yang menampilkan nama; namanya bank, nomor, dan pemilik rekening.
+type RecipientRow = RecipientChoice & { name: string };
 type OpenEntry = ApiBody<'purchasingVendorPaymentOpenEntries'>['data'][number];
 type Errors = Record<string, string[]>;
 
@@ -66,6 +69,7 @@ type Header = {
     posting_date: string;
     payment_method_id: string;
     bank_account: BankAccountChoice | null;
+    recipient_bank_account: RecipientChoice | null;
     reference: string;
     description: string;
 };
@@ -85,6 +89,7 @@ function headerOf(payment: VendorPayment | null): Header {
         posting_date: payment?.posting_date ?? today(),
         payment_method_id: payment?.payment_method.id ?? '',
         bank_account: payment?.bank_account ?? null,
+        recipient_bank_account: payment?.recipient_bank_account ?? null,
         reference: payment?.reference ?? '',
         description: payment?.description ?? '',
     };
@@ -115,6 +120,19 @@ const loadBankAccounts = async ({ query, cursor, signal }: LookupRequest) => {
         canCreate: body.can_manage,
     };
 };
+
+const recipientName = (account: RecipientChoice) =>
+    `${account.bank_name} ${account.account_number} a.n. ${account.holder_name}`;
+const recipientText = (account: RecipientChoice | null) =>
+    account ? `${account.code} · ${recipientName(account)}` : '';
+const recipientOf = (account: RecipientChoice | null): RecipientChoice | null =>
+    account && {
+        id: account.id,
+        code: account.code,
+        bank_name: account.bank_name,
+        account_number: account.account_number,
+        holder_name: account.holder_name,
+    };
 
 const bankAccountText = (account: BankAccountChoice | null) =>
     account
@@ -172,6 +190,28 @@ export function VendorPaymentCard({
 
     const vendorId = header.vendor?.id ?? '';
     const paymentId = payment?.id;
+    const loadRecipients = useCallback(
+        async ({ query, cursor, signal }: LookupRequest) => {
+            const { body } = await api.purchasingVendorBankAccountList(
+                {
+                    query: {
+                        vendor_id: vendorId,
+                        q: query,
+                        ...(cursor ? { cursor } : {}),
+                    },
+                },
+                { signal },
+            );
+            return {
+                items: body.data.map((account): RecipientRow => ({
+                    ...account,
+                    name: recipientName(account),
+                })),
+                nextCursor: body.next_cursor,
+            };
+        },
+        [vendorId],
+    );
     const entryLoader = useCallback<LookupLoader<OpenEntry>>(
         async ({ query, signal }) => {
             const { body } = await api.purchasingVendorPaymentOpenEntries(
@@ -211,6 +251,12 @@ export function VendorPaymentCard({
         posting_date: header.posting_date,
         payment_method_id: header.payment_method_id,
         bank_account_id: header.bank_account?.id ?? null,
+        // Rekening tujuan yang tersembunyi karena cara bayarnya tunai tidak ikut dikirim.
+        recipient_bank_account_id: methods?.find(
+            (method) => method.id === header.payment_method_id,
+        )?.cash
+            ? null
+            : (header.recipient_bank_account?.id ?? null),
         reference: header.reference || null,
         description: header.description || null,
         lines: lines.map((line) => ({
@@ -498,6 +544,7 @@ export function VendorPaymentCard({
                                               ...header.vendor,
                                               tax_number: null,
                                               payment_terms: null,
+                                              preferred_bank_account: null,
                                               status: 'active',
                                               version: 0,
                                           }
@@ -506,7 +553,14 @@ export function VendorPaymentCard({
                                 displayValue={header.vendor?.name ?? ''}
                                 onValueChange={(vendor) => {
                                     if (vendor.id === header.vendor?.id) return;
-                                    setHeader({ ...header, vendor });
+                                    // Rekening utama vendor menjadi rekening tujuan, seperti Recipient Bank Account BC.
+                                    setHeader({
+                                        ...header,
+                                        vendor,
+                                        recipient_bank_account: recipientOf(
+                                            vendor.preferred_bank_account,
+                                        ),
+                                    });
                                     setLines([]);
                                 }}
                                 getItemValue={(vendor) => vendor.id}
@@ -649,6 +703,75 @@ export function VendorPaymentCard({
                                     label="Rekening bank"
                                     readOnly
                                     value={bankAccountText(header.bank_account)}
+                                />
+                            </FormControl>
+                        ))}
+                    {cash === false &&
+                        (editable ? (
+                            <MasterLookup<RecipientRow>
+                                label="Rekening tujuan"
+                                noun="Rekening vendor"
+                                field="recipient_bank_account_id"
+                                value={
+                                    header.recipient_bank_account
+                                        ? {
+                                              id: header.recipient_bank_account
+                                                  .id,
+                                              code: header
+                                                  .recipient_bank_account.code,
+                                              name: recipientName(
+                                                  header.recipient_bank_account,
+                                              ),
+                                          }
+                                        : null
+                                }
+                                load={loadRecipients}
+                                display={(account) =>
+                                    `${account.code} · ${account.name}`
+                                }
+                                placeholder="Cari kode, bank, atau nomor…"
+                                disabled={!header.vendor}
+                                columns={[
+                                    codeColumn(),
+                                    {
+                                        id: 'bank_name',
+                                        header: 'Bank',
+                                        width: 140,
+                                        cell: (account) => account.bank_name,
+                                    },
+                                    {
+                                        id: 'account_number',
+                                        header: 'Nomor rekening',
+                                        width: 160,
+                                        cell: (account) =>
+                                            account.account_number,
+                                    },
+                                    {
+                                        id: 'holder_name',
+                                        header: 'Atas nama',
+                                        width: 180,
+                                        cell: (account) => account.holder_name,
+                                    },
+                                ]}
+                                onChange={(account) =>
+                                    setHeader({
+                                        ...header,
+                                        recipient_bank_account:
+                                            recipientOf(account),
+                                    })
+                                }
+                                error={error('recipient_bank_account_id')}
+                                hint="Rekening vendor tujuan transfer. Terisi rekening utama vendor; rekening vendor diatur di kartu vendor."
+                                portalContainer={portalContainer}
+                            />
+                        ) : (
+                            <FormControl>
+                                <Input
+                                    label="Rekening tujuan"
+                                    readOnly
+                                    value={recipientText(
+                                        header.recipient_bank_account,
+                                    )}
                                 />
                             </FormControl>
                         ))}

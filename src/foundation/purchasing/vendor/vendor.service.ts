@@ -21,6 +21,10 @@ import {
     paymentTermsOf,
 } from '../payment-terms/payment-terms.service.ts';
 import {
+    vendorBankAccountJson,
+    vendorBankAccountRefusal,
+} from '../vendor-bank-account/vendor-bank-account.service.ts';
+import {
     vendorInputSchema,
     vendorRowSchema,
     vendorStatuses,
@@ -30,10 +34,13 @@ const numberReference = 'core.vendor-number';
 
 const rowSql = `select * from (
                     select v.id, v.number, p.name, v.tax_number, v.status, v.version, v.party_id,
-                           ${paymentTermsJson('t')} as payment_terms
+                           ${paymentTermsJson('t')} as payment_terms,
+                           ${vendorBankAccountJson('r')} as preferred_bank_account
                     from vendors v
                     join parties p on p.tenant_id = v.tenant_id and p.id = v.party_id
                     left join termin_pembayaran t on t.tenant_id = v.tenant_id and t.id = v.termin_pembayaran_id
+                    left join rekening_bank_vendor r on r.tenant_id = v.tenant_id and r.id = v.rekening_utama_id
+                         and r.deleted_at is null
                     where v.tenant_id = $1 and v.legal_entity_id = $2) vendors
                 where true`;
 
@@ -42,6 +49,7 @@ const messages = {
     tax_number: 'Isi NPWP paling banyak 32 karakter.',
     status: 'Pilih status aktif atau nonaktif.',
     payment_terms_id: 'Pilih termin pembayaran dari daftar.',
+    preferred_bank_account_id: 'Pilih rekening utama dari rekening vendor ini.',
 };
 
 // Vendor (Vendor di BC) per legal entity. Identitasnya party organisasi di buku alamat, dengan peran vendor; nomornya
@@ -105,9 +113,23 @@ export class Vendors {
         return vendorRowSchema.parse(await this.stored(id));
     }
 
-    private async checked(body: unknown) {
+    // vendorId kosong berarti vendor baru, yang belum punya rekening.
+    private async checked(body: unknown, vendorId: string | null) {
         const data = parseInput(vendorInputSchema, body, messages);
         const errors: Record<string, string> = {};
+        const preferredId = data.preferred_bank_account_id;
+        if (
+            preferredId &&
+            (vendorId === null ||
+                (await vendorBankAccountRefusal(
+                    this.db,
+                    this.scope,
+                    vendorId,
+                    preferredId,
+                )))
+        )
+            errors.preferred_bank_account_id =
+                messages.preferred_bank_account_id;
         const name = data.name.trim();
         if (!name) errors.name = messages.name;
         else if (name.length > 200)
@@ -131,12 +153,14 @@ export class Vendors {
                 data.payment_terms_id === undefined
                     ? undefined
                     : (terms?.id ?? null),
+            preferredBankAccountId:
+                preferredId === undefined ? undefined : preferredId || null,
         };
     }
 
     async create(body: unknown) {
         this.workspace.guard('vendor', 'update');
-        const data = await this.checked(body);
+        const data = await this.checked(body, null);
         const id = Bun.randomUUIDv7();
         await this.db.transaction(async () => {
             const partyId = await new Parties(
@@ -183,13 +207,14 @@ export class Vendors {
     async update(request: Request, id: string, body: unknown) {
         this.workspace.guard('vendor', 'update');
         const current = await this.stored(id);
-        const data = await this.checked(body);
+        const data = await this.checked(body, current.id);
         const version = expectedVersion(request, body);
         let updated = 0;
         await this.db.transaction(async () => {
             updated = await this.db.execute(
                 `update vendors set tax_number = $1, status = $2, updated_at = $3,
-                        termin_pembayaran_id = case when $8 then $9::uuid else termin_pembayaran_id end
+                        termin_pembayaran_id = case when $8 then $9::uuid else termin_pembayaran_id end,
+                        rekening_utama_id = case when $10 then $11::uuid else rekening_utama_id end
                  where tenant_id = $4 and legal_entity_id = $5 and id = $6 and version = $7`,
                 [
                     data.taxNumber,
@@ -201,6 +226,8 @@ export class Vendors {
                     version,
                     data.paymentTermsId !== undefined,
                     data.paymentTermsId ?? null,
+                    data.preferredBankAccountId !== undefined,
+                    data.preferredBankAccountId ?? null,
                 ],
             );
             if (!updated) return;

@@ -1,4 +1,8 @@
 import { ActionButton } from '@operations-metta/ui/action-button';
+import {
+    CollapsibleSection,
+    CollapsibleSectionGroup,
+} from '@operations-metta/ui/collapsible-section';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
 import { Input } from '@operations-metta/ui/input';
 import {
@@ -22,6 +26,11 @@ import {
     PaymentTermsLookup,
     paymentTermsText,
 } from '../payment-terms/payment-terms-lookup.tsx';
+import {
+    useVendorBankAccounts,
+    vendorBankAccountText,
+    VendorBankAccounts,
+} from '../vendor-bank-account/vendor-bank-accounts.tsx';
 
 export type Vendor = ApiBody<'purchasingVendorList'>['data'][number];
 type Errors = Record<string, string[]>;
@@ -32,6 +41,9 @@ const statuses = [
 ];
 const isStatus = (value: string | null): value is Vendor['status'] =>
     value === 'active' || value === 'inactive';
+
+// Nilai pilihan "tanpa rekening utama"; Select menganggap nilai kosong sebagai belum memilih.
+const NO_PREFERRED = 'none';
 
 // Kartu vendor, dipakai daftar vendor dan pilihan Baru di dokumen penerimaan. Nomor terbit saat vendor disimpan.
 export function VendorCard({
@@ -53,12 +65,21 @@ export function VendorCard({
         tax_number: vendor?.tax_number ?? '',
         status: vendor?.status ?? 'active',
         payment_terms: vendor?.payment_terms ?? null,
+        preferred: vendor?.preferred_bank_account?.id ?? NO_PREFERRED,
     };
     const [form, setForm] = useState(blank);
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState<Errors>({});
     const [message, setMessage] = useState<string | null>(null);
     const dirty = JSON.stringify(form) !== JSON.stringify(blank);
+    const accounts = useVendorBankAccounts(vendor?.id ?? null);
+    const accountChoices = [
+        { value: NO_PREFERRED, label: 'Tanpa rekening utama' },
+        ...(accounts.data?.data ?? []).map((account) => ({
+            value: account.id,
+            label: vendorBankAccountText(account),
+        })),
+    ];
     usePageDialogRecord({
         recordTitle: vendor ? `${vendor.number} ${vendor.name}` : 'Vendor baru',
         editing,
@@ -74,6 +95,15 @@ export function VendorCard({
             tax_number: form.tax_number || null,
             status: form.status,
             payment_terms_id: form.payment_terms?.id ?? null,
+            // Vendor baru belum punya rekening.
+            ...(vendor
+                ? {
+                      preferred_bank_account_id:
+                          form.preferred === NO_PREFERRED
+                              ? null
+                              : form.preferred,
+                  }
+                : {}),
         };
         try {
             const { body: saved } = vendor
@@ -217,7 +247,52 @@ export function VendorCard({
                             />
                         )}
                     </FormControl>
+                    {vendor && (
+                        <FormControl
+                            error={errors.preferred_bank_account_id?.[0]}
+                            hint="Terisi sebagai rekening tujuan di pembayaran baru ke vendor ini, dan boleh diganti di pembayaran itu."
+                            data-error-field="preferred_bank_account_id"
+                        >
+                            {editing ? (
+                                <Select
+                                    label="Rekening utama"
+                                    items={accountChoices}
+                                    value={form.preferred}
+                                    portalContainer={portalContainer}
+                                    onValueChange={(value) =>
+                                        setForm({
+                                            ...form,
+                                            preferred: value ?? NO_PREFERRED,
+                                        })
+                                    }
+                                />
+                            ) : (
+                                <Input
+                                    label="Rekening utama"
+                                    readOnly
+                                    value={
+                                        vendor.preferred_bank_account
+                                            ? vendorBankAccountText(
+                                                  vendor.preferred_bank_account,
+                                              )
+                                            : ''
+                                    }
+                                />
+                            )}
+                        </FormControl>
+                    )}
                 </FormGrid>
+                <CollapsibleSectionGroup
+                    defaultValue={['bank-accounts']}
+                    className="mt-4"
+                >
+                    <CollapsibleSection
+                        value="bank-accounts"
+                        title="Rekening bank"
+                    >
+                        <VendorBankAccounts vendor={vendor} />
+                    </CollapsibleSection>
+                </CollapsibleSectionGroup>
             </PageDialogBody>
         </form>
     );

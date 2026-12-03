@@ -18,6 +18,7 @@ function a4(): Uint8Array {
             ['Vendor', '{vendor_name}'],
             ['Cara bayar', '{payment_method}'],
             ['Rekening bank', '{bank}'],
+            ['Rekening tujuan', '{recipient_bank}'],
             ['No. referensi', '{reference}'],
             ['Keterangan', '{description}'],
         ],

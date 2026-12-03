@@ -21,6 +21,9 @@ export const vendorPaymentFields = {
     vendor_name: field.text('Vendor'),
     payment_method: field.text('Cara bayar'),
     bank: field.text('Rekening bank (nama bank dan nomor rekening)'),
+    recipient_bank: field.text(
+        'Rekening tujuan (bank, nomor rekening, dan atas nama rekening vendor)',
+    ),
     reference: field.text('Nomor referensi'),
     description: field.text('Keterangan'),
     paid_by: field.text('Petugas (pengguna yang memposting pembayaran)'),
@@ -43,6 +46,7 @@ const paymentSchema = z.object({
     vendor_name: z.string(),
     payment_method: z.string(),
     bank: z.string().nullable(),
+    recipient_bank: z.string().nullable(),
     reference: z.string().nullable(),
     description: z.string().nullable(),
     paid_by: z.string().nullable(),
@@ -70,7 +74,9 @@ async function vendorPayment(
         `select h.nomor as number, h.tanggal::text as posting_date, h.status = 'draf' as is_draft,
                 h.status = 'dibatalkan' as is_cancelled, v.number as vendor_number, p.name as vendor_name,
                 j.nama as payment_method,
-                coalesce(b.nama_bank || ' ' || b.nomor_rekening, h.bank) as bank, h.no_referensi as reference, h.keterangan as description,
+                coalesce(b.nama_bank || ' ' || b.nomor_rekening, h.bank) as bank,
+                rv.nama_bank || ' ' || rv.nomor_rekening || ' a.n. ' || rv.atas_nama as recipient_bank,
+                h.no_referensi as reference, h.keterangan as description,
                 poster.name as paid_by, coalesce(t.lines, '[]'::json) as lines,
                 trim_scale(coalesce(t.total, 0))::text as total
          from ap_tr_pembayaran h
@@ -78,6 +84,7 @@ async function vendorPayment(
          join parties p on p.tenant_id = v.tenant_id and p.id = v.party_id
          join jenis_bayar j on j.tenant_id = h.tenant_id and j.id = h.jenis_bayar_id
          left join rekening_bank b on b.tenant_id = h.tenant_id and b.id = h.rekening_bank_id
+         left join rekening_bank_vendor rv on rv.tenant_id = h.tenant_id and rv.id = h.rekening_vendor_id
          left join users poster on poster.id = h.diposting_oleh_user_id
          left join lateral (
              select json_agg(json_build_object(
@@ -109,6 +116,7 @@ const sample: Values<typeof vendorPaymentFields> = {
     vendor_name: 'PBF Contoh',
     payment_method: 'Transfer',
     bank: 'Bank Contoh 1234567890',
+    recipient_bank: 'Bank Contoh 9876543210 a.n. PBF Contoh',
     reference: 'TRF-0001',
     description: null,
     paid_by: 'Petugas Pembelian Contoh',

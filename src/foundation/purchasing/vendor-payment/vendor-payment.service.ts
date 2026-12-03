@@ -25,6 +25,11 @@ import {
 } from '../../currency/index.ts';
 import { activeLegalEntity, parseInput } from '../../inventory/index.ts';
 import { NumberIssuer } from '../../number-sequence/index.ts';
+import {
+    preferredVendorBankAccount,
+    vendorBankAccountJson,
+    vendorBankAccountRefusal,
+} from '../vendor-bank-account/vendor-bank-account.service.ts';
 import { appliedCreditMemo } from '../purchase-credit-memo/purchase-credit-memo.service.ts';
 import {
     openEntryChoiceSchema,
@@ -69,6 +74,7 @@ const rowSql = `select * from (
                            json_build_object('id', j.id, 'code', j.kode, 'name', j.nama,
                                              'cash', j.perilaku = 'tunai') as payment_method,
                            ${bankAccountJson('b')} as bank_account, h.bank,
+                           ${vendorBankAccountJson('rv')} as recipient_bank_account,
                            h.no_referensi as reference, h.keterangan as description,
                            coalesce((select trim_scale(sum(d.jumlah)) from ap_tr_pembayaran_detail d
                                      where d.tenant_id = h.tenant_id and d.pembayaran_id = h.id
@@ -79,6 +85,7 @@ const rowSql = `select * from (
                     join parties p on p.tenant_id = v.tenant_id and p.id = v.party_id
                     join jenis_bayar j on j.tenant_id = h.tenant_id and j.id = h.jenis_bayar_id
                     left join rekening_bank b on b.tenant_id = h.tenant_id and b.id = h.rekening_bank_id
+                    left join rekening_bank_vendor rv on rv.tenant_id = h.tenant_id and rv.id = h.rekening_vendor_id
                     where h.tenant_id = $1 and h.legal_entity_id = $2 and h.deleted_at is null) payments
                 where true`;
 
@@ -106,6 +113,7 @@ const messages = {
     posting_date: 'Isi tanggal bayar yang benar.',
     payment_method_id: 'Pilih cara bayar dari daftar.',
     bank_account_id: 'Pilih rekening bank dari daftar.',
+    recipient_bank_account_id: 'Pilih rekening tujuan dari daftar.',
     reference: 'Isi nomor referensi paling banyak 35 karakter.',
     description: 'Isi keterangan paling banyak 200 karakter.',
     lines: 'Satu pembayaran paling banyak 500 baris.',
@@ -287,7 +295,12 @@ export class VendorPayments {
             : undefined;
     }
 
-    private async checked(body: unknown, paymentId: string | null) {
+    // stored adalah vendor dan rekening tujuan draf yang diubah; kosong untuk pembayaran baru.
+    private async checked(
+        body: unknown,
+        paymentId: string | null,
+        stored: { vendorId: string; recipientId: string | null } | null = null,
+    ) {
         const data = parseInput(vendorPaymentInputSchema, body, messages);
         const errors: Record<string, string> = {};
         const vendor = await this.vendorStatus(data.vendor_id);
@@ -323,6 +336,19 @@ export class VendorPayments {
                 bankAccountId,
             );
             if (refusal) errors.bank_account_id = refusal;
+        }
+        const recipientId = await this.recipient(data, method, stored);
+        if (recipientId && method?.cash)
+            errors.recipient_bank_account_id =
+                'Pembayaran tunai tidak memakai rekening tujuan. Kosongkan rekening tujuan, atau pilih cara bayar non tunai.';
+        else if (recipientId && vendor) {
+            const refusal = await vendorBankAccountRefusal(
+                this.db,
+                this.scope,
+                data.vendor_id,
+                recipientId,
+            );
+            if (refusal) errors.recipient_bank_account_id = refusal;
         }
         const reference = text(data.reference);
         if (reference && reference.length > 35)
@@ -417,6 +443,7 @@ export class VendorPayments {
             postingDate: data.posting_date,
             paymentMethodId: method.id,
             bankAccountId,
+            recipientId,
             reference,
             description,
             lines,
@@ -474,6 +501,18 @@ export class VendorPayments {
             );
     }
 
+    private async recipient(
+        data: { vendor_id: string; recipient_bank_account_id?: string | null },
+        method: { cash: boolean } | undefined,
+        stored: { vendorId: string; recipientId: string | null } | null,
+    ): Promise<string | null> {
+        if (data.recipient_bank_account_id !== undefined)
+            return data.recipient_bank_account_id || null;
+        if (!method || method.cash) return null;
+        if (stored?.vendorId === data.vendor_id) return stored.recipientId;
+        return preferredVendorBankAccount(this.db, this.scope, data.vendor_id);
+    }
+
     async create(body: unknown) {
         this.workspace.guard('vendor-payment', 'update');
         const data = await this.checked(body, null);
@@ -498,6 +537,7 @@ export class VendorPayments {
                 tanggal: data.postingDate,
                 jenis_bayar_id: data.paymentMethodId,
                 rekening_bank_id: data.bankAccountId,
+                rekening_vendor_id: data.recipientId,
                 no_referensi: data.reference,
                 keterangan: data.description,
                 created_at: stamp,
@@ -615,13 +655,16 @@ export class VendorPayments {
     async update(request: Request, id: string, body: unknown) {
         this.workspace.guard('vendor-payment', 'update');
         const current = await this.header(id);
-        const data = await this.checked(body, current.id);
+        const data = await this.checked(body, current.id, {
+            vendorId: current.vendor.id,
+            recipientId: current.recipient_bank_account?.id ?? null,
+        });
         const version = expectedVersion(request, body);
         await this.db.transaction(async () => {
             await this.lockDraft(current.id, version);
             await this.db.execute(
                 `update ap_tr_pembayaran set vendor_id = $1, tanggal = $2, jenis_bayar_id = $3, rekening_bank_id = $4,
-                        no_referensi = $5, keterangan = $6, updated_at = $7
+                        no_referensi = $5, keterangan = $6, updated_at = $7, rekening_vendor_id = $10
                  where tenant_id = $8 and id = $9`,
                 [
                     data.vendorId,
@@ -633,6 +676,7 @@ export class VendorPayments {
                     nowSql(),
                     this.scope.tenantId,
                     current.id,
+                    data.recipientId,
                 ],
             );
             await this.saveLines(current.id, data.lines);
@@ -729,14 +773,28 @@ export class VendorPayments {
             z.object({
                 cash: z.boolean(),
                 bank_account_id: z.string().nullable(),
+                vendor_id: z.string(),
+                recipient_id: z.string().nullable(),
             }),
-            `select j.perilaku = 'tunai' as cash, h.rekening_bank_id as bank_account_id
+            `select j.perilaku = 'tunai' as cash, h.rekening_bank_id as bank_account_id, h.vendor_id,
+                    h.rekening_vendor_id as recipient_id
              from ap_tr_pembayaran h
              join jenis_bayar j on j.tenant_id = h.tenant_id and j.id = h.jenis_bayar_id
              where h.tenant_id = $1 and h.id = $2`,
             [this.scope.tenantId, paymentId],
         );
         if (!header || header.cash) return;
+        // Rekening tujuan boleh kosong, seperti Recipient Bank Account di BC; yang diisi harus masih rekening vendor ini.
+        const recipientRefusal = header.recipient_id
+            ? await vendorBankAccountRefusal(
+                  this.db,
+                  this.scope,
+                  header.vendor_id,
+                  header.recipient_id,
+              )
+            : null;
+        if (recipientRefusal)
+            validation({ recipient_bank_account_id: recipientRefusal });
         const refusal = header.bank_account_id
             ? await localBankAccountRefusal(
                   this.db,
