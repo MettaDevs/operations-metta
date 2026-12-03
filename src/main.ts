@@ -14,6 +14,7 @@ import {
     pharmacyRoutes,
     registerPharmacyEventHandlers,
 } from '../modules/pharmacy/src/index.ts';
+import { procurementRoutes } from '../modules/procurement/src/index.ts';
 import type { workspaceSelectionSchema } from './platform/access/index.ts';
 import {
     accessRoutes,
@@ -221,6 +222,7 @@ export const router = {
     ...assetManagementRoutes(),
     ...healthcareRoutes(),
     ...pharmacyRoutes(),
+    ...procurementRoutes(),
     ...reportingRoutes(reports),
 };
 export type Router = typeof router;
