@@ -56,6 +56,17 @@ const negativeStockSummary: Record<NegativeStock, string> = {
     allow: 'Stok minus diizinkan',
 };
 
+// Type pada Item BC. Label ditulis per nilai, supaya jenis baru di server langsung gagal dikompilasi sampai labelnya
+// ada.
+export type ItemType = Item['type'];
+export const itemTypeLabels: Record<ItemType, string> = {
+    persediaan: 'Persediaan',
+    non_persediaan: 'Non persediaan',
+    jasa: 'Jasa',
+};
+
+const defaultItemType: ItemType = 'persediaan';
+
 type Creating = 'unit' | 'category' | 'tracking';
 
 const referenceOf = (row: Reference | null): Reference | null =>
@@ -64,6 +75,7 @@ const referenceOf = (row: Reference | null): Reference | null =>
 const formOf = (item: Item | null) => ({
     code: item?.code ?? '',
     name: item?.name ?? '',
+    type: item?.type ?? defaultItemType,
     baseUnit: referenceOf(item?.base_unit ?? null),
     purchaseUnit: referenceOf(item?.purchase_unit ?? null),
     salesUnit: referenceOf(item?.sales_unit ?? null),
@@ -134,6 +146,8 @@ export function ItemCard({
     // Sama dengan server: profil pelacakan terkunci sejak gerak stok pertama, satuan dasar hanya selama masih ada sisa.
     const trackingLocked = record?.has_entries ?? false;
     const unitLocked = record?.has_open_entries ?? false;
+    // Jenis terkunci sejak gerak stok pertama, sama dengan profil pelacakan.
+    const typeLocked = trackingLocked;
     const [form, setForm] = useState(() => formOf(record));
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState<Record<string, string[]>>({});
@@ -176,7 +190,8 @@ export function ItemCard({
         const missing: Record<string, string[]> = {};
         if (form.hasCategory && !form.category)
             missing.category_id = ['Pilih kategori.'];
-        if (form.hasTracking && !form.trackingCode)
+        const stocked = form.type === 'persediaan';
+        if (stocked && form.hasTracking && !form.trackingCode)
             missing.tracking_code_id = ['Pilih profil pelacakan.'];
         if (Object.keys(missing).length) {
             setErrors(missing);
@@ -186,11 +201,14 @@ export function ItemCard({
         const body = {
             code: form.code,
             name: form.name,
+            type: form.type,
             base_unit_id: form.baseUnit?.id ?? '',
             category_id: form.hasCategory ? (form.category?.id ?? null) : null,
-            tracking_code_id: form.hasTracking
-                ? (form.trackingCode?.id ?? null)
-                : null,
+            // Barang non persediaan dan jasa tidak dilacak, jadi profilnya selalu dikosongkan.
+            tracking_code_id:
+                stocked && form.hasTracking
+                    ? (form.trackingCode?.id ?? null)
+                    : null,
             refuse_negative_stock:
                 form.negativeStock === null
                     ? null
@@ -385,6 +403,7 @@ export function ItemCard({
                                 value="general"
                                 title="Umum"
                                 summary={[
+                                    itemTypeLabels[form.type],
                                     form.baseUnit?.code,
                                     form.hasCategory
                                         ? form.category?.name
@@ -425,6 +444,29 @@ export function ItemCard({
                                                     name: event.target.value,
                                                 })
                                             }
+                                        />
+                                    </FormControl>
+                                    <FormControl
+                                        error={errors.type?.[0]}
+                                        hint={
+                                            typeLocked
+                                                ? 'Tidak bisa diganti karena barang ini sudah punya gerak stok.'
+                                                : 'Non persediaan dan jasa dibeli atau dijual tanpa stok, misalnya alat tulis yang langsung habis dipakai atau upah pekerjaan. Penerimaannya tidak masuk kartu gudang.'
+                                        }
+                                        data-error-field="type"
+                                    >
+                                        <PolicySelect
+                                            label="Jenis"
+                                            labels={itemTypeLabels}
+                                            value={form.type}
+                                            editing={editing && !typeLocked}
+                                            onChange={(type) =>
+                                                setForm({
+                                                    ...form,
+                                                    type: type ?? form.type,
+                                                })
+                                            }
+                                            portalContainer={portalContainer}
                                         />
                                     </FormControl>
                                     <UnitOfMeasureLookup
@@ -596,111 +638,121 @@ export function ItemCard({
                                     )}
                                 </FormGrid>
                             </CollapsibleSection>
-                            <CollapsibleSection
-                                value="inventory"
-                                title="Persediaan"
-                                summary={[
-                                    form.hasTracking && form.trackingCode
-                                        ? form.trackingCode.name
-                                        : 'Tanpa profil pelacakan',
-                                    form.negativeStock
-                                        ? negativeStockSummary[
-                                              form.negativeStock
-                                          ]
-                                        : 'Stok minus mengikuti setelan persediaan',
-                                ].join(' · ')}
-                            >
-                                <FormGrid>
-                                    <FormControl
-                                        hint={
-                                            trackingLocked
-                                                ? 'Tidak bisa diganti karena barang ini sudah punya gerak stok.'
-                                                : 'Batch dan tanggal kedaluwarsa yang wajib dicatat saat stok barang ini masuk. Barang baru memakai profil kategorinya sampai Anda memilih sendiri.'
-                                        }
-                                    >
-                                        <Field
-                                            orientation="horizontal"
-                                            className="w-auto"
+                            {form.type === 'persediaan' && (
+                                <CollapsibleSection
+                                    value="inventory"
+                                    title="Persediaan"
+                                    summary={[
+                                        form.hasTracking && form.trackingCode
+                                            ? form.trackingCode.name
+                                            : 'Tanpa profil pelacakan',
+                                        form.negativeStock
+                                            ? negativeStockSummary[
+                                                  form.negativeStock
+                                              ]
+                                            : 'Stok minus mengikuti setelan persediaan',
+                                    ].join(' · ')}
+                                >
+                                    <FormGrid>
+                                        <FormControl
+                                            hint={
+                                                trackingLocked
+                                                    ? 'Tidak bisa diganti karena barang ini sudah punya gerak stok.'
+                                                    : 'Batch dan tanggal kedaluwarsa yang wajib dicatat saat stok barang ini masuk. Barang baru memakai profil kategorinya sampai Anda memilih sendiri.'
+                                            }
                                         >
-                                            <Switch
-                                                id={`${idPrefix}-has-tracking`}
-                                                checked={form.hasTracking}
-                                                disabled={
-                                                    !editing || trackingLocked
-                                                }
-                                                onCheckedChange={(
-                                                    hasTracking,
-                                                ) =>
+                                            <Field
+                                                orientation="horizontal"
+                                                className="w-auto"
+                                            >
+                                                <Switch
+                                                    id={`${idPrefix}-has-tracking`}
+                                                    checked={form.hasTracking}
+                                                    disabled={
+                                                        !editing ||
+                                                        trackingLocked
+                                                    }
+                                                    onCheckedChange={(
+                                                        hasTracking,
+                                                    ) =>
+                                                        setForm({
+                                                            ...form,
+                                                            hasTracking,
+                                                            trackingChosen: true,
+                                                        })
+                                                    }
+                                                />
+                                                <FieldLabel
+                                                    htmlFor={`${idPrefix}-has-tracking`}
+                                                    className="font-normal"
+                                                >
+                                                    Pakai profil pelacakan
+                                                </FieldLabel>
+                                            </Field>
+                                        </FormControl>
+                                        {form.hasTracking && (
+                                            <TrackingCodeLookup
+                                                label="Profil pelacakan"
+                                                required
+                                                field="tracking_code_id"
+                                                value={form.trackingCode}
+                                                onChange={(trackingCode) =>
                                                     setForm({
                                                         ...form,
-                                                        hasTracking,
+                                                        trackingCode:
+                                                            referenceOf(
+                                                                trackingCode,
+                                                            ),
                                                         trackingChosen: true,
                                                     })
                                                 }
+                                                disabled={
+                                                    !editing || trackingLocked
+                                                }
+                                                error={
+                                                    errors.tracking_code_id?.[0]
+                                                }
+                                                portalContainer={
+                                                    portalContainer
+                                                }
+                                                onCreate={
+                                                    editing && !trackingLocked
+                                                        ? () =>
+                                                              setCreating(
+                                                                  'tracking',
+                                                              )
+                                                        : undefined
+                                                }
                                             />
-                                            <FieldLabel
-                                                htmlFor={`${idPrefix}-has-tracking`}
-                                                className="font-normal"
-                                            >
-                                                Pakai profil pelacakan
-                                            </FieldLabel>
-                                        </Field>
-                                    </FormControl>
-                                    {form.hasTracking && (
-                                        <TrackingCodeLookup
-                                            label="Profil pelacakan"
-                                            required
-                                            field="tracking_code_id"
-                                            value={form.trackingCode}
-                                            onChange={(trackingCode) =>
-                                                setForm({
-                                                    ...form,
-                                                    trackingCode:
-                                                        referenceOf(
-                                                            trackingCode,
-                                                        ),
-                                                    trackingChosen: true,
-                                                })
+                                        )}
+                                        <FormControl
+                                            error={
+                                                errors
+                                                    .refuse_negative_stock?.[0]
                                             }
-                                            disabled={
-                                                !editing || trackingLocked
-                                            }
-                                            error={errors.tracking_code_id?.[0]}
-                                            portalContainer={portalContainer}
-                                            onCreate={
-                                                editing && !trackingLocked
-                                                    ? () =>
-                                                          setCreating(
-                                                              'tracking',
-                                                          )
-                                                    : undefined
-                                            }
-                                        />
-                                    )}
-                                    <FormControl
-                                        error={
-                                            errors.refuse_negative_stock?.[0]
-                                        }
-                                        hint="Ikuti setelan persediaan memakai setelan legal entity yang aktif. Mutasi antarlokasi selalu ditolak bila stoknya tidak cukup."
-                                        data-error-field="refuse_negative_stock"
-                                    >
-                                        <PolicySelect
-                                            label="Stok minus"
-                                            labels={negativeStockLabels}
-                                            inherit="Ikuti setelan persediaan"
-                                            value={form.negativeStock}
-                                            editing={editing}
-                                            onChange={(negativeStock) =>
-                                                setForm({
-                                                    ...form,
-                                                    negativeStock,
-                                                })
-                                            }
-                                            portalContainer={portalContainer}
-                                        />
-                                    </FormControl>
-                                </FormGrid>
-                            </CollapsibleSection>
+                                            hint="Ikuti setelan persediaan memakai setelan legal entity yang aktif. Mutasi antarlokasi selalu ditolak bila stoknya tidak cukup."
+                                            data-error-field="refuse_negative_stock"
+                                        >
+                                            <PolicySelect
+                                                label="Stok minus"
+                                                labels={negativeStockLabels}
+                                                inherit="Ikuti setelan persediaan"
+                                                value={form.negativeStock}
+                                                editing={editing}
+                                                onChange={(negativeStock) =>
+                                                    setForm({
+                                                        ...form,
+                                                        negativeStock,
+                                                    })
+                                                }
+                                                portalContainer={
+                                                    portalContainer
+                                                }
+                                            />
+                                        </FormControl>
+                                    </FormGrid>
+                                </CollapsibleSection>
+                            )}
                             <CollapsibleSection
                                 value="prices"
                                 title="Harga"
@@ -729,12 +781,14 @@ export function ItemCard({
                                     </FormControl>
                                 </FormGrid>
                             </CollapsibleSection>
-                            <CollapsibleSection
-                                value="stockkeeping-units"
-                                title="Stok minimum dan maksimum per lokasi"
-                            >
-                                <StockkeepingUnits item={record} />
-                            </CollapsibleSection>
+                            {form.type === 'persediaan' && (
+                                <CollapsibleSection
+                                    value="stockkeeping-units"
+                                    title="Stok minimum dan maksimum per lokasi"
+                                >
+                                    <StockkeepingUnits item={record} />
+                                </CollapsibleSection>
+                            )}
                         </CollapsibleSectionGroup>
                     </FactBox>
                 </PageDialogBody>

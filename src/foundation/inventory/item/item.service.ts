@@ -30,6 +30,8 @@ import {
     batchRowSchema,
     itemInputSchema,
     itemRowSchema,
+    itemTypes,
+    type ItemType,
 } from './item.schema.ts';
 
 const reference = (alias: string) =>
@@ -45,7 +47,7 @@ const defaultUnitSql = (column: string) =>
       where s.tenant_id = b.tenant_id and s.id = coalesce(b.${column}, b.satuan_dasar_id))`;
 
 const rowSql = `select * from (
-                    select b.id, b.kode as code, b.nama as name, b.tolak_stok_minus as refuse_negative_stock,
+                    select b.id, b.kode as code, b.nama as name, b.jenis as type, b.tolak_stok_minus as refuse_negative_stock,
                            b.diblokir as is_blocked, b.version, b.kategori_id as category_id,
                            trim_scale(b.harga_dasar)::text as base_price, b.kode_kfa as kfa_code,
                            b.satuan_dasar_id as base_unit_id, b.profil_pelacakan_id as tracking_code_id,
@@ -72,6 +74,7 @@ const rowSql = `select * from (
 
 const storedSchema = z.object({
     id: z.string(),
+    jenis: z.enum(itemTypes),
     satuan_dasar_id: z.string(),
     satuan_beli_id: z.string().nullable(),
     satuan_jual_id: z.string().nullable(),
@@ -81,6 +84,9 @@ const storedSchema = z.object({
 
 const defaultUnitMessage =
     'Pilih satuan dasar atau salah satu satuan kemasan barang ini.';
+const typeMessage = 'Pilih jenis barang dari daftar.';
+const untrackedTypeMessage =
+    'Barang non persediaan dan jasa tidak punya stok, jadi tidak memakai profil pelacakan. Kosongkan profil pelacakannya.';
 const kfaCodeMessage =
     'Isi kode KFA dengan angka saja, paling banyak 20 angka.';
 
@@ -147,6 +153,7 @@ async function checked(
         base_unit_id: 'Pilih satuan dasar dari daftar.',
         category_id: 'Pilih kategori dari daftar.',
         tracking_code_id: 'Pilih profil pelacakan dari daftar.',
+        type: typeMessage,
         kfa_code: kfaCodeMessage,
     });
     const { code, name } = codeAndName(data, errors, 'barang', {
@@ -184,6 +191,7 @@ async function checked(
     return {
         code,
         name,
+        type: data.type,
         baseUnitId: data.base_unit_id,
         categoryId,
         trackingCodeId,
@@ -222,8 +230,14 @@ export async function createItem(
     errors: Record<string, string> = {},
 ): Promise<string> {
     const data = await checked(db, scope, body, errors);
+    const type: ItemType = data.type ?? 'persediaan';
+    if (type !== 'persediaan' && data.trackingCodeId)
+        validation({ tracking_code_id: untrackedTypeMessage });
+    // Profil pelacakan kategori hanya disalin ke barang persediaan.
     const trackingCodeId =
-        data.trackingCodeId === undefined && data.categoryId !== null
+        data.trackingCodeId === undefined &&
+        data.categoryId !== null &&
+        type === 'persediaan'
             ? ((
                   await db.one(
                       z.object({ id: z.string().nullable() }),
@@ -245,6 +259,7 @@ export async function createItem(
             legal_entity_id: scope.legalEntityId,
             kode: data.code,
             nama: data.name,
+            jenis: type,
             satuan_dasar_id: data.baseUnitId,
             satuan_beli_id: units.purchase,
             satuan_jual_id: units.sales,
@@ -264,8 +279,8 @@ export async function createItem(
     return id;
 }
 
-// Profil pelacakan terkunci begitu barang punya kartu gudang, dan satuan dasar selama masih ada baris terbuka,
-// sama dengan Item di BC (TestNoEntriesExist dan TestNoOpenEntriesExist). Baris barang dikunci lebih dulu; mesin
+// Profil pelacakan dan jenis barang terkunci begitu barang punya kartu gudang, dan satuan dasar selama masih ada baris
+// terbuka, sama dengan Item di BC (TestNoEntriesExist dan TestNoOpenEntriesExist). Baris barang dikunci lebih dulu; mesin
 // posting membacanya dengan `for share`, jadi posting pertama dan perubahan ini tidak bisa saling menyalip.
 export async function updateItem(
     db: Database,
@@ -282,7 +297,7 @@ export async function updateItem(
             const stored = lookupId(id)
                 ? await db.one(
                       storedSchema,
-                      `select id, satuan_dasar_id, satuan_beli_id, satuan_jual_id, profil_pelacakan_id, kode_kfa
+                      `select id, jenis, satuan_dasar_id, satuan_beli_id, satuan_jual_id, profil_pelacakan_id, kode_kfa
                        from gd_m_barang
                        where tenant_id = $1 and legal_entity_id = $2 and id = $3 and deleted_at is null
                        for update`,
@@ -294,7 +309,26 @@ export async function updateItem(
                 data.trackingCodeId === undefined
                     ? stored.profil_pelacakan_id
                     : data.trackingCodeId;
+            const type: ItemType = data.type ?? stored.jenis;
             const locked: Record<string, string> = {};
+            if (type !== 'persediaan' && trackingCodeId !== null)
+                locked.tracking_code_id = untrackedTypeMessage;
+            if (type !== stored.jenis) {
+                if (await posted(db, scope, stored.id, false))
+                    locked.type =
+                        'Barang ini sudah punya gerak stok, jadi jenisnya tidak bisa diubah. Buat barang baru dengan jenis yang benar.';
+                else if (
+                    type !== 'persediaan' &&
+                    (await db.one(
+                        z.object({ found: z.number() }),
+                        `select 1 as found from gd_m_barang_lokasi
+                         where tenant_id = $1 and barang_id = $2 and deleted_at is null limit 1`,
+                        [scope.tenantId, stored.id],
+                    ))
+                )
+                    locked.type =
+                        'Barang ini punya setelan stok minimum dan maksimum di lokasi. Hapus setelan itu dulu, karena barang non persediaan dan jasa tidak punya stok.';
+            }
             if (
                 trackingCodeId !== stored.profil_pelacakan_id &&
                 (await posted(db, scope, stored.id, false))
@@ -328,7 +362,7 @@ export async function updateItem(
                 `update gd_m_barang set kode = $1, nama = $2, satuan_dasar_id = $3, kategori_id = $4,
                         profil_pelacakan_id = $5, tolak_stok_minus = $6, diblokir = $7, satuan_beli_id = $8,
                         satuan_jual_id = $9, harga_dasar = coalesce($10::numeric, harga_dasar), kode_kfa = $11,
-                        updated_at = $12
+                        updated_at = $12, jenis = $16
                  where tenant_id = $13 and id = $14 and version = $15 and deleted_at is null`,
                 [
                     data.code,
@@ -348,6 +382,7 @@ export async function updateItem(
                     scope.tenantId,
                     stored.id,
                     version,
+                    type,
                 ],
             );
         });
@@ -382,6 +417,25 @@ export async function raiseBasePrices(
                 itemId,
             ],
         );
+}
+
+// Barang yang punya stok (jenis persediaan) di antara ids. Dokumen pembelian memakainya untuk melewatkan baris barang
+// non persediaan dan jasa sebelum memanggil mesin posting, seperti Purch.-Post BC yang hanya menulis Item Ledger Entry
+// bernilai persediaan untuk Type Inventory.
+export async function stockItemIds(
+    db: Database,
+    scope: ItemScope,
+    ids: readonly string[],
+): Promise<Set<string>> {
+    const valid = [...new Set(ids)].filter((id) => lookupId(id));
+    if (!valid.length) return new Set();
+    const rows = await db.rows(
+        z.object({ id: z.string() }),
+        `select id from gd_m_barang
+         where tenant_id = $1 and legal_entity_id = $2 and jenis = 'persediaan' and id = any($3::uuid[])`,
+        [scope.tenantId, scope.legalEntityId, `{${valid.join(',')}}`],
+    );
+    return new Set(rows.map((row) => row.id));
 }
 
 export async function deleteItem(
@@ -437,6 +491,13 @@ export class Items {
         const category = lookupId(parameters.get('category_id') ?? '');
         if (category)
             filter += ` and category_id = $${bindings.push(category)}`;
+        const type = parameters.get('type');
+        if (
+            type === 'persediaan' ||
+            type === 'non_persediaan' ||
+            type === 'jasa'
+        )
+            filter += ` and type = $${bindings.push(type)}`;
         const blocked = parameters.get('blocked');
         if (blocked === 'true' || blocked === 'false')
             filter += ` and is_blocked = ${blocked}`;

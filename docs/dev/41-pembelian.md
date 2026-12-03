@@ -60,6 +60,14 @@ Penerimaan tetap satu dokumen (`bl_tr_penerimaan`) yang disimpan sebagai draf la
 - **Mengubah order yang sudah diterima sebagian.** Sesudah Buka lagi, baris yang sudah diterima tidak bisa dihapus, barang dan satuannya tetap, dan jumlahnya tidak boleh kurang dari yang sudah diterima, seperti Quantity terhadap Quantity Received di Purchase Line BC. Order yang tidak akan dikirim penuh ditutup dengan mengurangi jumlahnya sampai sama dengan yang sudah diterima, lalu merilisnya: Rilis langsung menjadikannya `selesai`.
 - **Hapus order.** Ditolak bila sebagian sudah diterima, atau bila ada draf penerimaan dari order itu.
 
+### Barang non persediaan dan jasa
+
+Barang punya jenis (`gd_m_barang.jenis`), Type pada Item BC: `persediaan` (Inventory), `non_persediaan` (Non-Inventory), dan `jasa` (Service). Contohnya upah tukang dan pekerjaan subkontraktor (jasa), atau alat tulis yang langsung habis dipakai (non persediaan). Jenis ini milik Core, bukan module pengadaan, karena baris purchase order dan dokumen module lain juga membutuhkannya.
+
+- **Penerimaan.** Baris barang non persediaan dan jasa tetap diterima, menambah jumlah diterima di order, dan bisa difakturkan, tetapi tidak menulis kartu gudang. Posting penerimaan menyaringnya lewat `stockItemIds` sebelum memanggil mesin posting.
+- **Dokumen stok.** Mesin posting stok menolak barang yang bukan persediaan, jadi penyesuaian, amprah, opname, dan penyerahan farmasi tidak bisa memakainya. Setelan stok minimum dan maksimum per lokasi juga ditolak, sehingga Hitung saran tidak pernah menyarankannya.
+- **Kartu barang.** Jenis bawaan `persediaan`. Barang non persediaan dan jasa tidak memakai profil pelacakan (constraint `gd_m_barang_jenis_pelacakan_check`), dan profil kategorinya tidak disalin. Jenis terkunci begitu barang punya kartu gudang, seperti di BC, dan tidak bisa diganti ke non persediaan atau jasa selama barang punya setelan stok di lokasi.
+
 ## Posting dari purchase order
 
 Purchase Order BC (page 50) membawa Qty. to Receive, Quantity Received, Qty. to Invoice, dan Quantity Invoiced di setiap baris, Vendor Invoice No. di kepala, dan satu tombol Post dengan pilihan Receive, Invoice, atau Receive and Invoice (`ReceiveInvoiceOptionsQst` di codeunit "Posting Selection Management"). Order di sini mendapat jalan yang sama, tanpa menghapus jalan dokumen terpisah: Terima barang dan Ambil baris penerimaan di faktur tetap ada.
@@ -218,4 +226,5 @@ Sistem lama tidak punya master rekening. `SIMmClaimBank` kosong di Adapotek, Ser
 - **Uang muka ke vendor.** Pembayaran yang belum diterapkan ke faktur, yaitu entri pembayaran yang tetap terbuka, belum bisa dicatat. Setiap pembayaran harus membayar faktur yang sudah diposting.
 - **Jurnal ke finance.** Feed posting finance (`src/foundation/finance-posting/`) hanya dipakai penerimaan aset, dan penerimaan barang di Core belum menerbitkan posting. Faktur pembelian juga tidak, karena pemetaan akunnya (setara Vendor Posting Group dan General Posting Setup BC: akun utang, persediaan atau perantara penerimaan, dan PPN Masukan) belum ada. Menerbitkan tanpa pemetaan itu hanya akan membuat setiap posting tertahan (`held`).
 - **Cetak faktur pembelian** lewat mesin cetak.
+- **Retur barang non persediaan dan jasa.** Retur ke vendor mengambil barang dari kartu gudang penerimaannya, jadi baris non persediaan dan jasa belum bisa diretur. BC membolehkannya lewat Return Shipment.
 - **Selisih harga ke biaya persediaan.** Harga faktur yang berbeda dari penerimaan belum mengubah nilai stok.

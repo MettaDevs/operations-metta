@@ -554,4 +554,157 @@ describe.skipIf(!process.env.DB_HOST)('inventory items', () => {
             ).toBe(204);
         });
     });
+
+    // Type pada Item BC: Inventory, Non-Inventory, dan Service.
+    describe('item type', () => {
+        type Typed = Item & { type: string };
+        const untracked = [
+            'Barang non persediaan dan jasa tidak punya stok, jadi tidak memakai profil pelacakan. Kosongkan profil pelacakannya.',
+        ];
+
+        test('an item is a stock item unless another type is given, and an unknown type is refused', async () => {
+            expect((await business.item<Typed>('JENIS-0')).type).toBe(
+                'persediaan',
+            );
+            expect(
+                (await business.item<Typed>('JENIS-1', { type: 'jasa' })).type,
+            ).toBe('jasa');
+            expect(
+                await refused(
+                    await business.admin.post(path, {
+                        code: 'JENIS-2',
+                        name: 'Barang JENIS-2',
+                        base_unit_id: business.uom.id,
+                        type: 'barang',
+                    }),
+                ),
+            ).toEqual({ type: ['Pilih jenis barang dari daftar.'] });
+        });
+
+        test('a non-stock or service item has no tracking profile: the category profile is not copied and a chosen one is refused', async () => {
+            const category = await json<{ data: { id: string } }>(
+                await business.admin.post(`${inventoryApi}/item-categories`, {
+                    code: 'ATK',
+                    name: 'Alat tulis',
+                    tracking_code_id: lot.id,
+                }),
+                201,
+            );
+            const stationery = await business.item<Typed>('JENIS-ATK', {
+                type: 'non_persediaan',
+                category_id: category.data.id,
+            });
+            expect(stationery.tracking_code).toBeNull();
+            expect(
+                await refused(
+                    await business.admin.post(path, {
+                        code: 'JENIS-UPAH',
+                        name: 'Upah tukang',
+                        base_unit_id: business.uom.id,
+                        type: 'jasa',
+                        tracking_code_id: lot.id,
+                    }),
+                ),
+            ).toEqual({ tracking_code_id: untracked });
+            const tracked = await business.item<Typed>('JENIS-LOT', {
+                tracking_code_id: lot.id,
+            });
+            expect(
+                await refused(await change(tracked, { type: 'jasa' })),
+            ).toEqual({ tracking_code_id: untracked });
+        });
+
+        test('stock documents and stock levels refuse a service item', async () => {
+            const labour = await business.item<Typed>('JENIS-JASA', {
+                type: 'jasa',
+            });
+            expect(
+                await refused(
+                    await business.adjust('masuk', location.id, [
+                        { item_id: labour.id, quantity: 1, unit_cost: 1 },
+                    ]),
+                ),
+            ).toEqual({
+                'lines.0.item_id': [
+                    'Barang JENIS-JASA berjenis jasa dan tidak punya stok, jadi tidak bisa dipakai di dokumen stok.',
+                ],
+            });
+            expect(
+                Object.keys(
+                    await refused(
+                        await business.admin.post(
+                            `${inventoryApi}/stockkeeping-units`,
+                            {
+                                item_id: labour.id,
+                                location_id: location.id,
+                                minimum_quantity: 1,
+                                maximum_quantity: 5,
+                            },
+                        ),
+                    ),
+                ),
+            ).toEqual(['item_id']);
+            const [entries] = await pool.unsafe<{ count: number }[]>(
+                'select count(*)::int as count from gd_tr_kartu_gudang where barang_id = $1',
+                [labour.id],
+            );
+            expect(entries?.count).toBe(0);
+        });
+
+        test('the type changes freely until the first entry, and not while the item has stock levels at a location', async () => {
+            const item = await business.item<Typed>('JENIS-UBAH', {
+                type: 'non_persediaan',
+            });
+            const stocked = await json<{ data: Typed }>(
+                await change(item, { type: 'persediaan' }),
+                200,
+            );
+            expect(stocked.data.type).toBe('persediaan');
+            await json(
+                await business.admin.post(
+                    `${inventoryApi}/stockkeeping-units`,
+                    {
+                        item_id: item.id,
+                        location_id: location.id,
+                        minimum_quantity: 1,
+                        maximum_quantity: 5,
+                    },
+                ),
+                201,
+            );
+            expect(
+                Object.keys(
+                    await refused(await change(stocked.data, { type: 'jasa' })),
+                ),
+            ).toEqual(['type']);
+            const moved = await business.item<Typed>('JENIS-GERAK');
+            await business.posted('masuk', location.id, [
+                { item_id: moved.id, quantity: 1, unit_cost: 1 },
+            ]);
+            expect(
+                await refused(await change(moved, { type: 'jasa' })),
+            ).toEqual({
+                type: [
+                    'Barang ini sudah punya gerak stok, jadi jenisnya tidak bisa diubah. Buat barang baru dengan jenis yang benar.',
+                ],
+            });
+            // Pemanggil yang tidak mengirim jenis, seperti kartu obat layanan kesehatan, tidak mengubahnya.
+            const renamed = await json<{ data: Typed }>(
+                await change(moved, { name: 'Nama baru' }),
+                200,
+            );
+            expect(renamed.data.type).toBe('persediaan');
+        });
+
+        test('the list filters by type', async () => {
+            const { data } = await json<{ data: Typed[] }>(
+                await business.admin.get(`${path}?type=jasa`),
+                200,
+            );
+            expect(data.length).toBeGreaterThan(0);
+            expect(new Set(data.map((row) => row.type))).toEqual(
+                new Set(['jasa']),
+            );
+        });
+    });
 });
