@@ -56,8 +56,8 @@ Sistem desain CoreERP yang tidak terikat bahasa pemrograman atau framework. Isin
 - Teks: `foreground` untuk isi, `muted-foreground` untuk header kolom, keterangan, dan status. Teks di atas isian berwarna memakai pasangan `*-foreground`-nya.
 - **Latar kontrol mengikuti permukaannya.** Input, Select, dan Textarea di dalam Card berlatar `card`; di dalam kartu bertumpuk, dialog, atau sheet berlatar `background`; popup yang dibuka dari sana ikut latar form tersebut. Label mengambang memakai latar yang sama supaya memotong garis tepi dengan rapi.
 - **Warna tidak pernah menjadi satu-satunya tanda.** Setiap status dan aksi membawa ikon dan kata.
-- Tema gelap memakai abu netral (`oklch` tanpa kroma) dengan `primary` yang lebih terang; warna status dicerahkan dan foreground-nya digelapkan.
-- Pasangan dari sumber yang di bawah ambang kontras dipertahankan persis dan ditandai di catatan tokennya: `primary` sebagai teks 14px di tema terang (3.33:1), `primary-foreground` di atas `primary` (3.49:1 terang, 2.72:1 gelap), `control-border` (1.22:1), `control-placeholder` (2.79:1 terang), teks submenu aktif (2.79:1 terang), `chart-4` terang dan `chart-1` gelap. Memperbaikinya adalah keputusan merek, bukan bagian migrasi stack.
+- Tema gelap memakai slate gelap Obsidian (`oklch` bersaturasi halus pada hue 250) dengan elevasi bertingkat (`surface-shell` < `sidebar` < `background` < `card` < `popover`/`tooltip`), `primary` yang lebih terang dengan `primary-foreground` gelap, serta warna status yang dicerahkan dengan foreground gelap.
+- Pasangan dari sumber yang di bawah ambang kontras dipertahankan persis di tema terang dan ditandai di catatan tokennya: `primary` sebagai teks 14px (3.33:1), `primary-foreground` di atas `primary` (3.49:1), `control-border` (1.22:1 terang; 2.45:1 pada background gelap), `control-placeholder` (2.79:1), teks submenu aktif (2.79:1), dan `chart-4` (2.58:1). Di tema gelap, pembalikan `primary-foreground` ke gelap (9.11:1) serta penyesuaian `chart-1` (8.06:1) membuat keduanya melewati ambang kontras.
 
 ### Tipografi
 

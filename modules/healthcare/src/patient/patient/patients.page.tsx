@@ -199,7 +199,6 @@ function PatientsPage(): ReactNode {
                         <FilterPane
                             id={filterPanelId}
                             title="Filter"
-                            description="Hasil diperbarui otomatis saat filter diubah."
                             onClose={() => setFiltersOpen(false)}
                         >
                             <div className="p-4">
@@ -263,9 +262,9 @@ function PatientsPage(): ReactNode {
                     showRowNumbers
                     actionsPlacement="inline"
                     actions={[{ id: 'open', label: 'Buka' }]}
-                    onRowAction={(_, patient) => openPatient(patient.id)}
+                    onRowAction={(_, patient) => openPatient(patient.url_token)}
                     activeRowKey={search.patient}
-                    onRowClick={(patient) => openPatient(patient.id)}
+                    onRowClick={(patient) => openPatient(patient.url_token)}
                     sort={list.sort}
                     onSortChange={list.onSortChange}
                     serverSort
@@ -409,7 +408,7 @@ function PatientsPage(): ReactNode {
                                 setCreating(false);
                                 setDirty(false);
                                 list.reload();
-                                openPatient(patient.id);
+                                openPatient(patient.url_token);
                             }}
                             onUpdated={() => list.reload()}
                             onDeleted={() => {

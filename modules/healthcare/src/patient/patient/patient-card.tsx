@@ -393,6 +393,8 @@ export function PatientTypeLookup({
                               procedure_tariff: 'general',
                               procedure_tariff_price_group_id: null,
                               procedure_tariff_price_group_name: null,
+                              card_number_label: null,
+                              logo_url: null,
                               version: 0,
                           }
                         : null
@@ -461,6 +463,8 @@ export function GuarantorLookup({
                               patient_type_name: '',
                               is_active: true,
                               is_default: false,
+                              card_number_label: null,
+                              logo_url: null,
                               version: 0,
                           }
                         : null
@@ -779,7 +783,7 @@ function PatientCardBody({
         editing,
         dirty,
         recordUrl: patient
-            ? `/healthcare/patient/patients?patient=${patient.id}`
+            ? `/healthcare/patient/patients?patient=${patient.url_token}`
             : undefined,
     });
 

@@ -58,15 +58,57 @@ export function DestinationStatusText({
     );
 }
 
+function ageFromBirthDate(
+    birthDate: string,
+    referenceDate?: string | null,
+): string | null {
+    const birth = new Date(`${birthDate.slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(birth.getTime())) return null;
+    const ref = referenceDate
+        ? new Date(`${referenceDate.slice(0, 10)}T00:00:00Z`)
+        : new Date();
+    if (Number.isNaN(ref.getTime()) || ref < birth) return null;
+
+    let years = ref.getUTCFullYear() - birth.getUTCFullYear();
+    let months = ref.getUTCMonth() - birth.getUTCMonth();
+    let days = ref.getUTCDate() - birth.getUTCDate();
+    if (days < 0) {
+        months -= 1;
+        const prevMonthEnd = new Date(
+            Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), 0),
+        );
+        days += prevMonthEnd.getUTCDate();
+    }
+    if (months < 0) {
+        years -= 1;
+        months += 12;
+    }
+    if (years > 0) return `${String(years)} thn ${String(months)} bln`;
+    return `${String(months)} bln ${String(days)} hr`;
+}
+
 // Umur saat mendaftar, misalnya "34 thn 6 bln" atau "8 bln 12 hr" untuk bayi.
 export function ageText(entry: {
     age_years: number | null;
     age_months: number | null;
     age_days: number | null;
+    birth_date?: string | null;
+    date?: string | null;
 }): string | null {
+    const hasRecordedAge =
+        entry.age_years !== null &&
+        (entry.age_years > 0 ||
+            (entry.age_months ?? 0) > 0 ||
+            (entry.age_days ?? 0) > 0);
+    if (hasRecordedAge) {
+        if ((entry.age_years ?? 0) > 0)
+            return `${String(entry.age_years)} thn ${String(entry.age_months ?? 0)} bln`;
+        return `${String(entry.age_months ?? 0)} bln ${String(entry.age_days ?? 0)} hr`;
+    }
+    if (entry.birth_date) {
+        return ageFromBirthDate(entry.birth_date, entry.date);
+    }
     if (entry.age_years === null) return null;
-    if (entry.age_years > 0)
-        return `${String(entry.age_years)} thn ${String(entry.age_months ?? 0)} bln`;
     return `${String(entry.age_months ?? 0)} bln ${String(entry.age_days ?? 0)} hr`;
 }
 

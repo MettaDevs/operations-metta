@@ -15,6 +15,7 @@ import { abort, HttpFailure, idSchema, validation } from '../http/index.ts';
 import { RateLimiter } from './login-limiter.ts';
 import { preferencesSchema } from './preference.schema.ts';
 import type { ValkeySessions } from './valkey-sessions.ts';
+import { issueMcpToken, type McpTokenClaims } from '../mcp/index.ts';
 
 const envelopeSchema = z.object({
     iv: z.string(),
@@ -319,6 +320,13 @@ export class Session {
             abort(423, 'Ganti kata sandi sebelum melanjutkan.');
         }
         return this.user;
+    }
+
+    signMcpToken(
+        claims: Omit<McpTokenClaims, 'exp'>,
+        ttlSeconds?: number,
+    ): string {
+        return issueMcpToken(this.config.key, claims, ttlSeconds);
     }
 
     csrf(body: unknown): void {

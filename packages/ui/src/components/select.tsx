@@ -140,7 +140,7 @@ function Select({
                         ariaLabel ?? documentLineLabel(cell, providedLabel)
                     }
                     className={cn(
-                        'flex h-9 w-full items-center justify-between gap-2 rounded-[4px] border border-[#d9dfe7] bg-white px-3 py-1 text-left text-sm text-[#1f2937] shadow-none transition-colors outline-none focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/15 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-[#8a94a6] data-[popup-open]:border-[#0284c7] data-[popup-open]:ring-2 data-[popup-open]:ring-[#0284c7]/15 dark:border-input dark:bg-input/30 dark:text-foreground [&>[data-slot=combobox-trigger-icon]]:ml-auto [&>[data-slot=combobox-trigger-icon]]:shrink-0',
+                        'flex h-9 w-full items-center justify-between gap-2 rounded-[4px] border border-control-border bg-control px-3 py-1 text-left text-sm text-control-foreground shadow-none transition-colors outline-none focus:border-control-focus focus:ring-2 focus:ring-control-focus/15 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-control-placeholder data-[popup-open]:border-control-focus data-[popup-open]:ring-2 data-[popup-open]:ring-control-focus/15 [&>[data-slot=combobox-trigger-icon]]:ml-auto [&>[data-slot=combobox-trigger-icon]]:shrink-0',
                         className,
                     )}
                 >
@@ -157,10 +157,11 @@ function Select({
                 {label && (
                     <label
                         htmlFor={inputId}
+                        data-slot={hasValue ? 'floating-label' : undefined}
                         className={cn(
                             'pointer-events-none absolute start-3 z-10 px-1 leading-none transition-all',
                             hasValue
-                                ? 'top-0 -translate-y-1/2 bg-white text-xs text-foreground group-has-[button[data-popup-open]]/select:text-[#0284c7] dark:bg-input/30'
+                                ? 'top-0 -translate-y-1/2 bg-control text-xs text-foreground group-has-[button[data-popup-open]]/select:text-control-focus'
                                 : 'top-1/2 -translate-y-1/2 text-sm text-foreground',
                         )}
                     >

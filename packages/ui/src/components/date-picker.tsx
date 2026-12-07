@@ -145,8 +145,9 @@ export function PickerTrigger({
         <Button
             type="button"
             variant="outline"
+            data-slot="date-picker-trigger"
             className={cn(
-                'relative h-9 w-full min-w-0 justify-start gap-2 border-[#d9dfe7] bg-white px-3 font-normal text-[#1f2937] dark:border-input dark:bg-input/30 dark:text-foreground dark:aria-invalid:border-destructive',
+                'relative h-9 w-full min-w-0 justify-start gap-2 border-control-border bg-control px-3 font-normal text-control-foreground dark:aria-invalid:border-destructive',
                 className,
             )}
             {...props}
@@ -154,11 +155,12 @@ export function PickerTrigger({
             {children}
             {label && (
                 <span
+                    data-slot={empty ? undefined : 'floating-label'}
                     className={cn(
                         'pointer-events-none text-foreground',
                         empty
-                            ? 'text-sm text-[#8a94a6]'
-                            : 'absolute start-3 top-0 z-10 -translate-y-1/2 bg-white px-1 text-xs leading-none dark:bg-input/30',
+                            ? 'text-sm text-control-placeholder'
+                            : 'absolute start-3 top-0 z-10 -translate-y-1/2 bg-control px-1 text-xs leading-none',
                     )}
                 >
                     {label}
@@ -167,7 +169,7 @@ export function PickerTrigger({
             )}
             <ChevronDownIcon
                 aria-hidden="true"
-                className="ms-auto text-muted-foreground"
+                className="ms-auto shrink-0 text-muted-foreground"
             />
         </Button>
     );
@@ -361,6 +363,7 @@ export function DatePicker({
             >
                 <Calendar
                     mode="single"
+                    captionLayout="dropdown"
                     locale={indonesian}
                     selected={selected}
                     defaultMonth={selected}

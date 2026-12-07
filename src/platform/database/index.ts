@@ -119,7 +119,7 @@ export class Database {
             throw new Error('Invalid internal SQL identifier.');
         }
         await this.execute(
-            `insert into ${table} (${fields.join(',')}) values (${fields.map((field, index) => `$${index + 1}${['details', 'atribut', 'saldo_awal_buku', 'hold_reasons', 'payload', 'input', 'data'].includes(field) ? '::text::json' : ''}`).join(',')})`,
+            `insert into ${table} (${fields.join(',')}) values (${fields.map((field, index) => `$${index + 1}${['details', 'atribut', 'saldo_awal_buku', 'hold_reasons', 'payload', 'input', 'data', 'panel_versions'].includes(field) ? '::text::json' : ''}`).join(',')})`,
             Object.values(data),
         );
     }

@@ -44,6 +44,10 @@ import {
     procedureTariffs,
 } from '../../clinical/procedure/procedure-price.options.ts';
 import {
+    CoverageLogoField,
+    CoverageLogoMark,
+} from '../coverage-logo-field.tsx';
+import {
     isPatientTypeBehavior,
     patientTypeBehaviors,
     type PatientTypeBehavior,
@@ -104,8 +108,11 @@ function PatientTypeCard({
             type?.procedure_tariff_price_group_id ?? null,
         payment_method_ids: type?.payment_method_ids ?? [],
         automatic_payment_method_ids: type?.automatic_payment_method_ids ?? [],
+        card_number_label: type?.card_number_label ?? '',
     };
     const [form, setForm] = useState(blank);
+    const [logoFile, setLogoFile] = useState<File | null>(null);
+    const [removeLogo, setRemoveLogo] = useState(false);
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState<Errors>({});
     const [message, setMessage] = useState<string | null>(null);
@@ -118,7 +125,10 @@ function PatientTypeCard({
             select: (response) => response.body,
         }),
     );
-    const dirty = JSON.stringify(form) !== JSON.stringify(blank);
+    const dirty =
+        JSON.stringify(form) !== JSON.stringify(blank) ||
+        logoFile !== null ||
+        removeLogo;
     usePageDialogRecord({
         recordTitle: type ? `${type.code} · ${type.name}` : 'Tipe pasien baru',
         editing,
@@ -190,6 +200,7 @@ function PatientTypeCard({
     const { has_price_group: hasPriceGroup, ...fields } = form;
     const payload = {
         ...fields,
+        card_number_label: form.card_number_label.trim() || null,
         price_group_id: hasPriceGroup ? (form.price_group_id ?? '') : null,
         automatic_payment_method_ids: settles
             ? form.automatic_payment_method_ids
@@ -207,10 +218,30 @@ function PatientTypeCard({
                       body: { ...payload, version: type.version },
                   })
                 : await api.healthcarePatientTypeCreate({ body: payload });
+            let saved = body.data;
+            if (logoFile) {
+                try {
+                    const uploaded = await api.healthcarePatientTypeLogoUpload({
+                        params: { id: saved.id },
+                        body: { file: logoFile },
+                    });
+                    saved = uploaded.body.data;
+                    setLogoFile(null);
+                } catch (logoError) {
+                    onSaved(saved);
+                    throw logoError;
+                }
+            } else if (removeLogo && type?.logo_url) {
+                const cleared = await api.healthcarePatientTypeLogoDelete({
+                    params: { id: saved.id },
+                });
+                saved = cleared.body.data;
+                setRemoveLogo(false);
+            }
             toast.success(
                 type ? 'Tipe pasien diperbarui.' : 'Tipe pasien dibuat.',
             );
-            onSaved(body.data);
+            onSaved(saved);
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
@@ -275,6 +306,8 @@ function PatientTypeCard({
                                     return;
                                 }
                                 setForm(blank);
+                                setLogoFile(null);
+                                setRemoveLogo(false);
                                 setErrors({});
                             }}
                         />
@@ -581,6 +614,36 @@ function PatientTypeCard({
                             )}
                         </FormControl>
                     )}
+                    <FormControl
+                        error={errors.card_number_label?.[0]}
+                        hint="Label nomor kartu di antrean poli saat tipe ini memakai nomor kartu, mis. No. BPJS atau No. polis. Kosong berarti No. kartu."
+                    >
+                        <Input
+                            label="Label nomor kartu"
+                            maxLength={40}
+                            placeholder="No. kartu"
+                            data-error-field="card_number_label"
+                            value={form.card_number_label}
+                            readOnly={!editing}
+                            onChange={(event) =>
+                                setForm({
+                                    ...form,
+                                    card_number_label: event.target.value,
+                                })
+                            }
+                        />
+                    </FormControl>
+                    <CoverageLogoField
+                        currentUrl={type?.logo_url ?? null}
+                        draftFile={logoFile}
+                        removeLogo={removeLogo}
+                        label={form.name || form.code}
+                        editing={editing}
+                        error={errors.file?.[0]}
+                        hint="Logo bawaan tipe pasien di daftar antrean poli bila penjamin tidak punya logo sendiri."
+                        onDraftFileChange={setLogoFile}
+                        onRemoveLogoChange={setRemoveLogo}
+                    />
                     <Field orientation="horizontal" className="w-auto">
                         <Switch
                             id="patient-type-active"
@@ -714,7 +777,22 @@ function PatientTypesPage(): ReactNode {
                             header: 'Nama',
                             width: 240,
                             cell: (type) => (
-                                <DataTableText>{type.name}</DataTableText>
+                                <div className="flex items-center gap-2">
+                                    <CoverageLogoMark
+                                        logoUrl={type.logo_url}
+                                        label={type.name}
+                                        hasIdentity={
+                                            type.behaviors.includes(
+                                                'requires_guarantor',
+                                            ) ||
+                                            type.behaviors.includes(
+                                                'requires_card_number',
+                                            )
+                                        }
+                                        size="sm"
+                                    />
+                                    <DataTableText>{type.name}</DataTableText>
+                                </div>
                             ),
                             sortValue: (type) => type.name,
                         },

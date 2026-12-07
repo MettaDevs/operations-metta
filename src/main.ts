@@ -4,6 +4,7 @@ import { Elysia } from 'elysia';
 import type { z } from 'zod';
 import { assetManagementRoutes } from '../modules/asset-management/src/index.ts';
 import {
+    healthcareMcpTools,
     healthcareRoutes,
     registerHealthcareEventHandlers,
 } from '../modules/healthcare/src/index.ts';
@@ -30,6 +31,8 @@ import {
     Database,
     sqlErrorCode,
 } from './platform/database/index.ts';
+import { RealtimeHub } from './platform/realtime/index.ts';
+import { createUrlTokenCodec } from './platform/url-token/index.ts';
 import {
     base,
     bodyInput,
@@ -48,6 +51,7 @@ import {
 import { bankAccountRoutes } from './foundation/bank/index.ts';
 import { calendarRoutes } from './foundation/calendar/index.ts';
 import {
+    billingMcpTools,
     billingRoutes,
     paymentReceiptReport,
     registerBillingEventHandlers,
@@ -94,6 +98,15 @@ import {
     ValkeySessions,
 } from './platform/identity/index.ts';
 import { organizationRoutes } from './platform/organization/index.ts';
+import {
+    handleAiHealthRequest,
+    handleAiProxyRequest,
+} from './platform/ai-runtime/index.ts';
+import {
+    excelExportMcpTool,
+    mcpCatalog,
+    verifyMcpToken,
+} from './platform/mcp/index.ts';
 import { reportCatalog, reportingRoutes } from './platform/reporting/index.ts';
 
 registerOrganizationDefaults();
@@ -140,6 +153,12 @@ export const reports = reportCatalog([
     stockCardReport,
     lplpoReport,
     inventoryValueReport,
+]);
+
+export const mcpTools = mcpCatalog([
+    ...billingMcpTools,
+    ...healthcareMcpTools,
+    excelExportMcpTool,
 ]);
 
 // Seluruh procedure aplikasi. Tipenya dipakai klien oRPC di layar (`src/platform/shell/api.ts`), dan bentuk route-nya
@@ -214,6 +233,26 @@ export function createApplication(config: Config) {
         draining: boolean;
     };
     const pool = createPool(config);
+    const defaultRealtime = new RealtimeHub(pool);
+    const environmentRealtime = new Map<
+        string,
+        { hub: RealtimeHub; sql: ReturnType<typeof createPool> }
+    >();
+    function realtimeFor(route: EnvironmentRoute | null): RealtimeHub {
+        const databaseName = route?.database_name ?? null;
+        if (!databaseName) return defaultRealtime;
+        let entry = environmentRealtime.get(databaseName);
+        if (!entry) {
+            const sql = createPool({
+                ...config,
+                DB_DATABASE: databaseName,
+                DB_POOL_SIZE: 1,
+            });
+            entry = { hub: new RealtimeHub(sql), sql };
+            environmentRealtime.set(databaseName, entry);
+        }
+        return entry.hub;
+    }
     const maxEnvironmentSlots = Math.max(
         config.DB_POOL_SIZE,
         config.DB_MAX_CONNECTIONS - config.DB_POOL_SIZE,
@@ -378,8 +417,7 @@ export function createApplication(config: Config) {
             releaseEnvironmentEntry(databaseName, entry);
         }
     }
-    async function reserveFor(route: EnvironmentRoute | null) {
-        const databaseName = route?.database_name ?? null;
+    async function reserveDatabase(databaseName: string | null) {
         if (!databaseName) {
             const connection = await pool.reserve();
             return { connection, done: () => connection.release() };
@@ -399,6 +437,8 @@ export function createApplication(config: Config) {
             throw error;
         }
     }
+    const reserveFor = (route: EnvironmentRoute | null) =>
+        reserveDatabase(route?.database_name ?? null);
     const sso = config.sso
         ? new Sso(config.sso, config, pool, withEnvironmentPool)
         : null;
@@ -437,11 +477,18 @@ export function createApplication(config: Config) {
     >();
     async function resolve(
         request: Request,
+        pathname: string,
     ): Promise<EnvironmentRoute | null | 'not-found'> {
-        const address = parseAddress(
-            request.headers.get('host') ?? new URL(request.url).host,
-            config.BASE_DOMAIN,
-        );
+        let hostHeader =
+            request.headers.get('host') ?? new URL(request.url).host;
+        if (pathname === '/api/v1/mcp') {
+            const claims = verifyMcpToken(
+                config.key,
+                request.headers.get('authorization'),
+            );
+            if (claims?.host) hostHeader = claims.host;
+        }
+        const address = parseAddress(hostHeader, config.BASE_DOMAIN);
         switch (address.kind) {
             case 'unrouted':
                 return config.BASE_DOMAIN ? 'not-found' : null;
@@ -506,7 +553,11 @@ export function createApplication(config: Config) {
             request: Request,
             clientAddress: string,
         ): Promise<Response> {
-            const { pathname } = new URL(request.url);
+            const requestUrl = new URL(request.url);
+            const { pathname } = requestUrl;
+            if (pathname === '/api/v1/ai/health' && request.method === 'GET') {
+                return handleAiHealthRequest();
+            }
             const ssoPath = pathname.startsWith('/sso/');
             if (ssoPath) {
                 // SSO yang tidak disetel tidak punya satu pun alamat /sso/*.
@@ -526,7 +577,7 @@ export function createApplication(config: Config) {
             if (served) return served;
             let environment: EnvironmentRoute | null;
             try {
-                const resolved = await resolve(request);
+                const resolved = await resolve(request, pathname);
                 // Pesan ini sampai ke layar "Ruang kerja belum dapat dibuka"; ia menyebut penyebab yang paling sering,
                 // yaitu alamat tanpa nama tenant di depannya, tanpa membocorkan tenant mana yang ada.
                 if (resolved === 'not-found')
@@ -558,6 +609,21 @@ export function createApplication(config: Config) {
                 config.TRACE_FILE,
                 requestCorrelationId(request),
             );
+            const activeDatabaseName =
+                environment?.database_name ?? config.DB_DATABASE;
+            const useSeparateReferenceDb =
+                Boolean(config.REFERENCE_DB_DATABASE) &&
+                config.REFERENCE_DB_DATABASE !== activeDatabaseName;
+            const referenceLease = useSeparateReferenceDb
+                ? await reserveDatabase(config.REFERENCE_DB_DATABASE ?? null)
+                : null;
+            const referenceDb = referenceLease
+                ? new Database(
+                      referenceLease.connection,
+                      config.TRACE_FILE,
+                      requestCorrelationId(request),
+                  )
+                : db;
             let session: Session | undefined;
             let released = false;
             let savedCookies: string[] | undefined;
@@ -572,46 +638,82 @@ export function createApplication(config: Config) {
                         await db.actor(null);
                     } finally {
                         lease.done();
+                        referenceLease?.done();
                     }
                 }
             };
             const releaseDb = () => releaseConnection(true);
             let response: Response;
             try {
-                session = await Session.open(
-                    db,
-                    config,
-                    request,
-                    clientAddress,
-                    valkey,
-                    environment,
-                );
-                const context: Context = {
-                    db,
-                    session,
-                    sso,
-                    renderer: config.renderer,
-                    releaseDb,
-                    request,
-                    errorHeaders: {},
-                };
-                const ssoResponse =
-                    ssoPath && sso
-                        ? await sso.handleEnvironment(db, session, request)
-                        : null;
-                const result = ssoPath
-                    ? { response: ssoResponse ?? undefined }
-                    : await handler.handle(request, { context });
-                response =
-                    result.response ??
-                    Response.json({ message: 'Not Found' }, { status: 404 });
-                for (const [name, value] of Object.entries({
-                    ...session.responseHeaders,
-                    ...context.errorHeaders,
-                }))
-                    response.headers.set(name, value);
-                for (const cookie of savedCookies ?? (await session.save()))
-                    response.headers.append('Set-Cookie', cookie);
+                if (pathname === '/api/v1/mcp') {
+                    response = await mcpTools.handle(request, db, referenceDb, {
+                        signingKey: config.key,
+                        expectedTenantId: environment?.tenant_id ?? null,
+                    });
+                } else {
+                    session = await Session.open(
+                        db,
+                        config,
+                        request,
+                        clientAddress,
+                        valkey,
+                        environment,
+                    );
+                    if (pathname.startsWith('/api/v1/ai/')) {
+                        response = await handleAiProxyRequest(
+                            request,
+                            requestUrl,
+                            db,
+                            session,
+                            environment,
+                            mcpTools.permissionCodes(),
+                        );
+                        for (const [name, value] of Object.entries(
+                            session.responseHeaders,
+                        ))
+                            response.headers.set(name, value);
+                        for (const cookie of await session.save())
+                            response.headers.append('Set-Cookie', cookie);
+                    } else {
+                        const context: Context = {
+                            db,
+                            referenceDb,
+                            session,
+                            sso,
+                            renderer: config.renderer,
+                            releaseDb,
+                            urlToken: createUrlTokenCodec(config.key),
+                            realtime: realtimeFor(environment),
+                            request,
+                            errorHeaders: {},
+                        };
+                        const ssoResponse =
+                            ssoPath && sso
+                                ? await sso.handleEnvironment(
+                                      db,
+                                      session,
+                                      request,
+                                  )
+                                : null;
+                        const result = ssoPath
+                            ? { response: ssoResponse ?? undefined }
+                            : await handler.handle(request, { context });
+                        response =
+                            result.response ??
+                            Response.json(
+                                { message: 'Not Found' },
+                                { status: 404 },
+                            );
+                        for (const [name, value] of Object.entries({
+                            ...session.responseHeaders,
+                            ...context.errorHeaders,
+                        }))
+                            response.headers.set(name, value);
+                        for (const cookie of savedCookies ??
+                            (await session.save()))
+                            response.headers.append('Set-Cookie', cookie);
+                    }
+                }
             } catch (error) {
                 if (error instanceof HttpFailure) {
                     // Di luar handler hanya ValkeySessions yang melempar HttpFailure (503); lognya sudah ditulis di sana.
@@ -646,12 +748,21 @@ export function createApplication(config: Config) {
             } finally {
                 await releaseConnection(false);
             }
-            response.headers.set('Cache-Control', 'no-cache, private');
+            if (!response.headers.has('Cache-Control')) {
+                response.headers.set('Cache-Control', 'no-cache, private');
+            }
             response.headers.set(correlationHeader, db.correlationId);
             return response;
         },
         close: async () => {
             valkey?.close();
+            await Promise.all([
+                defaultRealtime.close(),
+                ...[...environmentRealtime.values()].map(async (entry) => {
+                    await entry.hub.close();
+                    await entry.sql.end({ timeout: 2 });
+                }),
+            ]);
             await Promise.all([
                 pool.end(),
                 ...[...environmentPools.values()].map((entry) =>
@@ -667,9 +778,10 @@ if (import.meta.main) {
     startErrorReporting(config, 'http');
     const application = createApplication(config);
     const app = new Elysia({ aot: true, precompile: true });
+
     app.all(
         '*',
-        ({ request, server }) =>
+        async ({ request, server }) =>
             application.handle(
                 request,
                 server?.requestIP(request)?.address ?? '',

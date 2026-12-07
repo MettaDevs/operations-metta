@@ -487,4 +487,71 @@ describe.skipIf(!process.env.DB_HOST)('patient type procedure tariff', () => {
         );
         expect(Object.keys(refused.errors)).toEqual(['_form']);
     });
+
+    test('card_number_label and safe raster logo upload, serve, and remove work without hardcoding', async () => {
+        const created = await json<{
+            data: PatientType & {
+                card_number_label: string | null;
+                logo_url: string | null;
+            };
+        }>(
+            await admin.post(api, {
+                code: 'ASURANSI',
+                name: 'Asuransi Kesehatan',
+                behaviors: ['requires_guarantor', 'requires_card_number'],
+                card_number_label: 'No. polis',
+            }),
+            201,
+        );
+        expect(created.data.card_number_label).toBe('No. polis');
+        expect(created.data.logo_url).toBeNull();
+
+        const svgForm = new FormData();
+        svgForm.append(
+            'file',
+            new File(['<svg><script>alert(1)</script></svg>'], 'bad.svg', {
+                type: 'image/svg+xml',
+            }),
+        );
+        const rejectedSvg = await json<{ errors: Record<string, string[]> }>(
+            await admin.upload(`${api}/${created.data.id}/logo`, svgForm),
+            422,
+        );
+        expect(Object.keys(rejectedSvg.errors)).toEqual(['file']);
+
+        const pngBytes = Uint8Array.from([
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00,
+            0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+            0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
+            0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63,
+            0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4,
+            0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60,
+            0x82,
+        ]);
+        const pngForm = new FormData();
+        pngForm.append(
+            'file',
+            new File([pngBytes], 'logo.png', { type: 'image/png' }),
+        );
+        const uploaded = await json<{
+            data: PatientType & { logo_url: string | null };
+        }>(await admin.upload(`${api}/${created.data.id}/logo`, pngForm), 200);
+        expect(uploaded.data.logo_url).toBe(
+            `${api}/${created.data.id}/logo?v=${uploaded.data.version}`,
+        );
+
+        const served = await admin.get(uploaded.data.logo_url!);
+        expect(served.status).toBe(200);
+        expect(served.headers.get('content-type')).toBe('image/png');
+        expect(served.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(new Uint8Array(await served.arrayBuffer())).toEqual(pngBytes);
+
+        const removed = await json<{
+            data: PatientType & { logo_url: string | null };
+        }>(await admin.delete(`${api}/${created.data.id}/logo`), 200);
+        expect(removed.data.logo_url).toBeNull();
+        expect((await admin.get(`${api}/${created.data.id}/logo`)).status).toBe(
+            404,
+        );
+    });
 });
