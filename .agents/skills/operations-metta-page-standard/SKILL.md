@@ -5,7 +5,7 @@ description: Build or review operations-metta screens with consistent typography
 
 # operations-metta page standard
 
-Apply `operations-metta-ui` first. Layar yang sudah dipindah ke repo ini menjadi acuan untuk layar dengan pekerjaan yang sama. Untuk pekerjaan yang belum punya layar di sini, layar CoreERP adalah kontrak visualnya, dan alurnya tanpa ikatan framework ada di `docs/design-system/`. Cara menulis halaman (`definePage`, route, search params, data) ada di bagian [Layar](../../../AGENTS.md#layar) `AGENTS.md`.
+Apply `operations-metta-ui` and `operations-metta-i18n` first. Layar yang sudah dipindah ke repo ini menjadi acuan untuk layar dengan pekerjaan yang sama. Untuk pekerjaan yang belum punya layar di sini, layar CoreERP adalah kontrak visualnya, dan alurnya tanpa ikatan framework ada di `docs/design-system/`. Cara menulis halaman (`definePage`, route, search params, data) ada di bagian [Layar](../../../AGENTS.md#layar) `AGENTS.md`.
 
 ## Workflow
 
@@ -126,6 +126,6 @@ Keputusan pemilik produk, 12 November 2026: ringkasan kesalahan form ("Periksa N
 
 ## Acceptance
 
-- Write everyday Indonesian that explains the action or consequence. Standard technical terms (push, pull, scope, token, webhook, endpoint, GET/POST/PUT) stay as they are.
+- Write everyday Indonesian as source text wrapped in `t(...)` (`operations-metta-i18n`), with English translations in the owning `en.ts` catalog and locale formatting through `formatRegion`. Standard technical terms (push, pull, scope, token, webhook, endpoint, GET/POST/PUT) stay as they are.
 - Never expose internal architecture terms (`tenant_id`, entitlement, class names) on business screens.
-- Verify: one clear title; page-level hint is optional; field help is attached to its field; hover opens it after roughly one second and closes it when the pointer leaves; label/title click toggles a persistent open state; keyboard can perform the same toggle; action inside the card; list search in the toolbar and filters in the left filter pane; no decorative navigation bullets; SDK font/theme inherited; Shell header stays visible; list scrollbars remain reachable without scrolling to the last record; empty and error states readable.
+- Verify: `bun run check:ui`, `bun run check:i18n`, one clear title; page-level hint is optional; field help is attached to its field; hover opens it after roughly one second and closes it when the pointer leaves; label/title click toggles a persistent open state; keyboard can perform the same toggle; action inside the card; list search in the toolbar and filters in the left filter pane; no decorative navigation bullets; SDK font/theme inherited; Shell header stays visible; list scrollbars remain reachable without scrolling to the last record; empty and error states readable.
