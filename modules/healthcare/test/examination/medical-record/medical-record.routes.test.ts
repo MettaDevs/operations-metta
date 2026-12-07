@@ -30,6 +30,7 @@ type Allergy = {
 type Record_ = {
     id: string | null;
     version: number | null;
+    panel_versions?: Record<string, number>;
     anamnesis: Record<string, string | number | null>;
     history: Record<string, string | boolean | null>;
     allergy: {
@@ -510,6 +511,7 @@ describe.skipIf(!process.env.DB_HOST)('examination medical record', () => {
             })),
             id: null,
             version: null,
+            panel_versions: {},
             physical: { ...reloaded.data.physical, temperature: '37,8' },
         }).toEqual({ ...filled, id: null, version: null });
         const recordId = saved.data.id!;
