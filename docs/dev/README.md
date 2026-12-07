@@ -27,6 +27,7 @@ Nomor berkas dipertahankan dari CoreERP supaya mudah dicocokkan. Nomor yang tida
 | [05-customization-and-addons.md](05-customization-and-addons.md) | Urutan jawaban untuk kebutuhan khusus pelanggan tanpa fork |
 | [08-query-scopes-and-schema.md](08-query-scopes-and-schema.md) | Query per scope tenant, legal entity, dan organisasi; indeks unik parsial |
 | [18-module-discovery-and-decision-gate.md](18-module-discovery-and-decision-gate.md) | Gate keputusan sebelum membuat module, master, transaksi, workflow, nomor, atau integrasi |
+| [38-multi-bahasa.md](38-multi-bahasa.md) | Rancangan multi bahasa untuk layar, dokumen, dan data master; belum ada kodenya |
 
 ### Identity, akses, dan sesi
 
