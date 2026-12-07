@@ -26,6 +26,8 @@ export const sectionRowSchema = z.object({
     queue_mode: z.string(),
     // Awalan nomor antrean, misalnya A untuk A-012.
     queue_prefix: z.string().nullable(),
+    // Poli tanpa ruangan (misalnya puskesmas / praktik dokter) mengosongkan pilihan ruangan.
+    uses_room: z.boolean(),
     // Urut menurut urutan ruangan.
     rooms: z.array(sectionRoomSchema),
     // Klaster yang dilayani section. Kosong berarti section melayani semua klaster.
@@ -54,6 +56,7 @@ export const sectionInputSchema = z.object({
     bpjs_clinic_code: z.string().nullable().optional(),
     queue_mode: z.string().optional(),
     queue_prefix: z.string().nullable().optional(),
+    uses_room: z.boolean().optional(),
     // Ruangan yang melayani section, dikirim lengkap: yang tidak disebut lagi dilepas. Tanpa room_ids, ruangan
     // section tidak disentuh.
     room_ids: z.array(z.string()).optional(),

@@ -166,7 +166,6 @@ function PaymentsPage(): ReactNode {
                     <FilterPane
                         id={filterPanelId}
                         title="Filter"
-                        description="Hasil diperbarui otomatis saat filter diubah."
                         onClose={() => setFiltersOpen(false)}
                     >
                         <div className="p-4">
@@ -178,7 +177,12 @@ function PaymentsPage(): ReactNode {
                                             from: from ?? range.from,
                                             to: to ?? range.to,
                                         }}
-                                        onValueChange={setSearch}
+                                        onValueChange={(next) =>
+                                            setSearch({
+                                                from: next.from || undefined,
+                                                to: next.to || undefined,
+                                            })
+                                        }
                                     />
                                 </FormControl>
                                 <FormControl>

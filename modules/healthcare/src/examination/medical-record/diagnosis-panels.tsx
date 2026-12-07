@@ -23,9 +23,10 @@ import {
 } from '@operations-metta/ui/page-dialog';
 import { useIncrementalList } from '@operations-metta/ui/use-incremental-list';
 import type { ListLoader } from '@operations-metta/ui/use-incremental-list';
-import { useCallback, useState } from 'react';
+import { Check, Loader2, Plus, Sparkles, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { api, type ApiBody } from '@core/platform/shell/index.ts';
+import { api, errorText, type ApiBody } from '@core/platform/shell/index.ts';
 import { Icd10Card, type Icd10 } from '../../clinical/icd10/icd10-card.tsx';
 import type {
     MedicalRecordDraft,
@@ -42,6 +43,12 @@ type Line = { index: number; row: Diagnosis };
 type Reference = MedicalRecordMetadata['prognoses'][number];
 type Practitioner = MedicalRecordMetadata['practitioners'][number];
 type History = ApiBody<'healthcareDiagnosisHistory'>['data'][number];
+type AiIcd10Suggestion = {
+    code: string;
+    name: string;
+    reason?: string | null;
+    non_spesialis?: boolean;
+};
 
 const offered = (rows: Reference[], current: string | null) =>
     rows.filter((row) => row.active || row.id === current);
@@ -265,6 +272,59 @@ export function DiagnosisPanels({
 }): ReactNode {
     const [selected, setSelected] = useState<number[]>([]);
     const [creatingFor, setCreatingFor] = useState<number | null>(null);
+    const [aiSuggestions, setAiSuggestions] = useState<AiIcd10Suggestion[]>([]);
+    const [aiName, setAiName] = useState('Asisten AI');
+    const [applyingCode, setApplyingCode] = useState<string | null>(null);
+    const [aiError, setAiError] = useState<string | null>(null);
+
+    useEffect(() => {
+        const handler = (event: Event) => {
+            if (!(event instanceof CustomEvent)) return;
+            const detail: unknown = event.detail;
+            if (
+                !detail ||
+                typeof detail !== 'object' ||
+                Array.isArray(detail)
+            ) {
+                return;
+            }
+            const detailMap = Object.fromEntries(Object.entries(detail));
+            const rawList = detailMap.suggestions;
+            if (!Array.isArray(rawList)) return;
+            const parsed: AiIcd10Suggestion[] = [];
+            for (const entry of rawList) {
+                if (!entry || typeof entry !== 'object') continue;
+                const obj = Object.fromEntries(Object.entries(entry));
+                const code =
+                    typeof obj.code === 'string' ? obj.code.trim() : '';
+                const name =
+                    typeof obj.name === 'string' ? obj.name.trim() : '';
+                if (!code || !name) continue;
+                parsed.push({
+                    code,
+                    name,
+                    reason:
+                        typeof obj.reason === 'string' && obj.reason.trim()
+                            ? obj.reason.trim()
+                            : null,
+                    non_spesialis: obj.non_spesialis === true,
+                });
+            }
+            setAiName(
+                typeof detailMap.aiName === 'string' && detailMap.aiName.trim()
+                    ? detailMap.aiName.trim()
+                    : 'Asisten AI',
+            );
+            setAiSuggestions(parsed);
+            setAiError(null);
+        };
+        window.addEventListener('metta:ai-suggest-diagnosis-icd10', handler);
+        return () =>
+            window.removeEventListener(
+                'metta:ai-suggest-diagnosis-icd10',
+                handler,
+            );
+    }, []);
     const error = (field: string) => errors[field]?.join(' ');
     const diagnoses = draft.diagnoses;
     const usesDental = draft.dental !== undefined;
@@ -303,6 +363,111 @@ export function DiagnosisPanels({
             icd10_code: icd10.code,
             icd10_name: icd10.name,
         });
+    const applyAiSuggestion = async (suggestion: AiIcd10Suggestion) => {
+        if (disabled || applyingCode) return;
+        const alreadyChosen = (diagnoses ?? []).some(
+            (row) =>
+                row.icd10_code?.trim().toUpperCase() ===
+                suggestion.code.trim().toUpperCase(),
+        );
+        if (alreadyChosen) return;
+        setApplyingCode(suggestion.code);
+        setAiError(null);
+        try {
+            const { body: existingList } = await api.healthcareIcd10List({
+                query: { q: suggestion.code, status: 'active' },
+            });
+            let resolved: Icd10 | undefined = existingList.data.find(
+                (item) =>
+                    item.code.trim().toUpperCase() ===
+                    suggestion.code.trim().toUpperCase(),
+            );
+            if (!resolved) {
+                if (!metadata.permissions.create_icd10) {
+                    setAiError(
+                        `Kode ${suggestion.code} belum ada di master ICD-10 dan Anda belum memiliki izin menambahkannya.`,
+                    );
+                    return;
+                }
+                try {
+                    const { body: created } = await api.healthcareIcd10Create({
+                        body: {
+                            code: suggestion.code,
+                            name: suggestion.name,
+                            is_active: true,
+                        },
+                    });
+                    resolved = created.data;
+                } catch (err) {
+                    const { body: retryList } = await api.healthcareIcd10List({
+                        query: { q: suggestion.code, status: 'active' },
+                    });
+                    resolved = retryList.data.find(
+                        (item) =>
+                            item.code.trim().toUpperCase() ===
+                            suggestion.code.trim().toUpperCase(),
+                    );
+                    if (!resolved) {
+                        setAiError(
+                            errorText(
+                                err,
+                                `Gagal memilih kode ${suggestion.code}.`,
+                            ),
+                        );
+                        return;
+                    }
+                }
+            }
+            const picked = resolved;
+            setDraft((current) => {
+                const currentRows = current.diagnoses ?? [];
+                const emptyIdx = currentRows.findIndex((row) => !row.icd10_id);
+                if (emptyIdx !== -1) {
+                    return {
+                        ...current,
+                        diagnoses: currentRows.map((row, position) =>
+                            position === emptyIdx
+                                ? {
+                                      ...row,
+                                      icd10_id: picked.id,
+                                      icd10_code: picked.code,
+                                      icd10_name: picked.name,
+                                  }
+                                : row,
+                        ),
+                    };
+                }
+                return {
+                    ...current,
+                    diagnoses: [
+                        ...currentRows,
+                        {
+                            icd10_id: picked.id,
+                            icd10_code: picked.code,
+                            icd10_name: picked.name,
+                            type_id: null,
+                            case_id: null,
+                            doctor_id: current.anamnesis?.doctor_id ?? null,
+                            nurse_id: current.anamnesis?.nurse_id ?? null,
+                            ...(usesDental ? { tooth_position: null } : {}),
+                        },
+                    ],
+                };
+            });
+            window.dispatchEvent(
+                new CustomEvent('metta:ai-behavior-signal', {
+                    detail: {
+                        signal: 'accept',
+                        intentId: 'exam_fill_lainnya_icd',
+                    },
+                }),
+            );
+        } catch (err) {
+            setAiError(errorText(err, `Gagal memuat kode ${suggestion.code}.`));
+        } finally {
+            setApplyingCode(null);
+        }
+    };
     const loadIcd10 = useCallback<LookupLoader<Icd10>>(
         async ({ query, cursor, signal }) => {
             const { body } = await api.healthcareIcd10List(
@@ -578,6 +743,90 @@ export function DiagnosisPanels({
                                 : []),
                         ]}
                     />
+                    {aiSuggestions.length > 0 && !disabled && (
+                        <div
+                            data-ai-suggestions="icd10"
+                            className="mt-3 space-y-1.5 rounded-md border border-primary/25 bg-primary/5 px-3 py-2"
+                        >
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                                <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                                    <Sparkles className="size-3 text-primary" />
+                                    <span>
+                                        Suggested by {aiName} · Klik pilihan
+                                        ICD-10 langsung tanpa search
+                                    </span>
+                                </span>
+                                <button
+                                    type="button"
+                                    aria-label="Tutup saran ICD-10"
+                                    onClick={() => {
+                                        setAiSuggestions([]);
+                                        setAiError(null);
+                                    }}
+                                    className="rounded p-0.5 text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                                >
+                                    <X className="size-3.5" />
+                                </button>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                                {aiSuggestions.map((item) => {
+                                    const selectedAlready = (
+                                        diagnoses ?? []
+                                    ).some(
+                                        (row) =>
+                                            row.icd10_code
+                                                ?.trim()
+                                                .toUpperCase() ===
+                                            item.code.trim().toUpperCase(),
+                                    );
+                                    const isApplying =
+                                        applyingCode === item.code;
+                                    return (
+                                        <button
+                                            key={item.code}
+                                            type="button"
+                                            title={
+                                                item.reason ??
+                                                `${item.code} - ${item.name}`
+                                            }
+                                            disabled={
+                                                selectedAlready ||
+                                                applyingCode !== null
+                                            }
+                                            onClick={() =>
+                                                void applyAiSuggestion(item)
+                                            }
+                                            className={
+                                                selectedAlready
+                                                    ? 'inline-flex items-center gap-1.5 rounded-md border border-emerald-600/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-foreground'
+                                                    : 'inline-flex items-center gap-1.5 rounded-md border border-primary/35 bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary hover:bg-primary/10 disabled:opacity-60'
+                                            }
+                                        >
+                                            {isApplying ? (
+                                                <Loader2 className="size-3 animate-spin text-primary" />
+                                            ) : selectedAlready ? (
+                                                <Check className="size-3 text-success" />
+                                            ) : (
+                                                <Plus className="size-3 text-primary" />
+                                            )}
+                                            <code className="font-mono font-semibold text-primary">
+                                                {item.code}
+                                            </code>
+                                            <span>{item.name}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {aiError && (
+                                <p
+                                    role="alert"
+                                    className="text-xs text-destructive"
+                                >
+                                    {aiError}
+                                </p>
+                            )}
+                        </div>
+                    )}
                     {creatingFor !== null && (
                         <PageDialog
                             open

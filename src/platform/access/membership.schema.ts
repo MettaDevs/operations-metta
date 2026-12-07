@@ -23,6 +23,12 @@ export const membershipInputSchema = z.object({
         .nullable()
         .optional(),
 });
+export const createMemberInputSchema = z.object({
+    name: z.string(),
+    email: z.string(),
+    password: z.string().nullable().optional(),
+    assignments: membershipInputSchema.shape.assignments,
+});
 export type PolicyScopeInput = {
     policy_code: string;
     legal_entity_id: string | null;
@@ -35,22 +41,29 @@ export type AssignmentInput = {
     role_id: string;
     policy_scopes: PolicyScopeInput[];
 };
+export type CreateMemberInput = {
+    name: string;
+    email: string;
+    password: string | null;
+    assignments: AssignmentInput[];
+};
 
 const text = (value: unknown) =>
     typeof value === 'string' && value !== '' ? value : null;
 
-// MembershipRequest CoreERP: daftar penugasan lengkap yang menggantikan penugasan manual anggota itu.
-export function parseMembershipInput(body: unknown): AssignmentInput[] {
-    const input = laravelBody.parse(body);
-    const errors: Record<string, string[]> = {};
-    const raw = input.assignments;
-    if (raw !== null && raw !== undefined && !Array.isArray(raw))
-        failOn({ assignments: ['The assignments field must be an array.'] });
+function parseAssignments(
+    raw: unknown,
+    errors: Record<string, string[]>,
+): AssignmentInput[] {
+    if (raw !== null && raw !== undefined && !Array.isArray(raw)) {
+        errors.assignments = ['The assignments field must be an array.'];
+        return [];
+    }
     const items: unknown[] = Array.isArray(raw) ? raw : [];
     const roleIds = items.map((item) =>
         isRecord(item) ? item.role_id : undefined,
     );
-    const assignments = items.map((item, index): AssignmentInput => {
+    return items.map((item, index): AssignmentInput => {
         const record = isRecord(item) ? item : {};
         const roleId = record.role_id;
         if (typeof roleId !== 'string' || roleId === '')
@@ -98,6 +111,43 @@ export function parseMembershipInput(body: unknown): AssignmentInput[] {
             }),
         };
     });
+}
+
+// MembershipRequest CoreERP: daftar penugasan lengkap yang menggantikan penugasan manual anggota itu.
+export function parseMembershipInput(body: unknown): AssignmentInput[] {
+    const input = laravelBody.parse(body);
+    const errors: Record<string, string[]> = {};
+    const assignments = parseAssignments(input.assignments, errors);
     failOn(errors);
     return assignments;
+}
+
+export function parseCreateMemberInput(body: unknown): CreateMemberInput {
+    const input = laravelBody.parse(body);
+    const errors: Record<string, string[]> = {};
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    if (!name) errors.name = ['Nama user wajib diisi.'];
+    else if ([...name].length > 255)
+        errors.name = ['Nama user maksimal 255 karakter.'];
+
+    const email =
+        typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+    if (!email) errors.email = ['Email user wajib diisi.'];
+    else if (!z.email().safeParse(email).success || [...email].length > 255)
+        errors.email = ['Masukkan alamat email yang valid.'];
+
+    const rawPassword =
+        typeof input.password === 'string' ? input.password : '';
+    let password: string | null = null;
+    if (rawPassword.length > 0) {
+        if (rawPassword.length < 8)
+            errors.password = ['Password sementara minimal 8 karakter.'];
+        else if (rawPassword.length > 255)
+            errors.password = ['Password maksimal 255 karakter.'];
+        else password = rawPassword;
+    }
+
+    const assignments = parseAssignments(input.assignments, errors);
+    failOn(errors);
+    return { name, email, password, assignments };
 }

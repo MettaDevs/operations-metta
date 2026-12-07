@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { listParametersSchema } from '@core/platform/http/index.ts';
 import {
+    abort,
     base,
     ok,
     recordInput,
@@ -17,8 +18,41 @@ import { Patients } from './patient.service.ts';
 
 type Input = z.input<typeof patientInputSchema>;
 
-async function patients(context: Context, body?: unknown) {
-    return new Patients(context.db, await moduleWorkspace(context, body));
+async function openPatients(context: Context, body?: unknown) {
+    const workspace = await moduleWorkspace(context, body);
+    return {
+        workspace,
+        service: new Patients(context.db, workspace),
+    };
+}
+
+function withPatientToken<T extends { id: string }>(
+    context: Context,
+    tenantId: string,
+    row: T,
+): T & { url_token: string } {
+    return {
+        ...row,
+        url_token: context.urlToken.encode({
+            tenantId,
+            resource: 'patient',
+            id: row.id,
+        }),
+    };
+}
+
+function resolvePatientId(
+    context: Context,
+    tenantId: string,
+    rawId: string,
+): string {
+    if (!rawId.startsWith('ps_')) return rawId;
+    const decoded = context.urlToken.decode(rawId, {
+        tenantId,
+        resource: 'patient',
+    });
+    if (!decoded) abort(404, 'Not Found');
+    return decoded;
 }
 
 // Master pasien: daftar dan pencarian, data form, detail, daftar baru, ubah, dan hapus.
@@ -34,16 +68,21 @@ export function patientRoutes() {
     return {
         healthcarePatientList: route('GET')
             .input(typedQuery<z.input<typeof patientListQuerySchema>>())
-            .handler(async ({ context }) =>
-                ok(
-                    await (
-                        await patients(context)
-                    ).list(new URL(context.request.url).searchParams),
-                ),
-            ),
+            .handler(async ({ context }) => {
+                const { workspace, service } = await openPatients(context);
+                const listed = await service.list(
+                    new URL(context.request.url).searchParams,
+                );
+                return ok({
+                    ...listed,
+                    data: listed.data.map((row) =>
+                        withPatientToken(context, workspace.tenantId, row),
+                    ),
+                });
+            }),
         healthcarePatientMetadata: route('GET', '/metadata').handler(
             async ({ context }) =>
-                ok(await (await patients(context)).metadata()),
+                ok(await (await openPatients(context)).service.metadata()),
         ),
         healthcarePatientOccupations: base
             .route({
@@ -56,23 +95,54 @@ export function patientRoutes() {
             .handler(async ({ context }) =>
                 ok(
                     await (
-                        await patients(context)
-                    ).occupations(new URL(context.request.url).searchParams),
+                        await openPatients(context)
+                    ).service.occupations(
+                        new URL(context.request.url).searchParams,
+                    ),
                 ),
             ),
         healthcarePatientShow: route('GET', '/{id}')
             .input(recordInput)
-            .handler(async ({ context, input }) =>
-                ok(await (await patients(context)).show(input.params.id)),
-            ),
+            .handler(async ({ context, input }) => {
+                const { workspace, service } = await openPatients(context);
+                const shown = await service.show(
+                    resolvePatientId(
+                        context,
+                        workspace.tenantId,
+                        input.params.id,
+                    ),
+                );
+                return ok({
+                    data: withPatientToken(
+                        context,
+                        workspace.tenantId,
+                        shown.data,
+                    ),
+                });
+            }),
         healthcarePatientCreate: route('POST')
             .input(typedBody<Input>())
-            .handler(async ({ context, input }) =>
-                (await patients(context, input.body)).create(
+            .handler(async ({ context, input }) => {
+                const { workspace, service } = await openPatients(
+                    context,
+                    input.body,
+                );
+                const created = await service.create(
                     context.request,
                     input.body,
-                ),
-            ),
+                );
+                return {
+                    ...created,
+                    body: {
+                        ...created.body,
+                        data: withPatientToken(
+                            context,
+                            workspace.tenantId,
+                            created.body.data,
+                        ),
+                    },
+                };
+            }),
         healthcarePatientUpdate: route('PATCH', '/{id}')
             .input(
                 z.object({
@@ -80,13 +150,32 @@ export function patientRoutes() {
                     body: z.custom<Input>(),
                 }),
             )
-            .handler(async ({ context, input }) =>
-                (await patients(context, input.body)).update(
-                    context.request,
-                    input.params.id,
+            .handler(async ({ context, input }) => {
+                const { workspace, service } = await openPatients(
+                    context,
                     input.body,
-                ),
-            ),
+                );
+                const updated = await service.update(
+                    context.request,
+                    resolvePatientId(
+                        context,
+                        workspace.tenantId,
+                        input.params.id,
+                    ),
+                    input.body,
+                );
+                return {
+                    ...updated,
+                    body: {
+                        ...updated.body,
+                        data: withPatientToken(
+                            context,
+                            workspace.tenantId,
+                            updated.body.data,
+                        ),
+                    },
+                };
+            }),
         healthcarePatientDelete: route('DELETE', '/{id}')
             .input(
                 z.object({
@@ -94,12 +183,20 @@ export function patientRoutes() {
                     body: z.custom<{ version: number }>(),
                 }),
             )
-            .handler(async ({ context, input }) =>
-                (await patients(context, input.body)).destroy(
-                    context.request,
-                    input.params.id,
+            .handler(async ({ context, input }) => {
+                const { workspace, service } = await openPatients(
+                    context,
                     input.body,
-                ),
-            ),
+                );
+                return service.destroy(
+                    context.request,
+                    resolvePatientId(
+                        context,
+                        workspace.tenantId,
+                        input.params.id,
+                    ),
+                    input.body,
+                );
+            }),
     };
 }

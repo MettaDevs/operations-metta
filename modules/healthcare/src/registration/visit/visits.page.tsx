@@ -213,7 +213,7 @@ function VisitsPage(): ReactNode {
     const open = (row: Row) =>
         void navigate({
             to: '/healthcare/registration/visits/$visitId',
-            params: { visitId: row.id },
+            params: { visitId: row.url_token },
         });
 
     return (
@@ -266,7 +266,6 @@ function VisitsPage(): ReactNode {
                     <FilterPane
                         id={filterPanelId}
                         title="Filter"
-                        description="Hasil diperbarui otomatis saat filter diubah."
                         onClose={() => setFiltersOpen(false)}
                     >
                         <div className="p-4">

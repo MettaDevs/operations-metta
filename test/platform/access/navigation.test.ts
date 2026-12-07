@@ -41,7 +41,7 @@ const areas = [
                 items: [
                     {
                         id: 'staff',
-                        label: 'Staf',
+                        label: 'User',
                         href: '/sysadmin/access/staff',
                         permission: 'core.access.read',
                     },

@@ -473,8 +473,9 @@ export class Workspace {
             this.policy.grants.some(
                 (grant) =>
                     grant.legalEntityId === legalEntityId &&
-                    orgUnitId !== null &&
-                    grant.operatingUnitIds.includes(orgUnitId),
+                    (grant.operatingUnitIds.length === 0 ||
+                        (orgUnitId !== null &&
+                            grant.operatingUnitIds.includes(orgUnitId))),
             )
         );
     }
@@ -506,10 +507,13 @@ export class Workspace {
         if (this.policy.kind === 'all') return { clause: base, bindings };
         const clauses: string[] = [];
         for (const grant of this.policy.grants) {
-            if (!grant.legalEntityId || !grant.operatingUnitIds.length)
-                continue;
+            if (!grant.legalEntityId) continue;
             const companyPosition = start + bindings.length;
             bindings.push(grant.legalEntityId);
+            if (!grant.operatingUnitIds.length) {
+                clauses.push(`${alias}.legal_entity_id=$${companyPosition}`);
+                continue;
+            }
             const unitPositions = grant.operatingUnitIds.map((id) => {
                 const position = start + bindings.length;
                 bindings.push(id);

@@ -311,7 +311,10 @@ describe.skipIf(!process.env.DB_HOST)('examination panels per section', () => {
         expect(Object.keys(data)).toEqual([
             'id',
             'version',
+            'panel_versions',
             'anamnesis',
+            'complaint_snomed',
+            'domain_snomed',
             'history',
             'allergy',
             'status',
