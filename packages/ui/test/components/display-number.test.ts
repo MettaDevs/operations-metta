@@ -52,6 +52,24 @@ describe('numbers on screen', () => {
         for (const value of ['12500', '1.5', '1234567.8901', '-2500.25', '0'])
             expect(parseDisplayNumber(displayNumber(value))).toBe(value);
     });
+
+    test('supports en-US and en-GB grouping and decimal dot', () => {
+        expect(displayNumber('12500', 'en-US')).toBe('12,500');
+        expect(displayNumber('1.5', 'en-US')).toBe('1.5');
+        expect(displayNumber('1234567.8901', 'en-GB')).toBe('1,234,567.8901');
+        expect(parseDisplayNumber('12,500', 'en-US')).toBe('12500');
+        expect(parseDisplayNumber('1.5', 'en-US')).toBe('1.5');
+        expect(parseDisplayNumber(' 1,234,567.89 ', 'en-GB')).toBe(
+            '1234567.89',
+        );
+        expect(parseDisplayNumber('1,5', 'en-US')).toBeNull();
+        expect(parseDisplayNumber('12,50', 'en-US')).toBeNull();
+        expect(parseDisplayNumber('1.234,5', 'en-US')).toBeNull();
+        for (const value of ['12500', '1.5', '1234567.8901', '-2500.25', '0'])
+            expect(
+                parseDisplayNumber(displayNumber(value, 'en-US'), 'en-US'),
+            ).toBe(value);
+    });
 });
 
 test('money is shown at the precision of its currency, rounded half away from zero', () => {
@@ -60,4 +78,6 @@ test('money is shown at the precision of its currency, rounded half away from ze
     expect(displayAmount('843.817', 0)).toBe('844');
     expect(displayAmount('-12.345', 2)).toBe('-12,35');
     expect(displayAmount('-0.004', 2)).toBe('0,00');
+    expect(displayAmount('1234.5', 2, 'en-US')).toBe('1,234.50');
+    expect(displayAmount('1234.555', 2, 'en-GB')).toBe('1,234.56');
 });

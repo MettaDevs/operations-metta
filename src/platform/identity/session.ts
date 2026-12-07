@@ -56,6 +56,7 @@ const userSchema = z.object({
     two_factor_secret: z.string().nullable(),
     two_factor_confirmed_at: z.string().nullable(),
     sessions_revoked_epoch: z.number().nullable(),
+    language: z.enum(['id', 'en']).nullable().default(null),
     preferences: preferencesSchema,
 });
 export type SessionUser = z.infer<typeof userSchema>;
@@ -71,6 +72,7 @@ const sessionRowSchema = z.object({
     user_two_factor_secret: z.string().nullable(),
     user_two_factor_confirmed_at: z.string().nullable(),
     user_sessions_revoked_epoch: z.number().nullable(),
+    user_language: z.enum(['id', 'en']).nullable().optional(),
     user_preferences: z.unknown(),
 });
 // Setiap pembacaan pengguna sesi membawa waktu pencabutan sesinya (back-channel logout) dalam detik epoch.
@@ -282,7 +284,7 @@ export class Session {
         }
         const stored = await db.one(
             sessionRowSchema,
-            "select s.payload,s.last_activity,u.id as user_id,u.name as user_name,u.email as user_email,u.password as user_password,u.account_type as user_account_type,u.must_change_password as user_must_change_password,u.two_factor_secret as user_two_factor_secret,u.two_factor_confirmed_at as user_two_factor_confirmed_at,extract(epoch from u.sessions_revoked_at)::float8 as user_sessions_revoked_epoch,u.preferences as user_preferences from sessions s left join users u on u.id=s.user_id and u.account_type='person' where s.id=$1 limit 1",
+            "select s.payload,s.last_activity,u.id as user_id,u.name as user_name,u.email as user_email,u.password as user_password,u.account_type as user_account_type,u.must_change_password as user_must_change_password,u.two_factor_secret as user_two_factor_secret,u.two_factor_confirmed_at as user_two_factor_confirmed_at,extract(epoch from u.sessions_revoked_at)::float8 as user_sessions_revoked_epoch,u.language as user_language,u.preferences as user_preferences from sessions s left join users u on u.id=s.user_id and u.account_type='person' where s.id=$1 limit 1",
             [id],
         );
         if (
@@ -305,6 +307,7 @@ export class Session {
                           stored.user_two_factor_confirmed_at,
                       sessions_revoked_epoch:
                           stored.user_sessions_revoked_epoch,
+                      language: stored.user_language ?? null,
                       preferences: stored.user_preferences,
                   })
                 : null;

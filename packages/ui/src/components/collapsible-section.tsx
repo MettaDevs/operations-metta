@@ -2,6 +2,7 @@ import { ChevronDownIcon } from 'lucide-react';
 import { Accordion as AccordionPrimitive } from 'radix-ui';
 import * as React from 'react';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Accordion, AccordionContent, AccordionItem } from './accordion';
 
@@ -86,6 +87,7 @@ function CollapsibleSection({
     className?: string;
     children: React.ReactNode;
 }) {
+    const t = useT();
     const sections = React.useContext(SectionsContext);
     if (!sections) {
         throw new Error(
@@ -136,7 +138,11 @@ function CollapsibleSection({
                 <button
                     type="button"
                     tabIndex={-1}
-                    aria-label={`${isOpen ? 'Tutup' : 'Buka'} ${title}`}
+                    aria-label={
+                        isOpen
+                            ? t('Tutup {title}', { title })
+                            : t('Buka {title}', { title })
+                    }
                     className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
                     onClick={() => toggle(value)}
                 >

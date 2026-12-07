@@ -5,6 +5,7 @@ import {
     DocumentLineCellContext,
     useDocumentLineCell,
 } from '../document-line-context';
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Button } from './button';
 import { FieldError, FieldHint } from './field';
@@ -14,7 +15,7 @@ export function FormControl({
     children,
     hint,
     error,
-    hintLabel = 'Bantuan field',
+    hintLabel,
     className,
     ...props
 }: ComponentProps<'div'> & {
@@ -24,8 +25,10 @@ export function FormControl({
     hintLabel?: string;
     className?: string;
 }) {
+    const t = useT();
     const cell = useDocumentLineCell();
     const errorId = useId();
+    const resolvedHintLabel = hintLabel ?? t('Bantuan field');
 
     return (
         <div
@@ -54,7 +57,7 @@ export function FormControl({
                             type="button"
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={hintLabel}
+                            aria-label={resolvedHintLabel}
                         >
                             <Info aria-hidden="true" />
                         </Button>

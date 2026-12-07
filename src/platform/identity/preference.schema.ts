@@ -44,6 +44,59 @@ const preferenceFields = z.object({
         ],
         default: 'compact',
     }),
+    language: choice({
+        label: 'Bahasa',
+        options: [
+            {
+                value: 'inherit',
+                label: 'Ikuti legal entity',
+                description: 'Memakai bahasa bawaan legal entity aktif.',
+            },
+            {
+                value: 'id',
+                label: 'Bahasa Indonesia',
+                description:
+                    'Menampilkan layar, menu, dan pesan dalam bahasa Indonesia.',
+            },
+            {
+                value: 'en',
+                label: 'English',
+                description:
+                    'Menampilkan layar, menu, dan pesan dalam bahasa Inggris.',
+            },
+        ],
+        default: 'inherit',
+    }),
+    format_region: choice({
+        label: 'Format angka & tanggal',
+        options: [
+            {
+                value: 'inherit',
+                label: 'Ikuti legal entity',
+                description:
+                    'Memakai format angka, pemisah ribuan, dan kalender bawaan legal entity aktif.',
+            },
+            {
+                value: 'id-ID',
+                label: 'Indonesia (1.234,56)',
+                description:
+                    'Titik sebagai pemisah ribuan dan koma sebagai pemisah desimal.',
+            },
+            {
+                value: 'en-US',
+                label: 'English US (1,234.56)',
+                description:
+                    'Koma sebagai pemisah ribuan dan titik sebagai pemisah desimal.',
+            },
+            {
+                value: 'en-GB',
+                label: 'English UK (1,234.56)',
+                description:
+                    'Koma sebagai pemisah ribuan, titik untuk desimal, dan kalender Inggris.',
+            },
+        ],
+        default: 'inherit',
+    }),
 });
 
 export type Preferences = z.infer<typeof preferenceFields>;

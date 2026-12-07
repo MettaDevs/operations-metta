@@ -10,6 +10,7 @@ import {
     FieldSet,
 } from '@operations-metta/ui/field';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
+import { useI18n, useT } from '@operations-metta/ui/i18n';
 import { InlineLookup } from '@operations-metta/ui/inline-lookup';
 import type { LookupLoader } from '@operations-metta/ui/inline-lookup';
 import { Input } from '@operations-metta/ui/input';
@@ -332,22 +333,25 @@ function LoadState({
     retry: () => void;
     what: string;
 }) {
+    const t = useT();
+    const { formatRegion } = useI18n();
     if (loading)
         return (
             <p role="status" className="text-sm text-muted-foreground">
-                Memuat {what}…
+                {t('Memuat {what}…', { what })}
             </p>
         );
+    const capitalized = `${what.charAt(0).toLocaleUpperCase(formatRegion)}${what.slice(1)}`;
     return (
         <div className="flex flex-wrap items-center gap-3">
             <p role="alert" className="text-sm text-destructive">
                 {errorText(
                     error,
-                    `${what.charAt(0).toUpperCase()}${what.slice(1)} belum dapat dimuat.`,
+                    t('{what} belum dapat dimuat.', { what: capitalized }),
                 )}
             </p>
             <Button type="button" variant="outline" size="sm" onClick={retry}>
-                Coba lagi
+                {t('Coba lagi')}
             </Button>
         </div>
     );
@@ -355,14 +359,23 @@ function LoadState({
 
 // Nama tingkat wilayah datang dari data (`ref_country_hierarchy_levels`), termasuk tingkat dusun/banjar. Negara tanpa
 // data tingkat memakai label umum.
-const fallbackLevelNames: Record<string, string> = {
-    province: 'Provinsi / negara bagian',
-    regency: 'Kota / kabupaten',
-    district: 'Kecamatan / distrik',
-    village: 'Kelurahan / desa',
-};
+function fallbackLevelName(code: string, t: ReturnType<typeof useT>): string {
+    switch (code) {
+        case 'province':
+            return t('Provinsi / negara bagian');
+        case 'regency':
+            return t('Kota / kabupaten');
+        case 'district':
+            return t('Kecamatan / distrik');
+        case 'village':
+            return t('Kelurahan / desa');
+        default:
+            return code;
+    }
+}
 
 export function useLevelNames(countryCode: string) {
+    const t = useT();
     const levels = useQuery({
         queryKey: ['region-levels', countryCode],
         queryFn: async () =>
@@ -381,8 +394,7 @@ export function useLevelNames(countryCode: string) {
         ]),
     );
     return {
-        name: (code: string) =>
-            names.get(code) ?? fallbackLevelNames[code] ?? code,
+        name: (code: string) => names.get(code) ?? fallbackLevelName(code, t),
         has: (code: string) => names.has(code),
         loading: levels.isPending && countryCode.length === 2,
     };
@@ -436,6 +448,8 @@ function GroupOfHousesField({
     onChange: (id: string, name: string) => void;
     portalContainer: React.RefObject<HTMLElement | null>;
 }) {
+    const t = useT();
+    const { formatRegion } = useI18n();
     const [query, setQuery] = useState('');
     const loader = useCallback(
         async ({
@@ -487,8 +501,10 @@ function GroupOfHousesField({
                 )
             }
             onSearchChange={setQuery}
-            searchPlaceholder={`Cari ${label.toLocaleLowerCase()}`}
-            emptyMessage="Belum ada pilihan untuk desa ini."
+            searchPlaceholder={t('Cari {label}', {
+                label: label.toLocaleLowerCase(formatRegion),
+            })}
+            emptyMessage={t('Belum ada pilihan untuk desa ini.')}
             incremental={list}
         />
     );
@@ -511,6 +527,8 @@ function RegionFields({
     // Form yang tidak memuat kode pos, misalnya kartu pasien yang mengikuti form lamanya, menyembunyikan isiannya.
     showPostalCode?: boolean;
 }) {
+    const t = useT();
+    const { formatRegion } = useI18n();
     const levels = useLevelNames(form.country_region_code);
     const indonesia = form.country_region_code === 'ID';
     const options = {
@@ -565,7 +583,7 @@ function RegionFields({
     if (levels.loading)
         return (
             <p role="status" className="text-sm text-muted-foreground">
-                Memuat pilihan wilayah…
+                {t('Memuat pilihan wilayah…')}
             </p>
         );
     if (!indonesia)
@@ -589,7 +607,7 @@ function RegionFields({
                 {showPostalCode && (
                     <FormControl error={first(errors, 'postal_code')}>
                         <Input
-                            label="Kode pos"
+                            label={t('Kode pos')}
                             value={form.postal_code}
                             data-error-field="postal_code"
                             onChange={(event) =>
@@ -608,7 +626,7 @@ function RegionFields({
         <>
             {children.map(([field, text], index) => {
                 const level = regionFields[index]?.[2];
-                const label = level ? levels.name(level) : 'Kode pos';
+                const label = level ? levels.name(level) : t('Kode pos');
                 const query = options[field];
                 const previous = children[index - 1];
                 const parent = previous ? form[previous[0]] : 'ID';
@@ -626,7 +644,7 @@ function RegionFields({
                             (query.error
                                 ? errorText(
                                       query.error,
-                                      'Pilihan wilayah belum dapat dimuat.',
+                                      t('Pilihan wilayah belum dapat dimuat.'),
                                   )
                                 : undefined)
                         }
@@ -642,8 +660,12 @@ function RegionFields({
                                 items={items}
                                 value={form[field] || null}
                                 onValueChange={(value) => choose(index, value)}
-                                searchPlaceholder={`Cari ${label.toLocaleLowerCase()}`}
-                                emptyMessage="Belum ada pilihan."
+                                searchPlaceholder={t('Cari {label}', {
+                                    label: label.toLocaleLowerCase(
+                                        formatRegion,
+                                    ),
+                                })}
+                                emptyMessage={t('Belum ada pilihan.')}
                             />
                         </FieldSet>
                     </FormControl>
@@ -652,7 +674,9 @@ function RegionFields({
             {levels.has('group_of_houses') && (
                 <FormControl
                     error={first(errors, 'group_of_houses_id')}
-                    hint="Pilihan ini diisi di Setup alamat. Kosongkan bila tidak ada."
+                    hint={t(
+                        'Pilihan ini diisi di Setup alamat. Kosongkan bila tidak ada.',
+                    )}
                 >
                     <FieldSet
                         data-error-field="group_of_houses_id"
@@ -767,6 +791,7 @@ function LocationDialog({
         chosen: Sharable | null,
     ) => void | Promise<void>;
 }) {
+    const t = useT();
     const contentRef = useRef<HTMLDivElement>(null);
     const [initial] = useState<LocationForm>(() =>
         editing === 'new' ? blankLocation('ID') : formOf(editing),
@@ -798,7 +823,7 @@ function LocationDialog({
         try {
             await onSaved(form, chosen);
         } catch (caught) {
-            const failed = failure(caught, 'Alamat belum disimpan.');
+            const failed = failure(caught, t('Alamat belum disimpan.'));
             setErrors(failed.errors);
             setMessage(failed.message);
         } finally {
@@ -819,8 +844,8 @@ function LocationDialog({
         >
             <PageDialogContent
                 ref={contentRef}
-                title="Alamat"
-                recordTitle={form.name || 'Alamat baru'}
+                title={t('Alamat')}
+                recordTitle={form.name || t('Alamat baru')}
                 editing
                 busy={busy}
                 onEscapeKeyDown={(event) => {
@@ -851,7 +876,7 @@ function LocationDialog({
                             ) : (
                                 <Button type="submit" variant="ghost">
                                     <Check aria-hidden="true" />
-                                    Selesai
+                                    {t('Selesai')}
                                 </Button>
                             )
                         ) : (
@@ -872,18 +897,26 @@ function LocationDialog({
                     <FormErrorHeader
                         errors={errors}
                         message={message}
-                        operation="Alamat belum disimpan"
+                        operation={t('Alamat belum disimpan')}
                     />
                     <PageDialogBody className="space-y-4 py-3">
                         {sharing && (
                             <FormGrid columns={1}>
-                                <FormControl hint="Pilih alamat yang sudah tercatat bila tempatnya sama. Alamat itu dipakai bersama, jadi perubahan alamatnya berlaku untuk semua pihak yang memakainya.">
+                                <FormControl
+                                    hint={t(
+                                        'Pilih alamat yang sudah tercatat bila tempatnya sama. Alamat itu dipakai bersama, jadi perubahan alamatnya berlaku untuk semua pihak yang memakainya.',
+                                    )}
+                                >
                                     <InlineLookup
-                                        label="Pakai alamat yang sudah ada"
+                                        label={t('Pakai alamat yang sudah ada')}
                                         loadItems={loadShared}
                                         value={chosen}
-                                        placeholder="Cari nama atau alamat…"
-                                        emptyMessage="Alamat tidak ditemukan."
+                                        placeholder={t(
+                                            'Cari nama atau alamat…',
+                                        )}
+                                        emptyMessage={t(
+                                            'Alamat tidak ditemukan.',
+                                        )}
                                         getItemValue={(item) => item.id}
                                         getItemLabel={(item) => item.name}
                                         getSearchText={(item) =>
@@ -892,13 +925,13 @@ function LocationDialog({
                                         columns={[
                                             {
                                                 id: 'name',
-                                                header: 'Keterangan',
+                                                header: t('Keterangan'),
                                                 cell: (item) => item.name,
                                                 width: 180,
                                             },
                                             {
                                                 id: 'address',
-                                                header: 'Alamat',
+                                                header: t('Alamat'),
                                                 cell: (item) =>
                                                     item.formatted.replaceAll(
                                                         '\n',
@@ -924,8 +957,9 @@ function LocationDialog({
                                 {chosen && (
                                     <div className="flex flex-wrap items-center gap-3">
                                         <p className="text-sm text-muted-foreground">
-                                            Alamat ini dipakai bersama pihak
-                                            lain.
+                                            {t(
+                                                'Alamat ini dipakai bersama pihak lain.',
+                                            )}
                                         </p>
                                         <Button
                                             type="button"
@@ -943,7 +977,7 @@ function LocationDialog({
                                                 }));
                                             }}
                                         >
-                                            Tulis alamat baru
+                                            {t('Tulis alamat baru')}
                                         </Button>
                                     </div>
                                 )}
@@ -951,20 +985,23 @@ function LocationDialog({
                         )}
                         {editing !== 'new' && editing.shared_with > 0 && (
                             <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
-                                Alamat ini dipakai juga oleh{' '}
-                                {editing.shared_with} pihak lain. Perubahan
-                                alamatnya berlaku untuk semua pihak itu.
+                                {t(
+                                    'Alamat ini dipakai juga oleh {count} pihak lain. Perubahan alamatnya berlaku untuk semua pihak itu.',
+                                    { count: editing.shared_with },
+                                )}
                             </p>
                         )}
                         <FieldSet disabled={Boolean(chosen)}>
                             <FormGrid>
                                 <FormControl error={first(errors, 'name')}>
                                     <Input
-                                        label="Keterangan alamat"
+                                        label={t('Keterangan alamat')}
                                         required
                                         maxLength={120}
                                         data-error-field="name"
-                                        placeholder="Contoh: Rumah sesuai KTP"
+                                        placeholder={t(
+                                            'Contoh: Rumah sesuai KTP',
+                                        )}
                                         value={form.name}
                                         onChange={(event) =>
                                             setForm((current) => ({
@@ -978,7 +1015,7 @@ function LocationDialog({
                                     error={first(errors, 'country_region_code')}
                                 >
                                     <CountryLookup
-                                        label="Negara"
+                                        label={t('Negara')}
                                         required
                                         portalContainer={contentRef}
                                         items={countries}
@@ -1004,15 +1041,15 @@ function LocationDialog({
                                 />
                                 {(
                                     [
-                                        ['street', 'Jalan dan nomor', 250],
+                                        ['street', t('Jalan dan nomor'), 250],
                                         [
                                             'building',
-                                            'Gedung / blok / lantai',
+                                            t('Gedung / blok / lantai'),
                                             120,
                                         ],
-                                        ['rt', 'RT', 3],
-                                        ['rw', 'RW', 3],
-                                        ['postbox', 'PO Box', 60],
+                                        ['rt', t('RT'), 3],
+                                        ['rw', t('RW'), 3],
+                                        ['postbox', t('PO Box'), 60],
                                     ] as const
                                 ).map(([field, label, max]) => (
                                     <FormControl
@@ -1041,8 +1078,12 @@ function LocationDialog({
                             </FormGrid>
                         </FieldSet>
                         <FieldSet data-error-field="purposes">
-                            <FieldLegend hint="Satu alamat boleh punya beberapa keperluan, misalnya alamat KTP sekaligus rumah.">
-                                Keperluan
+                            <FieldLegend
+                                hint={t(
+                                    'Satu alamat boleh punya beberapa keperluan, misalnya alamat KTP sekaligus rumah.',
+                                )}
+                            >
+                                {t('Keperluan')}
                             </FieldLegend>
                             <div className="flex flex-wrap gap-x-5 gap-y-2">
                                 {purposes.map((purpose) => (
@@ -1099,7 +1140,7 @@ function LocationDialog({
                                     }
                                 />
                                 <FieldLabel htmlFor="location-primary">
-                                    Jadikan alamat utama
+                                    {t('Jadikan alamat utama')}
                                 </FieldLabel>
                             </Field>
                             <Field orientation="horizontal" className="w-auto">
@@ -1114,15 +1155,14 @@ function LocationDialog({
                                     }
                                 />
                                 <FieldLabel htmlFor="location-private">
-                                    Alamat privat
+                                    {t('Alamat privat')}
                                 </FieldLabel>
                             </Field>
                             {form.is_private && (
                                 <p className="text-sm text-muted-foreground">
-                                    Alamat privat dan kontak di alamat ini hanya
-                                    terlihat oleh pengguna yang diberi izin
-                                    melihat alamat privat, dan tidak ditawarkan
-                                    untuk dipakai pihak lain.
+                                    {t(
+                                        'Alamat privat dan kontak di alamat ini hanya terlihat oleh pengguna yang diberi izin melihat alamat privat, dan tidak ditawarkan untuk dipakai pihak lain.',
+                                    )}
                                 </p>
                             )}
                         </div>
@@ -1146,6 +1186,7 @@ export function PartyAddressesSection({
     canManage: boolean;
     draft?: PartyDraftDetails;
 }): ReactNode {
+    const t = useT();
     const stored = useQuery({
         queryKey: ['party-locations', owner?.kind, owner?.id],
         queryFn: async () => (await locationEndpoints(owner).list()).body,
@@ -1173,17 +1214,18 @@ export function PartyAddressesSection({
         countries.find((country) => country.code === code)?.name ?? code;
 
     const saveDraft = (form: LocationForm, chosen: Sharable | null) => {
-        if (!draft) throw new Error('Alamat ini tidak ditahan sebagai draft.');
+        if (!draft)
+            throw new Error(t('Alamat ini tidak ditahan sebagai draft.'));
         const id = editing === 'new' || !editing ? newDraftKey() : editing.id;
         const others = draft.value.locations.filter((row) => row.id !== id);
         const primary = form.is_primary || others.length === 0;
         // Pemeriksaan isian wajib yang sama dengan server, supaya kesalahan tampil sebelum party disimpan.
         const errors: Errors = {};
-        if (!chosen && !form.name.trim()) errors.name = ['Wajib diisi.'];
+        if (!chosen && !form.name.trim()) errors.name = [t('Wajib diisi.')];
         if (!form.purposes.length)
-            errors.purposes = ['Pilih minimal satu keperluan alamat.'];
+            errors.purposes = [t('Pilih minimal satu keperluan alamat.')];
         if (!chosen && !form.country_region_code)
-            errors.country_region_code = ['Pilih negara.'];
+            errors.country_region_code = [t('Pilih negara.')];
         if (Object.keys(errors).length) throw new ApiError(422, { errors });
         const value = (text: string) => text || null;
         const row: PartyLocation = {
@@ -1266,14 +1308,14 @@ export function PartyAddressesSection({
                       }
                     : locationBody(form),
             );
-            toast.success('Alamat ditambahkan.');
+            toast.success(t('Alamat ditambahkan.'));
         } else if (editing) {
             await endpoints.update(editing.id, {
                 ...locationBody(form),
                 location_id: null,
                 version: editing.version,
             });
-            toast.success('Alamat disimpan.');
+            toast.success(t('Alamat disimpan.'));
         }
         setEditing(null);
         await stored.refetch();
@@ -1281,11 +1323,15 @@ export function PartyAddressesSection({
 
     const remove = async (location: PartyLocation) => {
         const confirmed = await confirm({
-            title: `Delete alamat ${location.name}?`,
+            title: t('Delete alamat {name}?', { name: location.name }),
             description: location.is_primary
-                ? 'Ini alamat utama. Alamat tertua yang tersisa akan menjadi alamat utama.'
-                : 'Alamat ini tidak lagi tercatat untuk pihak ini. Pihak lain yang memakai alamat yang sama tidak terpengaruh.',
-            confirmLabel: 'Delete',
+                ? t(
+                      'Ini alamat utama. Alamat tertua yang tersisa akan menjadi alamat utama.',
+                  )
+                : t(
+                      'Alamat ini tidak lagi tercatat untuk pihak ini. Pihak lain yang memakai alamat yang sama tidak terpengaruh.',
+                  ),
+            confirmLabel: t('Delete'),
             destructive: true,
         });
         if (!confirmed) return;
@@ -1311,10 +1357,10 @@ export function PartyAddressesSection({
                 location.id,
                 location.version,
             );
-            toast.success('Alamat dihapus.');
+            toast.success(t('Alamat dihapus.'));
             await stored.refetch();
         } catch (caught) {
-            setFailed(errorText(caught, 'Alamat belum dihapus.'));
+            setFailed(errorText(caught, t('Alamat belum dihapus.')));
         }
     };
 
@@ -1337,10 +1383,10 @@ export function PartyAddressesSection({
                 is_primary: true,
                 is_private: location.is_private,
             });
-            toast.success('Alamat utama diganti.');
+            toast.success(t('Alamat utama diganti.'));
             await stored.refetch();
         } catch (caught) {
-            setFailed(errorText(caught, 'Alamat utama belum diganti.'));
+            setFailed(errorText(caught, t('Alamat utama belum diganti.')));
         }
     };
 
@@ -1350,7 +1396,7 @@ export function PartyAddressesSection({
                 loading={stored.isPending}
                 error={stored.error}
                 retry={() => void stored.refetch()}
-                what="alamat"
+                what={t('alamat')}
             />
         );
 
@@ -1373,8 +1419,8 @@ export function PartyAddressesSection({
             {items.length === 0 ? (
                 <Notice>
                     {canManage
-                        ? 'Belum ada alamat. Pilih Baru untuk mengisi.'
-                        : 'Belum ada alamat.'}
+                        ? t('Belum ada alamat. Pilih Baru untuk mengisi.')
+                        : t('Belum ada alamat.')}
                 </Notice>
             ) : (
                 <DataTable
@@ -1386,11 +1432,11 @@ export function PartyAddressesSection({
                     actions={
                         canManage
                             ? [
-                                  { id: 'edit', label: 'Ubah' },
-                                  { id: 'primary', label: 'Jadikan utama' },
+                                  { id: 'edit', label: t('Ubah') },
+                                  { id: 'primary', label: t('Jadikan utama') },
                                   {
                                       id: 'delete',
-                                      label: 'Delete',
+                                      label: t('Delete'),
                                       destructive: true,
                                       separatorBefore: true,
                                   },
@@ -1401,19 +1447,19 @@ export function PartyAddressesSection({
                         canManage
                             ? [
                                   ...(location.is_location_owner
-                                      ? [{ id: 'edit', label: 'Ubah' }]
+                                      ? [{ id: 'edit', label: t('Ubah') }]
                                       : []),
                                   ...(location.is_primary
                                       ? []
                                       : [
                                             {
                                                 id: 'primary',
-                                                label: 'Jadikan utama',
+                                                label: t('Jadikan utama'),
                                             },
                                         ]),
                                   {
                                       id: 'delete',
-                                      label: 'Delete',
+                                      label: t('Delete'),
                                       destructive: true,
                                       separatorBefore: true,
                                   },
@@ -1429,7 +1475,7 @@ export function PartyAddressesSection({
                     columns={[
                         {
                             id: 'name',
-                            header: 'Keterangan',
+                            header: t('Keterangan'),
                             width: 180,
                             cell: (location) => (
                                 <DataTableText>{location.name}</DataTableText>
@@ -1437,7 +1483,7 @@ export function PartyAddressesSection({
                         },
                         {
                             id: 'address',
-                            header: 'Alamat',
+                            header: t('Alamat'),
                             width: 340,
                             cell: (location) => (
                                 <DataTableText>
@@ -1450,7 +1496,7 @@ export function PartyAddressesSection({
                         },
                         {
                             id: 'purposes',
-                            header: 'Keperluan',
+                            header: t('Keperluan'),
                             width: 160,
                             cell: (location) => (
                                 <DataTableText>
@@ -1460,22 +1506,28 @@ export function PartyAddressesSection({
                         },
                         {
                             id: 'marks',
-                            header: 'Penanda',
+                            header: t('Penanda'),
                             width: 170,
                             cell: (location) => (
                                 <div className="flex flex-wrap gap-1">
                                     {location.is_primary && (
-                                        <Badge>Utama</Badge>
+                                        <Badge>{t('Utama')}</Badge>
                                     )}
                                     {location.is_private && (
-                                        <Badge variant="outline">Privat</Badge>
+                                        <Badge variant="outline">
+                                            {t('Privat')}
+                                        </Badge>
                                     )}
                                     {!location.is_location_owner && (
                                         <Badge
                                             variant="outline"
-                                            title={`Diubah lewat ${location.owner_party_name ?? 'pihak pemiliknya'}`}
+                                            title={t('Diubah lewat {owner}', {
+                                                owner:
+                                                    location.owner_party_name ??
+                                                    t('pihak pemiliknya'),
+                                            })}
                                         >
-                                            Milik pihak lain
+                                            {t('Milik pihak lain')}
                                         </Badge>
                                     )}
                                 </div>
@@ -1504,20 +1556,39 @@ export function PartyAddressesSection({
 // belum memilih, jadi pilihan ini butuh nilai sendiri.
 const PRIMARY = 'primary';
 
-const contactTypeLabel: Record<string, string> = {
-    phone: 'Telepon',
-    whatsapp: 'WhatsApp',
-    email: 'Email',
-    fax: 'Faks',
-    url: 'Laman web',
-};
-const contactValueLabel: Record<string, string> = {
-    phone: 'Nomor telepon',
-    whatsapp: 'Nomor WhatsApp',
-    email: 'Alamat email',
-    fax: 'Nomor faks',
-    url: 'Alamat laman web',
-};
+function contactTypeLabel(type: string, t: ReturnType<typeof useT>): string {
+    switch (type) {
+        case 'phone':
+            return t('Telepon');
+        case 'whatsapp':
+            return t('WhatsApp');
+        case 'email':
+            return t('Email');
+        case 'fax':
+            return t('Faks');
+        case 'url':
+            return t('Laman web');
+        default:
+            return type;
+    }
+}
+
+function contactValueLabel(type: string, t: ReturnType<typeof useT>): string {
+    switch (type) {
+        case 'phone':
+            return t('Nomor telepon');
+        case 'whatsapp':
+            return t('Nomor WhatsApp');
+        case 'email':
+            return t('Alamat email');
+        case 'fax':
+            return t('Nomor faks');
+        case 'url':
+            return t('Alamat laman web');
+        default:
+            return t('Nomor / alamat');
+    }
+}
 
 type ContactForm = {
     type: string;
@@ -1542,6 +1613,7 @@ function ContactDialog({
     onClose: () => void;
     onSaved: (form: ContactForm) => void | Promise<void>;
 }) {
+    const t = useT();
     const contentRef = useRef<HTMLDivElement>(null);
     const [initial] = useState<ContactForm>(() =>
         editing === 'new'
@@ -1577,7 +1649,7 @@ function ContactDialog({
         try {
             await onSaved(form);
         } catch (caught) {
-            const failed = failure(caught, 'Kontak belum disimpan.');
+            const failed = failure(caught, t('Kontak belum disimpan.'));
             setErrors(failed.errors);
             setMessage(failed.message);
         } finally {
@@ -1595,8 +1667,8 @@ function ContactDialog({
         >
             <PageDialogContent
                 ref={contentRef}
-                title="Kontak"
-                recordTitle={form.value || 'Kontak baru'}
+                title={t('Kontak')}
+                recordTitle={form.value || t('Kontak baru')}
                 editing
                 busy={busy}
                 onEscapeKeyDown={(event) => {
@@ -1625,7 +1697,7 @@ function ContactDialog({
                             ) : (
                                 <Button type="submit" variant="ghost">
                                     <Check aria-hidden="true" />
-                                    Selesai
+                                    {t('Selesai')}
                                 </Button>
                             )
                         ) : (
@@ -1646,7 +1718,7 @@ function ContactDialog({
                     <FormErrorHeader
                         errors={errors}
                         message={message}
-                        operation="Kontak belum disimpan"
+                        operation={t('Kontak belum disimpan')}
                     />
                     <PageDialogBody className="py-3">
                         <FormGrid>
@@ -1655,10 +1727,10 @@ function ContactDialog({
                                 data-error-field="type"
                             >
                                 <Select
-                                    label="Jenis"
+                                    label={t('Jenis')}
                                     items={types.map((type) => ({
                                         value: type,
-                                        label: contactTypeLabel[type] ?? type,
+                                        label: contactTypeLabel(type, t),
                                     }))}
                                     value={form.type || null}
                                     onValueChange={(value) =>
@@ -1668,17 +1740,14 @@ function ContactDialog({
                                             type: value,
                                         }))
                                     }
-                                    searchPlaceholder="Cari jenis"
-                                    emptyMessage="Jenis tidak ditemukan."
+                                    searchPlaceholder={t('Cari jenis')}
+                                    emptyMessage={t('Jenis tidak ditemukan.')}
                                     portalContainer={contentRef}
                                 />
                             </FormControl>
                             <FormControl error={first(errors, 'value')}>
                                 <Input
-                                    label={
-                                        contactValueLabel[form.type] ??
-                                        'Nomor / alamat'
-                                    }
+                                    label={contactValueLabel(form.type, t)}
                                     required
                                     data-error-field="value"
                                     type={
@@ -1699,10 +1768,10 @@ function ContactDialog({
                             </FormControl>
                             <FormControl error={first(errors, 'purpose')}>
                                 <Input
-                                    label="Keterangan"
+                                    label={t('Keterangan')}
                                     maxLength={30}
                                     data-error-field="purpose"
-                                    placeholder="Contoh: Pribadi"
+                                    placeholder={t('Contoh: Pribadi')}
                                     value={form.purpose}
                                     onChange={(event) =>
                                         setForm((current) => ({
@@ -1717,15 +1786,17 @@ function ContactDialog({
                                     first(errors, 'address_id') ??
                                     first(errors, 'address_key')
                                 }
-                                hint="Kontak menempel pada satu alamat. Tanpa pilihan, kontak dicatat pada alamat utama."
+                                hint={t(
+                                    'Kontak menempel pada satu alamat. Tanpa pilihan, kontak dicatat pada alamat utama.',
+                                )}
                                 data-error-field="address_id"
                             >
                                 <Select
-                                    label="Alamat"
+                                    label={t('Alamat')}
                                     items={[
                                         {
                                             value: PRIMARY,
-                                            label: 'Alamat utama',
+                                            label: t('Alamat utama'),
                                         },
                                         ...owned.map((location) => ({
                                             value: location.id,
@@ -1743,8 +1814,8 @@ function ContactDialog({
                                                     : value,
                                         }))
                                     }
-                                    searchPlaceholder="Cari alamat"
-                                    emptyMessage="Alamat tidak ditemukan."
+                                    searchPlaceholder={t('Cari alamat')}
+                                    emptyMessage={t('Alamat tidak ditemukan.')}
                                     portalContainer={contentRef}
                                 />
                             </FormControl>
@@ -1761,7 +1832,7 @@ function ContactDialog({
                                 }
                             />
                             <FieldLabel htmlFor="contact-primary">
-                                Jadikan kontak utama untuk jenis ini
+                                {t('Jadikan kontak utama untuk jenis ini')}
                             </FieldLabel>
                         </Field>
                     </PageDialogBody>
@@ -1781,6 +1852,7 @@ export function PartyContactsSection({
     canManage: boolean;
     draft?: PartyDraftDetails;
 }): ReactNode {
+    const t = useT();
     const stored = useQuery({
         queryKey: ['party-contacts', owner?.kind, owner?.id],
         queryFn: async () => (await contactEndpoints(owner).list()).body,
@@ -1803,7 +1875,8 @@ export function PartyContactsSection({
         : (storedLocations.data?.data ?? []);
 
     const saveDraft = (form: ContactForm) => {
-        if (!draft) throw new Error('Kontak ini tidak ditahan sebagai draft.');
+        if (!draft)
+            throw new Error(t('Kontak ini tidak ditahan sebagai draft.'));
         const id = editing === 'new' || !editing ? newDraftKey() : editing.id;
         const others = draft.value.contacts.filter((row) => row.id !== id);
         const primary =
@@ -1823,7 +1896,7 @@ export function PartyContactsSection({
         };
         // Pemeriksaan isian wajib yang sama dengan server, supaya kesalahan tampil sebelum party disimpan.
         if (!form.value.trim())
-            throw new ApiError(422, { errors: { value: ['Wajib diisi.'] } });
+            throw new ApiError(422, { errors: { value: [t('Wajib diisi.')] } });
         draft.onChange({
             ...draft.value,
             contacts: [
@@ -1847,13 +1920,13 @@ export function PartyContactsSection({
         };
         if (editing === 'new') {
             await endpoints.create(body);
-            toast.success('Kontak ditambahkan.');
+            toast.success(t('Kontak ditambahkan.'));
         } else if (editing) {
             await endpoints.update(editing.id, {
                 ...body,
                 version: editing.version,
             });
-            toast.success('Kontak disimpan.');
+            toast.success(t('Kontak disimpan.'));
         }
         setEditing(null);
         await stored.refetch();
@@ -1861,11 +1934,13 @@ export function PartyContactsSection({
 
     const remove = async (contact: PartyContact) => {
         const confirmed = await confirm({
-            title: `Delete kontak ${contact.value}?`,
+            title: t('Delete kontak {value}?', { value: contact.value }),
             description: contact.is_primary
-                ? 'Ini kontak utama untuk jenisnya. Kontak lain dengan jenis yang sama akan menjadi utama.'
-                : 'Kontak ini tidak lagi tercatat untuk pihak ini.',
-            confirmLabel: 'Delete',
+                ? t(
+                      'Ini kontak utama untuk jenisnya. Kontak lain dengan jenis yang sama akan menjadi utama.',
+                  )
+                : t('Kontak ini tidak lagi tercatat untuk pihak ini.'),
+            confirmLabel: t('Delete'),
             destructive: true,
         });
         if (!confirmed) return;
@@ -1885,10 +1960,10 @@ export function PartyContactsSection({
         setFailed(null);
         try {
             await contactEndpoints(owner).remove(contact.id, contact.version);
-            toast.success('Kontak dihapus.');
+            toast.success(t('Kontak dihapus.'));
             await stored.refetch();
         } catch (caught) {
-            setFailed(errorText(caught, 'Kontak belum dihapus.'));
+            setFailed(errorText(caught, t('Kontak belum dihapus.')));
         }
     };
 
@@ -1898,7 +1973,7 @@ export function PartyContactsSection({
                 loading={stored.isPending}
                 error={stored.error}
                 retry={() => void stored.refetch()}
-                what="informasi kontak"
+                what={t('informasi kontak')}
             />
         );
 
@@ -1921,8 +1996,8 @@ export function PartyContactsSection({
             {items.length === 0 ? (
                 <Notice>
                     {canManage
-                        ? 'Belum ada kontak. Pilih Baru untuk mengisi.'
-                        : 'Belum ada kontak.'}
+                        ? t('Belum ada kontak. Pilih Baru untuk mengisi.')
+                        : t('Belum ada kontak.')}
                 </Notice>
             ) : (
                 <DataTable
@@ -1934,10 +2009,10 @@ export function PartyContactsSection({
                     actions={
                         canManage
                             ? [
-                                  { id: 'edit', label: 'Ubah' },
+                                  { id: 'edit', label: t('Ubah') },
                                   {
                                       id: 'delete',
-                                      label: 'Delete',
+                                      label: t('Delete'),
                                       destructive: true,
                                       separatorBefore: true,
                                   },
@@ -1947,10 +2022,10 @@ export function PartyContactsSection({
                     getRowActions={(contact) =>
                         canManage && contact.is_location_owner
                             ? [
-                                  { id: 'edit', label: 'Ubah' },
+                                  { id: 'edit', label: t('Ubah') },
                                   {
                                       id: 'delete',
-                                      label: 'Delete',
+                                      label: t('Delete'),
                                       destructive: true,
                                       separatorBefore: true,
                                   },
@@ -1965,18 +2040,17 @@ export function PartyContactsSection({
                     columns={[
                         {
                             id: 'type',
-                            header: 'Jenis',
+                            header: t('Jenis'),
                             width: 120,
                             cell: (contact) => (
                                 <DataTableText>
-                                    {contactTypeLabel[contact.type] ??
-                                        contact.type}
+                                    {contactTypeLabel(contact.type, t)}
                                 </DataTableText>
                             ),
                         },
                         {
                             id: 'value',
-                            header: 'Nomor / alamat',
+                            header: t('Nomor / alamat'),
                             width: 240,
                             cell: (contact) => (
                                 <DataTableText>{contact.value}</DataTableText>
@@ -1984,7 +2058,7 @@ export function PartyContactsSection({
                         },
                         {
                             id: 'purpose',
-                            header: 'Keterangan',
+                            header: t('Keterangan'),
                             width: 140,
                             cell: (contact) => (
                                 <DataTableText>
@@ -1994,7 +2068,7 @@ export function PartyContactsSection({
                         },
                         {
                             id: 'address',
-                            header: 'Alamat',
+                            header: t('Alamat'),
                             width: 160,
                             cell: (contact) => (
                                 <DataTableText>
@@ -2004,10 +2078,14 @@ export function PartyContactsSection({
                         },
                         {
                             id: 'primary',
-                            header: 'Utama',
+                            header: t('Utama'),
                             width: 90,
                             cell: (contact) =>
-                                contact.is_primary ? <Badge>Utama</Badge> : '—',
+                                contact.is_primary ? (
+                                    <Badge>{t('Utama')}</Badge>
+                                ) : (
+                                    '—'
+                                ),
                         },
                     ]}
                 />

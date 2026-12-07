@@ -30,7 +30,8 @@ const organizationSql = `
                'country_code', le.country_code, 'created_at', ${isoSql('le.created_at')},
                'updated_at', ${isoSql('le.updated_at')}, 'tenant_id', le.tenant_id,
                'fiscal_calendar_id', le.fiscal_calendar_id, 'created_by_user_id', le.created_by_user_id,
-               'updated_by_user_id', le.updated_by_user_id, 'timezone', le.timezone, 'version', le.version)
+               'updated_by_user_id', le.updated_by_user_id, 'timezone', le.timezone,
+               'language', le.language, 'format_region', le.format_region, 'version', le.version)
            end as legal_entity,
            case when ou.organization_id is null then null else json_build_object(
                'organization_id', ou.organization_id, 'type', ou.type,
@@ -259,6 +260,12 @@ export class Organizations {
                         ...(data.timezone !== null
                             ? { timezone: data.timezone }
                             : {}),
+                        ...(data.language !== null
+                            ? { language: data.language }
+                            : {}),
+                        ...(data.format_region !== null
+                            ? { format_region: data.format_region }
+                            : {}),
                         created_at: stamp,
                         updated_at: stamp,
                     });
@@ -356,17 +363,34 @@ export class Organizations {
                     'update organizations set name = $1, updated_at = $2 where id = $3 and name is distinct from $1',
                     [data.name, stamp, found.id],
                 );
-                if (found.classification === 'legal_entity')
+                if (found.classification === 'legal_entity') {
+                    const sets = [
+                        'company_code = $1',
+                        'country_code = $2',
+                        'updated_at = $3',
+                    ];
+                    const params: (string | null)[] = [
+                        data.company_code,
+                        data.country_code,
+                        stamp,
+                        found.id,
+                    ];
+                    const optional = [
+                        ['timezone', data.timezone],
+                        ['language', data.language],
+                        ['format_region', data.format_region],
+                    ] as const;
+                    for (const [column, value] of optional) {
+                        if (value !== null) {
+                            params.push(value);
+                            sets.push(`${column} = $${params.length}`);
+                        }
+                    }
                     await this.db.execute(
-                        `update legal_entities set company_code = $1, country_code = $2, ${data.timezone !== null ? 'timezone = $5, ' : ''}updated_at = $3 where organization_id = $4`,
-                        [
-                            data.company_code,
-                            data.country_code,
-                            stamp,
-                            found.id,
-                            ...(data.timezone !== null ? [data.timezone] : []),
-                        ],
+                        `update legal_entities set ${sets.join(', ')} where organization_id = $4`,
+                        params,
                     );
+                }
                 // tenant_id ikut ditulis setiap kali: operating unit dari rilis CoreERP lama belum punya salinannya,
                 // dan indeks unik nomor berdiri di atasnya.
                 else

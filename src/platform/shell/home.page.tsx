@@ -4,6 +4,7 @@ import {
     EmptyHeader,
     EmptyTitle,
 } from '@operations-metta/ui/empty';
+import { useT } from '@operations-metta/ui/i18n';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect } from 'react';
@@ -15,6 +16,7 @@ import { definePage } from './page.ts';
 // Alamat awal setelah login. Tidak punya isi sendiri: pengguna langsung dibawa ke halaman awalnya (home.ts). Hanya
 // pengguna yang belum boleh membuka halaman apa pun yang tinggal di sini.
 function HomePage(): ReactNode {
+    const t = useT();
     const { data: shell } = useSuspenseQuery(shellQuery);
     const navigate = useNavigate();
     const home = homePath(shell.navigation, readLastArea(shell.auth.user.id));
@@ -25,10 +27,13 @@ function HomePage(): ReactNode {
     return (
         <Empty>
             <EmptyHeader>
-                <EmptyTitle>Belum ada halaman yang dapat Anda buka</EmptyTitle>
+                <EmptyTitle>
+                    {t('Belum ada halaman yang dapat Anda buka')}
+                </EmptyTitle>
                 <EmptyDescription>
-                    Minta pengelola aplikasi di klinik Anda memberi akses ke
-                    halaman yang Anda perlukan.
+                    {t(
+                        'Minta pengelola aplikasi di klinik Anda memberi akses ke halaman yang Anda perlukan.',
+                    )}
                 </EmptyDescription>
             </EmptyHeader>
         </Empty>

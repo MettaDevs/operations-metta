@@ -842,4 +842,76 @@ describe.skipIf(!process.env.DB_HOST)('organization directory', () => {
         };
         expect(list.data.map((item) => item.id)).not.toContain(data.id);
     });
+
+    test('legal entity language and format_region default to id/id-ID and update cleanly', async () => {
+        const defaultRes = await create({
+            classification: 'legal_entity',
+            name: 'PT Default Locale',
+            company_code: 'DEF-LOC',
+            country_code: 'ID',
+        });
+        expect(defaultRes.status).toBe(201);
+        const defaultJson = (await defaultRes.json()) as {
+            data: {
+                id: string;
+                legal_entity: { language: string; format_region: string };
+            };
+        };
+        expect(defaultJson.data.legal_entity.language).toBe('id');
+        expect(defaultJson.data.legal_entity.format_region).toBe('id-ID');
+
+        const enRes = await create({
+            classification: 'legal_entity',
+            name: 'PT Bilingual',
+            company_code: 'BI-LOC',
+            country_code: 'ID',
+            language: 'en',
+            format_region: 'en-US',
+        });
+        expect(enRes.status).toBe(201);
+        const enJson = (await enRes.json()) as {
+            data: {
+                id: string;
+                legal_entity: { language: string; format_region: string };
+            };
+        };
+        expect(enJson.data.legal_entity.language).toBe('en');
+        expect(enJson.data.legal_entity.format_region).toBe('en-US');
+
+        const patchRes = await owner.patch(
+            `/api/v1/organizations/${enJson.data.id}`,
+            {
+                version: await versionOf(enJson.data.id),
+                name: 'PT Bilingual',
+                company_code: 'BI-LOC',
+                country_code: 'ID',
+                language: 'id',
+                format_region: 'en-GB',
+            },
+        );
+        expect(patchRes.status).toBe(200);
+        const [updatedRow] = await pool.unsafe<
+            { language: string; format_region: string }[]
+        >(
+            'select language, format_region from legal_entities where organization_id = $1',
+            [enJson.data.id],
+        );
+        expect({ ...updatedRow }).toEqual({
+            language: 'id',
+            format_region: 'en-GB',
+        });
+
+        const invalidRes = await create({
+            classification: 'legal_entity',
+            name: 'PT Invalid Locale',
+            company_code: 'BAD-LOC',
+            country_code: 'ID',
+            language: 'fr',
+            format_region: 'fr-FR',
+        });
+        expect(await errors(invalidRes)).toMatchObject({
+            language: ['Pilih bahasa dari daftar.'],
+            format_region: ['Pilih format angka & tanggal dari daftar.'],
+        });
+    });
 });

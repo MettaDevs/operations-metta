@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useT } from '../i18n';
 import { Button } from './button';
 import { DataTable, DataTableText } from './data-table';
 import type { DataTableColumn, DataTableSort } from './data-table';
@@ -49,6 +50,7 @@ export function InlineLookupListDialog<T>({
     onClose: () => void;
     onDetails?: (item: T) => void;
 }) {
+    const t = useT();
     const [candidateKey, setCandidateKey] = React.useState(
         value === null ? null : getItemValue(value),
     );
@@ -69,8 +71,8 @@ export function InlineLookupListDialog<T>({
             }}
         >
             <PageDialogContent
-                title={<>Daftar lengkap — {label}</>}
-                description="Pilih satu baris, lalu tekan Pilih."
+                title={t('Daftar lengkap — {label}', { label })}
+                description={t('Pilih satu baris, lalu tekan Pilih.')}
             >
                 <PageDialogBody
                     className="flex min-h-0 flex-col"
@@ -87,11 +89,11 @@ export function InlineLookupListDialog<T>({
                                     }
                                 }}
                             >
-                                Detail
+                                {t('Detail')}
                             </Button>
                         )}
                         <Input
-                            label="Cari daftar"
+                            label={t('Cari daftar')}
                             value={search}
                             onChange={(event) =>
                                 onSearchChange(event.target.value)
@@ -111,7 +113,7 @@ export function InlineLookupListDialog<T>({
                             scrollMode="viewport"
                             emptyMessage={
                                 loading
-                                    ? 'Memuat pilihan…'
+                                    ? t('Memuat pilihan…')
                                     : error || emptyMessage
                             }
                         />
@@ -120,7 +122,7 @@ export function InlineLookupListDialog<T>({
                                 role="status"
                                 className="text-sm text-muted-foreground"
                             >
-                                Memuat pilihan…
+                                {t('Memuat pilihan…')}
                             </p>
                         )}
                         {error && (
@@ -130,7 +132,7 @@ export function InlineLookupListDialog<T>({
                             >
                                 {error}
                                 <Button variant="outline" onClick={onRetry}>
-                                    Coba lagi
+                                    {t('Coba lagi')}
                                 </Button>
                             </div>
                         )}
@@ -145,10 +147,10 @@ export function InlineLookupListDialog<T>({
                             }
                         }}
                     >
-                        Pilih
+                        {t('Pilih')}
                     </PageDialogAction>
                     <Button variant="outline" onClick={onClose}>
-                        Batal
+                        {t('Batal')}
                     </Button>
                 </PageDialogFooter>
             </PageDialogContent>
@@ -167,6 +169,8 @@ export function InlineLookupDetailsDialog<T>({
     title: string;
     onClose: () => void;
 }) {
+    const t = useT();
+
     return (
         <PageDialog
             open
@@ -177,8 +181,10 @@ export function InlineLookupDetailsDialog<T>({
             }}
         >
             <PageDialogContent
-                title={<>Detail {title}</>}
-                description="Melihat detail tidak mengubah pilihan pada field."
+                title={t('Detail {title}', { title })}
+                description={t(
+                    'Melihat detail tidak mengubah pilihan pada field.',
+                )}
             >
                 <PageDialogBody>
                     <dl className="grid gap-4 sm:grid-cols-2">
@@ -198,7 +204,7 @@ export function InlineLookupDetailsDialog<T>({
                 </PageDialogBody>
                 <PageDialogFooter>
                     <Button variant="outline" onClick={onClose}>
-                        Tutup
+                        {t('Tutup')}
                     </Button>
                 </PageDialogFooter>
             </PageDialogContent>

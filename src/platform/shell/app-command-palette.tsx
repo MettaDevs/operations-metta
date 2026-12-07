@@ -6,6 +6,7 @@ import {
     CommandItem,
     CommandList,
 } from '@operations-metta/ui/command';
+import { useT } from '@operations-metta/ui/i18n';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { ShellData } from './api.ts';
@@ -41,6 +42,7 @@ export function AppCommandPalette({
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }): ReactNode {
+    const t = useT();
     const router = useRouter();
     const navigate = useNavigate();
     const openPageOverlay = useOpenPageOverlay();
@@ -68,7 +70,7 @@ export function AppCommandPalette({
                         ...item,
                         section: `${area.label} · ${group.label}`,
                         category,
-                        categoryLabel: usageCategoryLabels[category],
+                        categoryLabel: t(usageCategoryLabels[category]),
                         icon: productIcon(area.icon),
                     };
                 }),
@@ -115,24 +117,26 @@ export function AppCommandPalette({
         <CommandDialog
             open={open}
             onOpenChange={onOpenChange}
-            title="Cari halaman"
-            description="Temukan halaman yang dapat Anda buka."
+            title={t('Cari halaman')}
+            description={t('Temukan halaman yang dapat Anda buka.')}
             className="sm:max-w-2xl"
             showCloseButton={false}
         >
             <CommandInput
-                aria-label="Cari halaman"
-                placeholder="Cari halaman…"
+                aria-label={t('Cari halaman')}
+                placeholder={t('Cari halaman…')}
             />
             <CommandList>
-                <CommandEmpty>Tidak ada halaman yang cocok.</CommandEmpty>
+                <CommandEmpty>
+                    {t('Tidak ada halaman yang cocok.')}
+                </CommandEmpty>
                 {pagesAndTasks.length > 0 && (
-                    <CommandGroup heading="Halaman & tugas">
+                    <CommandGroup heading={t('Halaman & tugas')}>
                         {pagesAndTasks.map(renderItem)}
                     </CommandGroup>
                 )}
                 {reports.length > 0 && (
-                    <CommandGroup heading="Laporan & analisis">
+                    <CommandGroup heading={t('Laporan & analisis')}>
                         {reports.map(renderItem)}
                     </CommandGroup>
                 )}

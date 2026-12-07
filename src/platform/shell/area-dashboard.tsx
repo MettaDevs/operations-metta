@@ -4,6 +4,7 @@ import {
     EmptyHeader,
     EmptyTitle,
 } from '@operations-metta/ui/empty';
+import { useT } from '@operations-metta/ui/i18n';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useLocation } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
@@ -16,20 +17,24 @@ import { areaOf } from './home.ts';
  * memasang halamannya sendiri di foldernya: Sys Admin di src/platform/dashboard/, module di src/dashboard/ module itu.
  */
 export function AreaDashboard(): ReactNode {
+    const t = useT();
     const { data: shell } = useSuspenseQuery(shellQuery);
     const pathname = useLocation({ select: (location) => location.pathname });
     const area = areaOf(shell.navigation, pathname);
     return (
         <div className="flex flex-col gap-4 p-4">
             <h1 className="text-sm font-semibold">
-                {area ? `Dashboard ${area.label}` : 'Dashboard'}
+                {area
+                    ? t('Dashboard {area}', { area: area.label })
+                    : t('Dashboard')}
             </h1>
             <Empty className="border">
                 <EmptyHeader>
-                    <EmptyTitle>Dashboard ini belum berisi</EmptyTitle>
+                    <EmptyTitle>{t('Dashboard ini belum berisi')}</EmptyTitle>
                     <EmptyDescription>
-                        Ringkasan untuk area ini belum disiapkan. Buka halaman
-                        yang Anda perlukan dari menu di kiri.
+                        {t(
+                            'Ringkasan untuk area ini belum disiapkan. Buka halaman yang Anda perlukan dari menu di kiri.',
+                        )}
                     </EmptyDescription>
                 </EmptyHeader>
             </Empty>

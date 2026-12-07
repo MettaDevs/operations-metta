@@ -1,3 +1,4 @@
+import { useT } from '@operations-metta/ui/i18n';
 import {
     PageDialog,
     PageDialogBody,
@@ -119,6 +120,15 @@ function RecordBoundary({ children }: { children: ReactNode }): ReactNode {
     );
 }
 
+function RecordErrorMessage({ error }: { error: unknown }): ReactNode {
+    const t = useT();
+    return (
+        <PageDialogBody className="py-6 text-sm text-destructive">
+            {errorText(error, t('Data ini belum dapat dibuka.'), t)}
+        </PageDialogBody>
+    );
+}
+
 // Record yang gagal dimuat, misalnya karena izinnya dicabut sejak tombolnya tampil, menampilkan pesannya di dalam
 // jendela itu saja; layar asal tetap utuh.
 class RecordErrorBoundary extends Component<
@@ -139,9 +149,7 @@ class RecordErrorBoundary extends Component<
         return this.state.error === null ? (
             this.props.children
         ) : (
-            <PageDialogBody className="py-6 text-sm text-destructive">
-                {errorText(this.state.error, 'Data ini belum dapat dibuka.')}
-            </PageDialogBody>
+            <RecordErrorMessage error={this.state.error} />
         );
     }
 }

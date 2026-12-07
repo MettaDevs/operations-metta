@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useT } from '../i18n';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -18,6 +19,7 @@ type ConfirmationOptions = {
 };
 
 export function useConfirmation() {
+    const t = useT();
     const [options, setOptions] = React.useState<ConfirmationOptions | null>(
         null,
     );
@@ -69,7 +71,7 @@ export function useConfirmation() {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel onClick={() => finish(false)}>
-                            Batal
+                            {t('Batal')}
                         </AlertDialogCancel>
                         <AlertDialogAction
                             variant={
@@ -77,7 +79,7 @@ export function useConfirmation() {
                             }
                             onClick={() => finish(true)}
                         >
-                            {options?.confirmLabel ?? 'Lanjutkan'}
+                            {options?.confirmLabel ?? t('Lanjutkan')}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

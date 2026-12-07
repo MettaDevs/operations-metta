@@ -1,5 +1,6 @@
 import { Badge } from '@operations-metta/ui/badge';
 import { Button } from '@operations-metta/ui/button';
+import { useI18n, useT } from '@operations-metta/ui/i18n';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -145,9 +146,9 @@ function assistantMessageKeyAt(items: ChatItem[], index: number): string {
     return `a:${count}`;
 }
 
-function firstNameOf(fullName: string): string {
+function firstNameOf(fullName: string, fallback: string): string {
     const trimmed = fullName.trim();
-    if (!trimmed) return 'Rekan';
+    if (!trimmed) return fallback;
     return trimmed.split(/\s+/)[0] ?? trimmed;
 }
 
@@ -577,6 +578,7 @@ function ProcessAccordion({
     startedAt?: number;
     durationMs?: number;
 }): ReactNode {
+    const t = useT();
     const [manualExpanded, setManualExpanded] = useState<boolean | null>(null);
     const expanded = manualExpanded ?? streaming;
     const [elapsed, setElapsed] = useState(0);
@@ -621,9 +623,17 @@ function ProcessAccordion({
                 >
                     {streaming
                         ? activeStep
-                            ? `Menjalankan ${activeStep.tool}… (${secs}s)`
-                            : `Sedang berpikir… (${secs}s)`
-                        : `Diproses ${secs}s · ${steps.length} langkah`}
+                            ? t('Menjalankan {tool}… ({seconds}s)', {
+                                  tool: activeStep.tool,
+                                  seconds: secs,
+                              })
+                            : t('Sedang berpikir… ({seconds}s)', {
+                                  seconds: secs,
+                              })
+                        : t('Diproses {seconds}s · {steps} langkah', {
+                              seconds: secs,
+                              steps: steps.length,
+                          })}
                 </span>
                 {steps.length > 0 &&
                     (expanded ? (
@@ -654,7 +664,7 @@ function ProcessAccordion({
                             </div>
                             {s.durationMs !== undefined && (
                                 <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                                    {s.durationMs} ms
+                                    {`${s.durationMs} ms`}
                                 </span>
                             )}
                         </div>
@@ -676,6 +686,8 @@ export function CopilotPane({
     open: boolean;
     onClose: () => void;
 }): ReactNode {
+    const t = useT();
+    const { formatRegion } = useI18n();
     const [items, setItems] = useState<ChatItem[]>([]);
     const [sessionId, setSessionId] = useState<string | null>(null);
     const [input, setInput] = useState('');
@@ -703,7 +715,7 @@ export function CopilotPane({
 
     const tenantId = shell.auth.membership?.tenant_id ?? 'default';
     const userId = shell.auth.user.id;
-    const greetingName = firstNameOf(shell.auth.user.name);
+    const greetingName = firstNameOf(shell.auth.user.name, t('Rekan'));
     const sessionStorageKey = `metta.copilot.session.${tenantId}.${userId}`;
     const [promptHabits, setPromptHabits] = useState<PromptHabitBucket[]>(() =>
         loadUserPromptHabits(tenantId, userId),
@@ -887,7 +899,7 @@ export function CopilotPane({
                 if (!sid) continue;
                 parsed.push({
                     session_id: sid,
-                    title: readString(s, 'title') || 'Percakapan baru',
+                    title: readString(s, 'title') || t('Percakapan baru'),
                     message_count: readNumber(s, 'message_count') ?? 0,
                     updated_at_epoch_s:
                         readNumber(s, 'updated_at_epoch_s') ?? 0,
@@ -897,7 +909,7 @@ export function CopilotPane({
         } catch {
             // abaikan saat layanan tidak tersedia
         }
-    }, []);
+    }, [t]);
 
     const loadSessions = useCallback(async () => {
         setLoadingSessions(true);
@@ -1185,7 +1197,7 @@ export function CopilotPane({
                 updateAssistant((cur) => ({
                     ...cur,
                     status: 'error',
-                    error: 'Layanan CoMetta sedang tidak tersedia.',
+                    error: t('Layanan CoMetta sedang tidak tersedia.'),
                 }));
                 return;
             }
@@ -1197,7 +1209,9 @@ export function CopilotPane({
                     status: 'error',
                     error:
                         detail ||
-                        `Gagal memproses permintaan (HTTP ${response.status}).`,
+                        t('Gagal memproses permintaan (HTTP {status}).', {
+                            status: response.status,
+                        }),
                 }));
                 return;
             }
@@ -1404,7 +1418,7 @@ export function CopilotPane({
                             status: 'error',
                             error:
                                 readString(ev, 'message') ||
-                                'Gagal memproses permintaan.',
+                                t('Gagal memproses permintaan.'),
                         }));
                     }
                 }
@@ -1422,7 +1436,7 @@ export function CopilotPane({
                     error:
                         err instanceof Error
                             ? err.message
-                            : 'Koneksi ke asisten AI terputus.',
+                            : t('Koneksi ke asisten AI terputus.'),
                 }));
             }
         } finally {
@@ -1682,7 +1696,7 @@ export function CopilotPane({
 
     return (
         <aside
-            aria-label="CoMetta"
+            aria-label={t('CoMetta')}
             style={{ width: `${width}px` }}
             className={cn(
                 'relative flex h-full max-w-full shrink-0 flex-col border-l bg-background',
@@ -1693,8 +1707,8 @@ export function CopilotPane({
             <div
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="Ubah lebar panel CoMetta"
-                title="Geser untuk mengubah lebar (klik ganda untuk reset)"
+                aria-label={t('Ubah lebar panel CoMetta')}
+                title={t('Geser untuk mengubah lebar (klik ganda untuk reset)')}
                 onPointerDown={startResize}
                 onDoubleClick={() => setWidth(DEFAULT_WIDTH)}
                 className={cn(
@@ -1707,12 +1721,12 @@ export function CopilotPane({
                 <div className="flex min-w-0 items-center gap-2">
                     <Sparkles className="size-4 shrink-0 text-primary" />
                     <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
-                        <span className="truncate">CoMetta</span>
+                        <span className="truncate">{t('CoMetta')}</span>
                         <Badge
                             variant="secondary"
                             className="border-0 bg-emerald-500/15 px-1.5 py-0 text-[10px] font-semibold tracking-wider text-emerald-700 dark:text-emerald-300"
                         >
-                            BETA
+                            {t('BETA')}
                         </Badge>
                     </div>
                 </div>
@@ -1722,8 +1736,8 @@ export function CopilotPane({
                             activeView === 'history' ? 'secondary' : 'ghost'
                         }
                         size="icon-sm"
-                        title="Riwayat percakapan"
-                        aria-label="Riwayat percakapan"
+                        title={t('Riwayat percakapan')}
+                        aria-label={t('Riwayat percakapan')}
                         onClick={() =>
                             setActiveView((v) =>
                                 v === 'history' ? 'chat' : 'history',
@@ -1742,8 +1756,8 @@ export function CopilotPane({
                                 }
                                 size="icon-sm"
                                 className="relative"
-                                title="Opsi lainnya"
-                                aria-label="Opsi lainnya"
+                                title={t('Opsi lainnya')}
+                                aria-label={t('Opsi lainnya')}
                             >
                                 <MoreVertical className="size-4" />
                                 {pendingMemories.length > 0 && (
@@ -1754,7 +1768,7 @@ export function CopilotPane({
                         <DropdownMenuContent align="end" className="w-56">
                             <DropdownMenuItem onClick={resetChat}>
                                 <RotateCcw className="size-3.5" />
-                                <span>Percakapan baru</span>
+                                <span>{t('Percakapan baru')}</span>
                             </DropdownMenuItem>
                             <DropdownMenuItem
                                 onClick={() =>
@@ -1765,7 +1779,7 @@ export function CopilotPane({
                             >
                                 <Brain className="size-3.5" />
                                 <span className="flex-1">
-                                    Memori &amp; Persetujuan
+                                    {t('Memori & Persetujuan')}
                                 </span>
                                 {pendingMemories.length > 0 && (
                                     <Badge
@@ -1786,7 +1800,9 @@ export function CopilotPane({
                                     <EyeOff className="size-3.5" />
                                 )}
                                 <span>
-                                    Baca layar: {readScreen ? 'Aktif' : 'Mati'}
+                                    {readScreen
+                                        ? t('Baca layar: Aktif')
+                                        : t('Baca layar: Mati')}
                                 </span>
                             </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -1797,13 +1813,13 @@ export function CopilotPane({
                         className="hidden lg:inline-flex"
                         title={
                             isExpanded
-                                ? 'Perkecil panel CoMetta'
-                                : 'Perbesar panel CoMetta'
+                                ? t('Perkecil panel CoMetta')
+                                : t('Perbesar panel CoMetta')
                         }
                         aria-label={
                             isExpanded
-                                ? 'Perkecil panel CoMetta'
-                                : 'Perbesar panel CoMetta'
+                                ? t('Perkecil panel CoMetta')
+                                : t('Perbesar panel CoMetta')
                         }
                         onClick={toggleExpand}
                     >
@@ -1812,8 +1828,8 @@ export function CopilotPane({
                     <Button
                         variant="ghost"
                         size="icon-sm"
-                        title="Tutup CoMetta (Ctrl+I)"
-                        aria-label="Tutup CoMetta"
+                        title={t('Tutup CoMetta (Ctrl+I)')}
+                        aria-label={t('Tutup CoMetta')}
                         onClick={onClose}
                     >
                         <X className="size-4" />
@@ -1826,11 +1842,12 @@ export function CopilotPane({
                     <WifiOff className="mt-0.5 size-4 shrink-0 text-destructive" />
                     <div className="min-w-0 flex-1 space-y-1.5">
                         <p className="font-medium text-foreground">
-                            CoMetta sedang tidak tersedia
+                            {t('CoMetta sedang tidak tersedia')}
                         </p>
                         <p className="text-muted-foreground">
-                            Layanan tidak merespons saat ini. Coba periksa ulang
-                            beberapa saat lagi.
+                            {t(
+                                'Layanan tidak merespons saat ini. Coba periksa ulang beberapa saat lagi.',
+                            )}
                         </p>
                         <Button
                             size="sm"
@@ -1839,7 +1856,7 @@ export function CopilotPane({
                             onClick={() => void checkHealth()}
                         >
                             <RefreshCw className="size-3" />
-                            <span>Periksa ulang</span>
+                            <span>{t('Periksa ulang')}</span>
                         </Button>
                     </div>
                 </div>
@@ -1850,11 +1867,12 @@ export function CopilotPane({
                     <div className="flex items-center justify-between gap-2">
                         <div>
                             <p className="text-xs font-semibold text-foreground">
-                                Riwayat Percakapan
+                                {t('Riwayat Percakapan')}
                             </p>
                             <p className="text-[11px] text-muted-foreground">
-                                Pilih percakapan sebelumnya untuk melihat atau
-                                melanjutkannya.
+                                {t(
+                                    'Pilih percakapan sebelumnya untuk melihat atau melanjutkannya.',
+                                )}
                             </p>
                         </div>
                         <Button
@@ -1870,14 +1888,14 @@ export function CopilotPane({
                                     loadingSessions && 'animate-spin',
                                 )}
                             />
-                            <span>Muat</span>
+                            <span>{t('Muat')}</span>
                         </Button>
                     </div>
                     {pastSessions.length === 0 ? (
                         <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
                             {loadingSessions
-                                ? 'Memuat riwayat percakapan...'
-                                : 'Belum ada riwayat percakapan tersimpan.'}
+                                ? t('Memuat riwayat percakapan...')
+                                : t('Belum ada riwayat percakapan tersimpan.')}
                         </div>
                     ) : (
                         <div className="space-y-2">
@@ -1902,15 +1920,20 @@ export function CopilotPane({
                                             {s.title}
                                         </p>
                                         <p className="mt-1 text-[11px] text-muted-foreground">
-                                            {s.message_count} pesan ·{' '}
+                                            {t('{count} pesan', {
+                                                count: s.message_count,
+                                            })}
                                             {s.updated_at_epoch_s
-                                                ? new Date(
+                                                ? ` · ${new Date(
                                                       s.updated_at_epoch_s *
                                                           1000,
-                                                  ).toLocaleString('id-ID', {
-                                                      dateStyle: 'short',
-                                                      timeStyle: 'short',
-                                                  })
+                                                  ).toLocaleString(
+                                                      formatRegion,
+                                                      {
+                                                          dateStyle: 'short',
+                                                          timeStyle: 'short',
+                                                      },
+                                                  )}`
                                                 : ''}
                                         </p>
                                     </button>
@@ -1918,8 +1941,8 @@ export function CopilotPane({
                                         size="icon-sm"
                                         variant="ghost"
                                         className="size-7 shrink-0 text-muted-foreground hover:text-destructive"
-                                        title="Hapus percakapan"
-                                        aria-label="Hapus percakapan"
+                                        title={t('Hapus percakapan')}
+                                        aria-label={t('Hapus percakapan')}
                                         disabled={
                                             sessionActionId === s.session_id
                                         }
@@ -1939,11 +1962,12 @@ export function CopilotPane({
                     <div className="flex items-center justify-between gap-2">
                         <div>
                             <p className="text-xs font-semibold text-foreground">
-                                Memori &amp; Persetujuan
+                                {t('Memori & Persetujuan')}
                             </p>
                             <p className="text-[11px] text-muted-foreground">
-                                Aturan dan preferensi yang diusulkan asisten
-                                perlu persetujuan sebelum diterapkan.
+                                {t(
+                                    'Aturan dan preferensi yang diusulkan asisten perlu persetujuan sebelum diterapkan.',
+                                )}
                             </p>
                         </div>
                         <Button
@@ -1959,19 +1983,21 @@ export function CopilotPane({
                                     loadingMemories && 'animate-spin',
                                 )}
                             />
-                            <span>Muat</span>
+                            <span>{t('Muat')}</span>
                         </Button>
                     </div>
 
                     <div className="space-y-2">
                         <div className="flex items-center justify-between">
                             <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                                Menunggu Persetujuan ({pendingMemories.length})
+                                {t('Menunggu Persetujuan ({count})', {
+                                    count: pendingMemories.length,
+                                })}
                             </span>
                         </div>
                         {pendingMemories.length === 0 ? (
                             <div className="rounded-lg border border-dashed p-3 text-center text-xs text-muted-foreground">
-                                Belum ada usulan memori baru.
+                                {t('Belum ada usulan memori baru.')}
                             </div>
                         ) : (
                             pendingMemories.map((m) => (
@@ -1985,8 +2011,8 @@ export function CopilotPane({
                                             className="text-[10px]"
                                         >
                                             {m.scope === 'tenant'
-                                                ? 'Organisasi'
-                                                : 'Pribadi'}
+                                                ? t('Organisasi')
+                                                : t('Pribadi')}
                                         </Badge>
                                         {m.category && (
                                             <span className="font-mono text-[10px] text-muted-foreground">
@@ -2010,7 +2036,7 @@ export function CopilotPane({
                                             }
                                         >
                                             <Check className="size-3" />
-                                            <span>Setujui</span>
+                                            <span>{t('Setujui')}</span>
                                         </Button>
                                         <Button
                                             size="sm"
@@ -2025,7 +2051,7 @@ export function CopilotPane({
                                             }
                                         >
                                             <X className="size-3" />
-                                            <span>Tolak</span>
+                                            <span>{t('Tolak')}</span>
                                         </Button>
                                     </div>
                                 </div>
@@ -2035,11 +2061,13 @@ export function CopilotPane({
 
                     <div className="space-y-2">
                         <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                            Memori Aktif ({approvedMemories.length})
+                            {t('Memori Aktif ({count})', {
+                                count: approvedMemories.length,
+                            })}
                         </span>
                         {approvedMemories.length === 0 ? (
                             <div className="rounded-lg border border-dashed p-3 text-center text-xs text-muted-foreground">
-                                Belum ada memori aktif.
+                                {t('Belum ada memori aktif.')}
                             </div>
                         ) : (
                             approvedMemories.map((m) => (
@@ -2054,8 +2082,8 @@ export function CopilotPane({
                                                 className="text-[10px]"
                                             >
                                                 {m.scope === 'tenant'
-                                                    ? 'Organisasi'
-                                                    : 'Pribadi'}
+                                                    ? t('Organisasi')
+                                                    : t('Pribadi')}
                                             </Badge>
                                             {m.category && (
                                                 <span className="font-mono text-[10px] text-muted-foreground">
@@ -2071,8 +2099,8 @@ export function CopilotPane({
                                         size="icon-sm"
                                         variant="ghost"
                                         className="shrink-0 text-muted-foreground hover:text-destructive"
-                                        title="Hapus memori"
-                                        aria-label="Hapus memori"
+                                        title={t('Hapus memori')}
+                                        aria-label={t('Hapus memori')}
                                         disabled={memoryActionId === m.id}
                                         onClick={() => void removeMemory(m.id)}
                                     >
@@ -2110,7 +2138,7 @@ export function CopilotPane({
                                         <History className="size-4 shrink-0 text-primary" />
                                         <div className="min-w-0 flex-1">
                                             <p className="text-xs font-medium text-primary">
-                                                Lanjutkan chat terakhir
+                                                {t('Lanjutkan chat terakhir')}
                                             </p>
                                             <p className="truncate text-xs text-foreground/85">
                                                 {latestSession.title}
@@ -2121,7 +2149,9 @@ export function CopilotPane({
                                 <div className="space-y-2.5 px-1 pt-2">
                                     <CoMettaLogo className="size-11" />
                                     <h2 className="bg-gradient-to-r from-sky-600 to-blue-600 bg-clip-text text-[22px] leading-tight font-medium tracking-tight text-transparent dark:from-sky-400 dark:to-blue-400">
-                                        Hai {greetingName}
+                                        {t('Hai {name}', {
+                                            name: greetingName,
+                                        })}
                                     </h2>
                                 </div>
                             </div>
@@ -2169,7 +2199,7 @@ export function CopilotPane({
                                                 }
                                             >
                                                 <Pencil className="size-3" />
-                                                <span>Ubah</span>
+                                                <span>{t('Ubah')}</span>
                                             </Button>
                                             <Button
                                                 variant="ghost"
@@ -2178,7 +2208,7 @@ export function CopilotPane({
                                                 onClick={() => undoFrom(idx)}
                                             >
                                                 <Undo2 className="size-3" />
-                                                <span>Urungkan</span>
+                                                <span>{t('Urungkan')}</span>
                                             </Button>
                                         </div>
                                     </>
@@ -2205,10 +2235,12 @@ export function CopilotPane({
                                                             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                                                                 <Check className="size-3.5 text-primary" />
                                                                 <span>
-                                                                    Dipilih:{' '}
-                                                                    {
-                                                                        decision.resolved
-                                                                    }
+                                                                    {t(
+                                                                        'Dipilih: {value}',
+                                                                        {
+                                                                            value: decision.resolved,
+                                                                        },
+                                                                    )}
                                                                 </span>
                                                             </div>
                                                         ) : (
@@ -2236,10 +2268,7 @@ export function CopilotPane({
                                                                             }
                                                                         >
                                                                             <span className="mr-1.5 font-mono text-muted-foreground">
-                                                                                {index +
-                                                                                    1}
-
-                                                                                .
+                                                                                {`${index + 1}.`}
                                                                             </span>
                                                                             <span>
                                                                                 {
@@ -2264,7 +2293,9 @@ export function CopilotPane({
                                                                                         .value,
                                                                                 )
                                                                             }
-                                                                            placeholder="Lainnya…"
+                                                                            placeholder={t(
+                                                                                'Lainnya…',
+                                                                            )}
                                                                             className="h-7 text-xs"
                                                                         />
                                                                         <Button
@@ -2284,7 +2315,9 @@ export function CopilotPane({
                                                                                 )
                                                                             }
                                                                         >
-                                                                            Kirim
+                                                                            {t(
+                                                                                'Kirim',
+                                                                            )}
                                                                         </Button>
                                                                     </div>
                                                                 )}
@@ -2300,7 +2333,9 @@ export function CopilotPane({
                                                 return (
                                                     <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
                                                         <p className="text-xs font-medium">
-                                                            Konfirmasi aksi:{' '}
+                                                            {t(
+                                                                'Konfirmasi aksi:',
+                                                            )}{' '}
                                                             <span className="font-mono">
                                                                 {approval.tool}
                                                             </span>
@@ -2314,11 +2349,20 @@ export function CopilotPane({
                                                         </pre>
                                                         {approval.resolved ? (
                                                             <p className="text-xs text-muted-foreground">
-                                                                Keputusan:{' '}
-                                                                {approval.resolved ===
-                                                                'approve'
-                                                                    ? 'Disetujui'
-                                                                    : 'Ditolak'}
+                                                                {t(
+                                                                    'Keputusan: {value}',
+                                                                    {
+                                                                        value:
+                                                                            approval.resolved ===
+                                                                            'approve'
+                                                                                ? t(
+                                                                                      'Disetujui',
+                                                                                  )
+                                                                                : t(
+                                                                                      'Ditolak',
+                                                                                  ),
+                                                                    },
+                                                                )}
                                                             </p>
                                                         ) : (
                                                             <div className="flex gap-2">
@@ -2333,7 +2377,9 @@ export function CopilotPane({
                                                                         )
                                                                     }
                                                                 >
-                                                                    Setujui
+                                                                    {t(
+                                                                        'Setujui',
+                                                                    )}
                                                                 </Button>
                                                                 <Button
                                                                     size="sm"
@@ -2347,7 +2393,7 @@ export function CopilotPane({
                                                                         )
                                                                     }
                                                                 >
-                                                                    Tolak
+                                                                    {t('Tolak')}
                                                                 </Button>
                                                             </div>
                                                         )}
@@ -2361,7 +2407,9 @@ export function CopilotPane({
                                                     <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                                                     <span>
                                                         {item.error ||
-                                                            'Terjadi kesalahan saat memproses permintaan.'}
+                                                            t(
+                                                                'Terjadi kesalahan saat memproses permintaan.',
+                                                            )}
                                                     </span>
                                                 </div>
                                                 <div className="flex items-center gap-1.5">
@@ -2374,7 +2422,9 @@ export function CopilotPane({
                                                         }
                                                     >
                                                         <RefreshCw className="size-3" />
-                                                        <span>Coba lagi</span>
+                                                        <span>
+                                                            {t('Coba lagi')}
+                                                        </span>
                                                     </Button>
                                                     <Button
                                                         size="sm"
@@ -2390,7 +2440,9 @@ export function CopilotPane({
                                                         }
                                                     >
                                                         <Undo2 className="size-3" />
-                                                        <span>Urungkan</span>
+                                                        <span>
+                                                            {t('Urungkan')}
+                                                        </span>
                                                     </Button>
                                                 </div>
                                             </div>
@@ -2401,7 +2453,9 @@ export function CopilotPane({
                                         {item.status === 'stopped' && (
                                             <div className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground">
                                                 <span>
-                                                    Dihentikan oleh pengguna
+                                                    {t(
+                                                        'Dihentikan oleh pengguna',
+                                                    )}
                                                 </span>
                                                 <Button
                                                     size="sm"
@@ -2412,7 +2466,9 @@ export function CopilotPane({
                                                     }
                                                 >
                                                     <RefreshCw className="size-3" />
-                                                    <span>Coba lagi</span>
+                                                    <span>
+                                                        {t('Coba lagi')}
+                                                    </span>
                                                 </Button>
                                             </div>
                                         )}
@@ -2422,11 +2478,15 @@ export function CopilotPane({
                                                 <Button
                                                     variant="ghost"
                                                     size="icon-sm"
-                                                    aria-label="Jawaban membantu"
+                                                    aria-label={t(
+                                                        'Jawaban membantu',
+                                                    )}
                                                     aria-pressed={
                                                         item.feedback === 'up'
                                                     }
-                                                    title="Bagus / membantu"
+                                                    title={t(
+                                                        'Bagus / membantu',
+                                                    )}
                                                     disabled={
                                                         !sessionId ||
                                                         feedbackPendingKey ===
@@ -2450,11 +2510,13 @@ export function CopilotPane({
                                                 <Button
                                                     variant="ghost"
                                                     size="icon-sm"
-                                                    aria-label="Jawaban kurang sesuai"
+                                                    aria-label={t(
+                                                        'Jawaban kurang sesuai',
+                                                    )}
                                                     aria-pressed={
                                                         item.feedback === 'down'
                                                     }
-                                                    title="Kurang sesuai"
+                                                    title={t('Kurang sesuai')}
                                                     disabled={
                                                         !sessionId ||
                                                         feedbackPendingKey ===
@@ -2482,8 +2544,12 @@ export function CopilotPane({
                                                         <Button
                                                             variant="ghost"
                                                             size="icon-sm"
-                                                            aria-label="Tindakan hasil"
-                                                            title="Tindakan lainnya"
+                                                            aria-label={t(
+                                                                'Tindakan hasil',
+                                                            )}
+                                                            title={t(
+                                                                'Tindakan lainnya',
+                                                            )}
                                                             className="size-7 rounded-full text-muted-foreground hover:text-foreground"
                                                         >
                                                             <MoreVertical className="size-3.5" />
@@ -2510,8 +2576,12 @@ export function CopilotPane({
                                                             <span>
                                                                 {copiedId ===
                                                                 item.id
-                                                                    ? 'Tersalin'
-                                                                    : 'Salin teks'}
+                                                                    ? t(
+                                                                          'Tersalin',
+                                                                      )
+                                                                    : t(
+                                                                          'Salin teks',
+                                                                      )}
                                                             </span>
                                                         </DropdownMenuItem>
                                                         <DropdownMenuItem
@@ -2524,25 +2594,21 @@ export function CopilotPane({
                                                         >
                                                             <RefreshCw className="size-3.5" />
                                                             <span>
-                                                                Coba lagi
+                                                                {t('Coba lagi')}
                                                             </span>
                                                         </DropdownMenuItem>
                                                         {item.usage && (
                                                             <>
                                                                 <DropdownMenuSeparator />
                                                                 <DropdownMenuLabel className="font-mono text-[10px] font-normal text-muted-foreground">
-                                                                    {
+                                                                    {`${item.usage.totalTokens} tok${
                                                                         item
                                                                             .usage
-                                                                            .totalTokens
-                                                                    }{' '}
-                                                                    tok
-                                                                    {item.usage
-                                                                        .rawCostUsd !==
-                                                                    null
-                                                                        ? ` · ${formatUsd(item.usage.rawCostUsd)}`
-                                                                        : ''}
-                                                                    {` · ${(item.usage.durationMs / 1000).toFixed(1)}s`}
+                                                                            .rawCostUsd !==
+                                                                        null
+                                                                            ? ` · ${formatUsd(item.usage.rawCostUsd)}`
+                                                                            : ''
+                                                                    } · ${(item.usage.durationMs / 1000).toFixed(1)}s`}
                                                                 </DropdownMenuLabel>
                                                             </>
                                                         )}
@@ -2575,8 +2641,8 @@ export function CopilotPane({
                                 onKeyDown={onTextareaKeyDown}
                                 placeholder={
                                     serviceStatus === 'unavailable'
-                                        ? 'CoMetta tidak tersedia…'
-                                        : 'Tulis pesan…'
+                                        ? t('CoMetta tidak tersedia…')
+                                        : t('Tulis pesan…')
                                 }
                                 disabled={serviceStatus === 'unavailable'}
                                 className="max-h-32 min-h-8 w-full resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
@@ -2587,8 +2653,8 @@ export function CopilotPane({
                                 type="button"
                                 size="icon"
                                 variant="destructive"
-                                aria-label="Hentikan respons"
-                                title="Hentikan (Stop)"
+                                aria-label={t('Hentikan respons')}
+                                title={t('Hentikan (Stop)')}
                                 onClick={stopGeneration}
                                 className="size-9 shrink-0 rounded-full"
                             >
@@ -2603,8 +2669,8 @@ export function CopilotPane({
                                     !input.trim() ||
                                     serviceStatus === 'unavailable'
                                 }
-                                aria-label="Kirim pesan"
-                                title="Kirim (Enter)"
+                                aria-label={t('Kirim pesan')}
+                                title={t('Kirim (Enter)')}
                                 className={cn(
                                     'size-9 shrink-0 rounded-full',
                                     input.trim() &&

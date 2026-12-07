@@ -216,7 +216,10 @@ Keputusan pemilik produk, 9 November 2026: harness kesetaraan hanya wajib untuk 
 ## Bahasa
 
 - **Nama di dalam kode ditulis bahasa Inggris, tanpa kecuali.** Ini berlaku untuk berkas, folder, fungsi, class, type, variabel, properti, nama route, kunci config, variabel env, nama perintah CLI, dan komponen UI. Contohnya, `siapkanLingkungan` menjadi `provisionEnvironment`.
-- Yang tetap bahasa Indonesia, dan ini disengaja: nama tabel, kolom, index, dan constraint database, teks yang dibaca pengguna di layar, alamat URL layar yang diketik operator, komentar, docs, dan pesan commit.
+- **Teks layar dan pesan pengguna mendukung dua bahasa (`id` sebagai bawaan dan `en`).** Kalimat Indonesia tetap ditulis sebagai teks sumber di `t('...')` dari `@operations-metta/ui/i18n`, bukan kunci abstrak terpisah, dengan terjemahan Inggris di katalog `packages/ui/src/locale/en.ts`, `src/platform/i18n/en.ts`, atau `modules/<module>/src/locale/en.ts`. Rinciannya di [`docs/dev/38-multi-bahasa.md`](docs/dev/38-multi-bahasa.md).
+- Yang tetap bahasa Indonesia, dan ini disengaja: nama tabel, kolom, index, dan constraint database, teks sumber layar di `t(...)`, alamat URL layar yang diketik operator, komentar, docs, dan pesan commit.
+- Setiap berkas `.tsx` baru (dan berkas yang sudah dimigrasi) membungkus teks JSX dan properti teks pengguna (`title`, `label`, `placeholder`, `description`, `emptyMessage`, `searchPlaceholder`, `confirmLabel`, `operation`, `aria-label`) dengan `t(...)`; daftar tunggu `scripts/check-ui-i18n-allowlist.json` hanya boleh menyusut, tidak ditambah. Format angka dan tanggal memakai helper locale (`displayNumber`, `displayAmount`, `formatRegion`) bukan `'id-ID'` tetap.
+- Penjaga `bun run check:i18n` memastikan setiap kunci `t('...')` tersedia di katalog `en` dengan parameter `{...}` yang cocok. Pesan `HttpFailure` diterjemahkan di batas HTTP (`src/platform/http/rpc.ts`) kecuali `/api/internal` dan `/api/integration`.
 - Kalau sebuah istilah tidak punya padanan Inggris yang jelas, pakai istilah Dynamics 365 untuk hal yang sama. Jangan mengarang terjemahan harfiah.
 - Istilah teknis yang sudah baku ditulis apa adanya, misalnya push, pull, scope, token, signing secret, webhook, endpoint, GET, POST, dan PUT. Ini berlaku di layar, pesan, kontrak, dan docs. Tulis "scope `vendors.read`", bukan "cakupan `vendors.read`". Batasnya ada di skill `operations-metta-docs`, bagian [Where the loanword boundary sits](.agents/skills/operations-metta-docs/SKILL.md#where-the-loanword-boundary-sits).
 - Teks layar untuk pengguna bisnis memakai bahasa sehari-hari yang menjelaskan tindakan atau dampaknya. Istilah internal seperti `tenant_id`, entitlement, atau nama class tidak tampil di layar itu. Pengecualiannya hanya layar yang memang untuk developer atau operator teknis.
@@ -283,6 +286,8 @@ bun run lint
 bun test
 bun run format:check
 bun run check:boundaries
+bun run check:ui
+bun run check:i18n
 ```
 
 `bun run lint` menjalankan Oxlint (`.oxlintrc.json`). Ia menolak antara lain `!` di luar test, `interface` untuk bentuk data, dan cast `as` di luar test (`as const` tetap boleh). Nilai yang belum bertipe dipersempit dengan pemeriksaan yang benar-benar memeriksanya atau di-parse schema zod, bukan di-cast. `bun install` memasang `.githooks/pre-push`, jadi push ditolak bila lint gagal, dan CI menjalankan perintah yang sama. Temuan diperbaiki di kodenya. `oxlint-disable` / `eslint-disable` hanya untuk kode yang benar tetapi tidak terlihat oleh aturannya, satu baris, dengan alasan di komentar di atasnya. Aturan di `.oxlintrc.json` tidak dilonggarkan untuk meloloskan perubahan.

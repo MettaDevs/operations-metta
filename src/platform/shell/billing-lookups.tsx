@@ -1,5 +1,6 @@
 import type { DataTableColumn } from '@operations-metta/ui/data-table';
 import { FormControl } from '@operations-metta/ui/form-control';
+import { useT } from '@operations-metta/ui/i18n';
 import { InlineLookup } from '@operations-metta/ui/inline-lookup';
 import type { ReactNode, RefObject } from 'react';
 
@@ -16,19 +17,6 @@ type BillingLookupProps = {
     portalContainer: RefObject<HTMLElement | null>;
 };
 
-const codeColumn: DataTableColumn<BillingChoice> = {
-    id: 'code',
-    header: 'Kode',
-    width: 120,
-    cell: (choice) => choice.code,
-};
-const nameColumn: DataTableColumn<BillingChoice> = {
-    id: 'name',
-    header: 'Nama',
-    width: 240,
-    cell: (choice) => choice.name,
-};
-
 function BillingLookup({
     label,
     noun,
@@ -41,7 +29,20 @@ function BillingLookup({
     field,
     portalContainer,
 }: BillingLookupProps & { label: string; noun: string }): ReactNode {
+    const t = useT();
     const coded = items.some((choice) => choice.code);
+    const codeColumn: DataTableColumn<BillingChoice> = {
+        id: 'code',
+        header: t('Kode'),
+        width: 120,
+        cell: (choice) => choice.code,
+    };
+    const nameColumn: DataTableColumn<BillingChoice> = {
+        id: 'name',
+        header: t('Nama'),
+        width: 240,
+        cell: (choice) => choice.name,
+    };
     return (
         <FormControl error={error} hint={hint} data-error-field={field}>
             <InlineLookup<BillingChoice>
@@ -56,8 +57,10 @@ function BillingLookup({
                         ? `${choice.code} · ${choice.name}`
                         : choice.name
                 }
-                placeholder={coded ? 'Cari kode atau nama…' : 'Cari nama…'}
-                emptyMessage={`${noun} tidak ditemukan.`}
+                placeholder={
+                    coded ? t('Cari kode atau nama…') : t('Cari nama…')
+                }
+                emptyMessage={t('{noun} tidak ditemukan.', { noun })}
                 portalContainer={portalContainer}
                 columns={coded ? [codeColumn, nameColumn] : [nameColumn]}
             />
@@ -66,11 +69,15 @@ function BillingLookup({
 }
 
 export function MerchantLookup(props: BillingLookupProps): ReactNode {
-    return <BillingLookup {...props} label="Merchan" noun="Merchan" />;
+    const t = useT();
+    return (
+        <BillingLookup {...props} label={t('Merchan')} noun={t('Merchan')} />
+    );
 }
 
 export function PaymentMethodLookup(
     props: BillingLookupProps & { label: string },
 ): ReactNode {
-    return <BillingLookup {...props} noun="Jenis bayar" />;
+    const t = useT();
+    return <BillingLookup {...props} noun={t('Jenis bayar')} />;
 }

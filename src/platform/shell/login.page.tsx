@@ -1,4 +1,5 @@
 import { Button } from '@operations-metta/ui/button';
+import { useT } from '@operations-metta/ui/i18n';
 import { Input } from '@operations-metta/ui/input';
 import { Spinner } from '@operations-metta/ui/spinner';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -29,15 +30,16 @@ function destination(redirect: string | undefined): string {
 // ditampilkan: lupa kata sandi, daftar, tetap masuk, passkey, dan verifikasi dua langkah. "Masuk dengan SSO" tampil
 // hanya bila SSO disetel di server dan alamat ini milik sebuah ruang kerja.
 function LoginPage(): ReactNode {
+    const t = useT();
     const { redirect, sso_error: ssoError } = route.useSearch();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [errors, setErrors] = useState<Record<string, string[]>>({});
-    const [message, setMessage] = useState<string | null>(() =>
-        ssoErrorMessage(
-            ssoError,
-            'Belum berhasil masuk dengan SSO. Silakan ulangi.',
-        ),
+    const [message, setMessage] = useState<string | null>(null);
+    const ssoMessage = ssoErrorMessage(
+        ssoError,
+        t('Belum berhasil masuk dengan SSO. Silakan ulangi.'),
+        t,
     );
     const sso = useQuery(
         orpc.ssoOptions.queryOptions({
@@ -53,7 +55,9 @@ function LoginPage(): ReactNode {
             onSuccess: async (response) => {
                 if (response.body.two_factor) {
                     setMessage(
-                        'Akun ini memakai verifikasi dua langkah, yang belum tersedia di aplikasi ini. Hubungi pengelola aplikasi.',
+                        t(
+                            'Akun ini memakai verifikasi dua langkah, yang belum tersedia di aplikasi ini. Hubungi pengelola aplikasi.',
+                        ),
                     );
                     return;
                 }
@@ -63,15 +67,18 @@ function LoginPage(): ReactNode {
             onError: (caught) => {
                 if (caught instanceof ApiError && caught.status === 422)
                     setErrors(caught.errors);
-                else setMessage(errorText(caught, 'Belum berhasil masuk.'));
+                else
+                    setMessage(
+                        errorText(caught, t('Belum berhasil masuk.'), t),
+                    );
             },
         }),
     );
 
     return (
         <AuthCard
-            title="Masuk ke akun Anda"
-            description="Gunakan email dan kata sandi akun Anda."
+            title={t('Masuk ke akun Anda')}
+            description={t('Gunakan email dan kata sandi akun Anda.')}
         >
             <form
                 noValidate
@@ -93,15 +100,15 @@ function LoginPage(): ReactNode {
             >
                 <FormErrorHeader
                     errors={errors}
-                    message={message}
-                    operation="Belum berhasil masuk"
+                    message={message ?? ssoMessage}
+                    operation={t('Belum berhasil masuk')}
                 />
                 {/* Pesan per field ditempel ringkasan di atas ke field asalnya, jadi tidak ditulis kedua kalinya. */}
                 <div className="grid gap-6">
                     <div className="grid gap-2" data-error-field="email">
                         <Input
                             id="email"
-                            label="Email"
+                            label={t('Email')}
                             type="email"
                             name="email"
                             required
@@ -112,7 +119,7 @@ function LoginPage(): ReactNode {
                     <div className="grid gap-2" data-error-field="password">
                         <PasswordInput
                             id="password"
-                            label="Kata sandi"
+                            label={t('Kata sandi')}
                             name="password"
                             required
                             autoComplete="current-password"
@@ -125,7 +132,7 @@ function LoginPage(): ReactNode {
                         data-test="login-button"
                     >
                         {login.isPending && <Spinner />}
-                        Masuk
+                        {t('Masuk')}
                     </Button>
                     {sso.data && (
                         <Button
@@ -137,7 +144,7 @@ function LoginPage(): ReactNode {
                             <a
                                 href={`/sso/start?redirect=${encodeURIComponent(destination(redirect))}`}
                             >
-                                Masuk dengan SSO
+                                {t('Masuk dengan SSO')}
                             </a>
                         </Button>
                     )}

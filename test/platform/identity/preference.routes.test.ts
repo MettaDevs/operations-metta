@@ -124,4 +124,70 @@ describe.skipIf(!process.env.DB_HOST)('user preferences', () => {
             ).status,
         ).toBe(401);
     });
+
+    test('language and format_region preferences sync users.language and validate allowed values', async () => {
+        const initial = await preferences(first);
+        expect(initial.language).toBe('inherit');
+        expect(initial.format_region).toBe('inherit');
+
+        const setEn = await first.request(
+            'PUT',
+            '/api/v1/preferences/language',
+            {
+                body: { value: 'en' },
+                headers: { 'sec-fetch-site': 'same-origin' },
+            },
+        );
+        expect(setEn.status).toBe(200);
+        const [enRow] = await pool.unsafe<{ language: string | null }[]>(
+            'select language from users where id = $1',
+            [firstUserId],
+        );
+        expect(enRow?.language).toBe('en');
+
+        const setRegion = await first.request(
+            'PUT',
+            '/api/v1/preferences/format_region',
+            {
+                body: { value: 'en-US' },
+                headers: { 'sec-fetch-site': 'same-origin' },
+            },
+        );
+        expect(setRegion.status).toBe(200);
+
+        const shellEn = await first.get('/api/v1/shell');
+        expect(shellEn.status).toBe(200);
+        expect(
+            ((await shellEn.json()) as { locale: Record<string, string> })
+                .locale,
+        ).toEqual({
+            language: 'en',
+            format_region: 'en-US',
+        });
+
+        const invalidRegion = await first.request(
+            'PUT',
+            '/api/v1/preferences/format_region',
+            {
+                body: { value: 'fr-FR' },
+                headers: { 'sec-fetch-site': 'same-origin' },
+            },
+        );
+        expect(invalidRegion.status).toBe(422);
+
+        const setInherit = await first.request(
+            'PUT',
+            '/api/v1/preferences/language',
+            {
+                body: { value: 'inherit' },
+                headers: { 'sec-fetch-site': 'same-origin' },
+            },
+        );
+        expect(setInherit.status).toBe(200);
+        const [inheritRow] = await pool.unsafe<{ language: string | null }[]>(
+            'select language from users where id = $1',
+            [firstUserId],
+        );
+        expect(inheritRow?.language).toBeNull();
+    });
 });

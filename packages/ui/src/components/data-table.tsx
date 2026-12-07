@@ -11,6 +11,7 @@ import {
 import * as React from 'react';
 import { DocumentLineCellContext } from '../document-line-context';
 import type { DocumentLinePortal } from '../document-line-context';
+import { useT } from '../i18n';
 
 import { TableScrollContext } from '../table-scroll-context';
 import { cn } from '../utils';
@@ -190,7 +191,7 @@ function DataTable<T>({
     getRowLabel,
     onRowAction,
     selection,
-    emptyMessage = 'No results.',
+    emptyMessage,
     showRowNumbers = true,
     className,
     scrollMode: requestedScrollMode,
@@ -200,12 +201,15 @@ function DataTable<T>({
     onRowClick,
     onAddRow,
     addRowMode = 'action',
-    addRowLabel = 'Tambah',
+    addRowLabel,
     sort: controlledSort,
     onSortChange,
     incremental,
     serverSort = false,
 }: DataTableProps<T>) {
+    const t = useT();
+    const resolvedEmptyMessage = emptyMessage ?? t('No results.');
+    const resolvedAddRowLabel = addRowLabel ?? t('Tambah');
     const [wrapHeaders, setWrapHeaders] = React.useState(true);
     const [frozenCount, setFrozenCount] = React.useState(0);
     const frozenLeft = (index: number) =>
@@ -403,7 +407,9 @@ function DataTable<T>({
                         variant="ghost"
                         size="icon"
                         className="size-6"
-                        aria-label={`Tindakan untuk ${getRowLabel?.(row) ?? 'baris'}`}
+                        aria-label={t('Tindakan untuk {row}', {
+                            row: getRowLabel?.(row) ?? t('baris'),
+                        })}
                         /* Membuka menu bukan mengklik baris. Tanpa ini, tabel yang memakai
              `onRowClick` ikut berpindah halaman begitu menunya dibuka, dan tindakan
              yang baru saja dipilih pengguna langsung ditimpa tujuan baris. */
@@ -514,7 +520,9 @@ function DataTable<T>({
 
                             selection.onSelectedKeysChange([...next]);
                         }}
-                        aria-label={`Pilih ${getRowLabel?.(row) ?? 'baris'}`}
+                        aria-label={t('Pilih {row}', {
+                            row: getRowLabel?.(row) ?? t('baris'),
+                        })}
                     />
                 </TableCell>
             )}
@@ -690,7 +698,7 @@ function DataTable<T>({
                                               : false
                                     }
                                     onCheckedChange={toggleAllRows}
-                                    aria-label="Pilih semua baris"
+                                    aria-label={t('Pilih semua baris')}
                                 />
                             </TableHead>
                         )}
@@ -769,7 +777,10 @@ function DataTable<T>({
                                                 onClick={() =>
                                                     toggleSort(column.id)
                                                 }
-                                                aria-label={`Sort by ${column.header}`}
+                                                aria-label={t(
+                                                    'Sort by {column}',
+                                                    { column: column.header },
+                                                )}
                                             >
                                                 <span
                                                     className={cn(
@@ -828,7 +839,12 @@ function DataTable<T>({
                                                 <DropdownMenuTrigger asChild>
                                                     <button
                                                         type="button"
-                                                        aria-label={`Menu kolom ${column.header}`}
+                                                        aria-label={t(
+                                                            'Menu kolom {column}',
+                                                            {
+                                                                column: column.header,
+                                                            },
+                                                        )}
                                                         className="absolute top-1 right-7 z-10 rounded bg-muted p-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
                                                     >
                                                         <Menu className="size-3.5" />
@@ -847,8 +863,9 @@ function DataTable<T>({
                                                                     )
                                                                 }
                                                             >
-                                                                Freeze sampai
-                                                                kolom ini
+                                                                {t(
+                                                                    'Freeze sampai kolom ini',
+                                                                )}
                                                             </DropdownMenuItem>
                                                         </>
                                                     )}{' '}
@@ -861,7 +878,9 @@ function DataTable<T>({
                                                                     )
                                                                 }
                                                             >
-                                                                Lepas freeze
+                                                                {t(
+                                                                    'Lepas freeze',
+                                                                )}
                                                             </DropdownMenuItem>
                                                         )}
                                                     {column.headerActions?.map(
@@ -902,7 +921,7 @@ function DataTable<T>({
                                                             onResetColumns?.();
                                                         }}
                                                     >
-                                                        Reset columns
+                                                        {t('Reset columns')}
                                                     </DropdownMenuItem>
                                                     {onResetFilters && (
                                                         <DropdownMenuItem
@@ -910,8 +929,9 @@ function DataTable<T>({
                                                                 onResetFilters
                                                             }
                                                         >
-                                                            Reset analysis
-                                                            filters
+                                                            {t(
+                                                                'Reset analysis filters',
+                                                            )}
                                                         </DropdownMenuItem>
                                                     )}
                                                     <DropdownMenuItem
@@ -954,8 +974,9 @@ function DataTable<T>({
                                                             );
                                                         }}
                                                     >
-                                                        Autosize all columns to
-                                                        fit
+                                                        {t(
+                                                            'Autosize all columns to fit',
+                                                        )}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem
                                                         onClick={() =>
@@ -966,8 +987,12 @@ function DataTable<T>({
                                                         }
                                                     >
                                                         {wrapHeaders
-                                                            ? 'Unwrap column headers'
-                                                            : 'Wrap column headers'}
+                                                            ? t(
+                                                                  'Unwrap column headers',
+                                                              )
+                                                            : t(
+                                                                  'Wrap column headers',
+                                                              )}
                                                     </DropdownMenuItem>
                                                 </DropdownMenuContent>
                                             </DropdownMenu>
@@ -977,7 +1002,12 @@ function DataTable<T>({
                                                 <PopoverTrigger asChild>
                                                     <button
                                                         type="button"
-                                                        aria-label={`Filter kolom ${column.header}`}
+                                                        aria-label={t(
+                                                            'Filter kolom {column}',
+                                                            {
+                                                                column: column.header,
+                                                            },
+                                                        )}
                                                         className={cn(
                                                             'absolute top-1 right-2 z-10 rounded bg-muted p-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100',
                                                             column.filterActive &&
@@ -997,8 +1027,19 @@ function DataTable<T>({
                                                 type="button"
                                                 aria-label={
                                                     nextColumn
-                                                        ? `Resize divider between ${column.header} and ${nextColumn.header}`
-                                                        : `Resize column ${column.header}`
+                                                        ? t(
+                                                              'Resize divider between {left} and {right}',
+                                                              {
+                                                                  left: column.header,
+                                                                  right: nextColumn.header,
+                                                              },
+                                                          )
+                                                        : t(
+                                                              'Resize column {column}',
+                                                              {
+                                                                  column: column.header,
+                                                              },
+                                                          )
                                                 }
                                                 className={cn(
                                                     'absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none opacity-0 outline-none group-hover:opacity-100 after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:bg-primary focus-visible:opacity-100',
@@ -1203,7 +1244,7 @@ function DataTable<T>({
                                             className="h-9 border-b bg-muted/70 px-1"
                                         >
                                             <span className="sr-only">
-                                                Tindakan
+                                                {t('Tindakan')}
                                             </span>
                                         </TableHead>
                                     )}
@@ -1215,7 +1256,7 @@ function DataTable<T>({
                                 data-column-kind="actions"
                                 className="h-9 border-b bg-muted/70 px-2 text-right"
                             >
-                                <span className="sr-only">Tindakan</span>
+                                <span className="sr-only">{t('Tindakan')}</span>
                             </TableHead>
                         )}
                     </TableRow>
@@ -1232,8 +1273,9 @@ function DataTable<T>({
                                 className="h-24 text-center text-muted-foreground"
                             >
                                 {incremental?.loading
-                                    ? 'Memuat data…'
-                                    : incremental?.error || emptyMessage}
+                                    ? t('Memuat data…')
+                                    : incremental?.error ||
+                                      resolvedEmptyMessage}
                             </TableCell>
                         </TableRow>
                     )}
@@ -1247,7 +1289,7 @@ function DataTable<T>({
                                     state={incremental}
                                     endMessage={
                                         data.length
-                                            ? 'Semua hasil sudah dimuat.'
+                                            ? t('Semua hasil sudah dimuat.')
                                             : undefined
                                     }
                                 />
@@ -1268,11 +1310,14 @@ function DataTable<T>({
                                         <button
                                             type="button"
                                             onClick={() => onAddRow(column.id)}
-                                            aria-label={`Tambah baris pada ${column.header}`}
+                                            aria-label={t(
+                                                'Tambah baris pada {column}',
+                                                { column: column.header },
+                                            )}
                                             className="h-8 w-full px-2 text-left text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                                         >
                                             {index === 0 ? (
-                                                addRowLabel
+                                                resolvedAddRowLabel
                                             ) : (
                                                 <span aria-hidden="true">
                                                     &nbsp;
@@ -1301,7 +1346,7 @@ function DataTable<T>({
                                     className="flex h-9 w-full items-center gap-2 px-3 text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                                 >
                                     <Plus className="size-3.5" />
-                                    {addRowLabel}
+                                    {resolvedAddRowLabel}
                                 </button>
                             </TableCell>
                         </TableRow>

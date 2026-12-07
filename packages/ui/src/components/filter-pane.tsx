@@ -5,6 +5,7 @@ import type {
     PointerEvent as ReactPointerEvent,
     ReactNode,
 } from 'react';
+import { useI18n } from '../i18n';
 import { cn } from '../utils';
 import { Button } from './button';
 
@@ -47,6 +48,7 @@ export function FilterPane({
     children: ReactNode;
     className?: string;
 }) {
+    const { t, formatRegion } = useI18n();
     const titleId = useId();
     const asideRef = useRef<HTMLElement>(null);
     const [width, setWidth] = useState<number>(readStoredWidth);
@@ -120,11 +122,13 @@ export function FilterPane({
                 role="separator"
                 tabIndex={0}
                 aria-orientation="vertical"
-                aria-label={`Ubah lebar panel ${title.toLocaleLowerCase('id-ID')}`}
+                aria-label={t('Ubah lebar panel {title}', {
+                    title: title.toLocaleLowerCase(formatRegion),
+                })}
                 aria-valuemin={MIN_WIDTH}
                 aria-valuemax={MAX_WIDTH}
                 aria-valuenow={width}
-                title="Geser untuk mengubah lebar (klik ganda untuk reset)"
+                title={t('Geser untuk mengubah lebar (klik ganda untuk reset)')}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
@@ -157,7 +161,9 @@ export function FilterPane({
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={`Tutup ${title.toLocaleLowerCase('id-ID')}`}
+                    aria-label={t('Tutup {title}', {
+                        title: title.toLocaleLowerCase(formatRegion),
+                    })}
                     onClick={onClose}
                 >
                     <X aria-hidden="true" />

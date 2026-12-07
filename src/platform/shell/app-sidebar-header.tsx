@@ -1,5 +1,6 @@
 import { Avatar, AvatarFallback } from '@operations-metta/ui/avatar';
 import { Button } from '@operations-metta/ui/button';
+import { useT } from '@operations-metta/ui/i18n';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -31,6 +32,7 @@ export function AppSidebarHeader({
     copilotOpen?: boolean;
     onToggleCopilot?: () => void;
 }) {
+    const t = useT();
     const [commandOpen, setCommandOpen] = useState(false);
     const { resolvedAppearance, updateAppearance } = useAppearance();
     const { auth, workspace, navigation } = shell;
@@ -59,13 +61,13 @@ export function AppSidebarHeader({
                     variant="ghost"
                     size="icon-sm"
                     className="lg:hidden"
-                    aria-label="Cari halaman"
+                    aria-label={t('Cari halaman')}
                     onClick={() => setCommandOpen(true)}
                 >
                     <Search />
                 </Button>
                 <Button variant="ghost" size="icon" asChild>
-                    <Link to="/" aria-label="Beranda" title="Beranda">
+                    <Link to="/" aria-label={t('Beranda')} title={t('Beranda')}>
                         <House />
                     </Link>
                 </Button>
@@ -73,13 +75,13 @@ export function AppSidebarHeader({
                 <Button
                     variant="outline"
                     size="sm"
-                    aria-label="Cari halaman"
+                    aria-label={t('Cari halaman')}
                     aria-keyshortcuts="Control+K Meta+K"
                     className="hidden max-w-sm min-w-32 flex-1 justify-start font-normal text-muted-foreground lg:flex"
                     onClick={() => setCommandOpen(true)}
                 >
                     <Search data-icon="inline-start" />
-                    <span>Cari halaman…</span>
+                    <span>{t('Cari halaman…')}</span>
                     <span className="ml-auto hidden sm:block">
                         <Kbd>
                             <Command />K
@@ -93,9 +95,9 @@ export function AppSidebarHeader({
                         <Button
                             variant={copilotOpen ? 'secondary' : 'ghost'}
                             size="icon"
-                            aria-label="Buka CoMetta"
+                            aria-label={t('Buka CoMetta')}
                             aria-pressed={copilotOpen}
-                            title="CoMetta (Ctrl+I)"
+                            title={t('CoMetta (Ctrl+I)')}
                             onClick={onToggleCopilot}
                         >
                             <Sparkles />
@@ -106,13 +108,13 @@ export function AppSidebarHeader({
                         size="icon"
                         aria-label={
                             resolvedAppearance === 'dark'
-                                ? 'Gunakan tema terang'
-                                : 'Gunakan tema gelap'
+                                ? t('Gunakan tema terang')
+                                : t('Gunakan tema gelap')
                         }
                         title={
                             resolvedAppearance === 'dark'
-                                ? 'Gunakan tema terang'
-                                : 'Gunakan tema gelap'
+                                ? t('Gunakan tema terang')
+                                : t('Gunakan tema gelap')
                         }
                         onClick={() =>
                             updateAppearance(
@@ -137,7 +139,7 @@ export function AppSidebarHeader({
                                 variant="ghost"
                                 size="icon"
                                 className="rounded-full"
-                                aria-label="Buka menu profil"
+                                aria-label={t('Buka menu profil')}
                                 data-test="header-profile-menu"
                             >
                                 <Avatar>

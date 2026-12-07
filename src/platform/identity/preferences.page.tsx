@@ -1,3 +1,4 @@
+import { useT } from '@operations-metta/ui/i18n';
 import { RadioCardGroup } from '@operations-metta/ui/radio-group';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
@@ -14,6 +15,7 @@ import {
 } from '../shell/index.ts';
 
 function PreferencesPage(): ReactNode {
+    const t = useT();
     const queryClient = useQueryClient();
     const { data: definitions } = useSuspenseQuery(
         orpc.preferences.queryOptions({
@@ -48,19 +50,24 @@ function PreferencesPage(): ReactNode {
                         },
                     },
             );
-            toast.success('Setelan disimpan.');
+            if (key === 'language' || key === 'format_region') {
+                await queryClient.invalidateQueries({
+                    queryKey: shellQuery.queryKey,
+                });
+            }
+            toast.success(t('Setelan disimpan.'));
         } catch (caught) {
-            setMessage(errorText(caught, 'Setelan belum disimpan.'));
+            setMessage(errorText(caught, t('Setelan belum disimpan.'), t));
         }
     };
 
     return (
         <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-            <RecordActionBar title="Setelan" />
+            <RecordActionBar title={t('Setelan')} />
             <div className="min-h-0 flex-1 overflow-y-auto p-6">
                 <FormErrorHeader
                     message={message}
-                    operation="Setelan belum disimpan"
+                    operation={t('Setelan belum disimpan')}
                 />
                 <div className="grid gap-6">
                     {definitions.map((definition) => (
@@ -73,16 +80,22 @@ function PreferencesPage(): ReactNode {
                                 id={`preference-${definition.key}`}
                                 className="text-sm font-medium"
                             >
-                                {definition.label}
+                                {t(definition.label)}
                             </h2>
                             {definition.help && (
                                 <p className="text-xs text-muted-foreground">
-                                    {definition.help}
+                                    {t(definition.help)}
                                 </p>
                             )}
                             <RadioCardGroup
                                 aria-labelledby={`preference-${definition.key}`}
-                                options={definition.options}
+                                options={definition.options.map((option) => ({
+                                    ...option,
+                                    label: t(option.label),
+                                    description: option.description
+                                        ? t(option.description)
+                                        : undefined,
+                                }))}
                                 value={values[definition.key] ?? ''}
                                 onValueChange={(value) => {
                                     if (value !== values[definition.key])

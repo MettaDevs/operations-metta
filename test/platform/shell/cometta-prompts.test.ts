@@ -16,10 +16,15 @@ function fakeShell(areas: Array<{ id: string; paths: string[] }>): ShellData {
                 id: 'u-1',
                 name: 'Metta',
                 email: 'metta@example.com',
-                preferences: { dialog_layout: 'compact' },
+                preferences: {
+                    dialog_layout: 'compact',
+                    language: 'inherit',
+                    format_region: 'inherit',
+                },
             },
             membership: null,
         },
+        locale: { language: 'id', format_region: 'id-ID' },
         workspace: {
             memberships: [],
             active_legal_entity: null,
