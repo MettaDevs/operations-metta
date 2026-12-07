@@ -35,7 +35,7 @@ import {
 // Satuan barang (Item Units of Measure di BC): satuan dasar berisi 1, lalu satuan kemasan seperti kotak atau strip
 // beserta isinya dalam satuan dasar. Dokumen boleh memakai satuan mana pun dari daftar ini.
 
-const route = getRouteApi('/_app/sysadmin/inventory/item-units');
+const route = getRouteApi('/_app/inventory/item-units');
 type Item = ApiBody<'inventoryItemList'>['data'][number];
 type ItemUnit = ApiBody<'inventoryItemUnitList'>['data'][number];
 type Unit = ApiBody<'inventoryUnitOfMeasureList'>['data'][number];
@@ -561,7 +561,8 @@ function ItemUnitsPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/item-units',
+    path: '/inventory/item-units',
+    previousPaths: ['/sysadmin/inventory/item-units'],
     layout: 'app',
     title: 'Satuan barang',
     validateSearch: searchSchema,

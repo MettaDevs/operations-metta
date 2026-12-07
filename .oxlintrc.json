@@ -1,7 +1,14 @@
 {
     "$schema": "./node_modules/oxlint/configuration_schema.json",
     "plugins": ["typescript", "react"],
-    "ignorePatterns": ["dist/**", "docs/**", "parity/**", "src/client.tsx"],
+    "ignorePatterns": [
+        ".worktrees/**",
+        ".claude/**",
+        "dist/**",
+        "docs/**",
+        "parity/**",
+        "src/client.tsx"
+    ],
     "rules": {
         "eqeqeq": ["error", "always", { "null": "ignore" }],
         "no-console": "error",

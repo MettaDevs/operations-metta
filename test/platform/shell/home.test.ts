@@ -46,6 +46,18 @@ test('the open area is found from the page address, ignoring search params in th
     ).toBeUndefined();
 });
 
+test('shared master pages stay inside the preferred area instead of jumping rails', () => {
+    const shared = '/sysadmin/address-book/vendors';
+    const sys = area('sysadmin', '/sysadmin/dashboard', shared);
+    const purchasing = area('purchasing', '/purchasing/dashboard', shared);
+    expect(areaOf([sys, purchasing], shared, 'purchasing')?.id).toBe(
+        'purchasing',
+    );
+    expect(areaOf([sys, purchasing], shared, 'sysadmin')?.id).toBe('sysadmin');
+    expect(areaOf([sys, purchasing], shared, null)?.id).toBe('sysadmin');
+    expect(areaOf([sys], shared, 'purchasing')?.id).toBe('sysadmin');
+});
+
 test('the lit menu entry is the exact address, else the deepest entry holding the page', () => {
     const list = '/healthcare/registration/visits';
     const create = '/healthcare/registration/visits/new';

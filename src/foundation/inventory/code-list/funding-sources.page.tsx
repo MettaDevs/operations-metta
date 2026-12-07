@@ -7,7 +7,7 @@ import { CodeListScreen, type CodeListSource } from './code-list-screen.tsx';
 // Sumber dana (mSumberDana sistem lama), misalnya APBD atau BLUD: dicatat per baris penerimaan dan melekat pada stok
 // yang masuk.
 
-const route = getRouteApi('/_app/sysadmin/inventory/funding-sources');
+const route = getRouteApi('/_app/inventory/funding-sources');
 
 const fundingSources: CodeListSource = {
     title: 'Sumber dana',
@@ -41,9 +41,11 @@ function FundingSourcesPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/funding-sources',
+    path: '/inventory/funding-sources',
+    previousPaths: ['/sysadmin/inventory/funding-sources'],
     layout: 'app',
     title: 'Sumber dana',
+    usageCategory: 'list',
     validateSearch: z.object({ q: z.string().max(200).optional() }),
     component: FundingSourcesPage,
 });

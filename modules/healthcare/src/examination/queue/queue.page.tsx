@@ -1106,6 +1106,7 @@ export const page = definePage({
     path: '/healthcare/examination/queue',
     layout: 'app',
     title: 'Antrean poli',
+    usageCategory: 'task',
     validateSearch: searchSchema,
     component: QueuePage,
 });

@@ -75,6 +75,7 @@ import { page as foundationInventoryCodeListFundingSourcesPage } from './foundat
 import { page as foundationInventoryCodeListProcurementProgramsPage } from './foundation/inventory/code-list/procurement-programs.page.tsx';
 import { page as foundationInventoryCodeListReasonCodesPage } from './foundation/inventory/code-list/reason-codes.page.tsx';
 import { page as foundationInventoryCodeListUnitsOfMeasurePage } from './foundation/inventory/code-list/units-of-measure.page.tsx';
+import { page as foundationInventoryDashboardDashboardPage } from './foundation/inventory/dashboard/dashboard.page.tsx';
 import { page as foundationInventoryInventoryPeriodInventoryPeriodsPage } from './foundation/inventory/inventory-period/inventory-periods.page.tsx';
 import { page as foundationInventoryItemCategoryItemCategoriesPage } from './foundation/inventory/item-category/item-categories.page.tsx';
 import { page as foundationInventoryItemLedgerItemLedgerEntriesPage } from './foundation/inventory/item-ledger/item-ledger-entries.page.tsx';
@@ -95,6 +96,7 @@ import {
 import { page as foundationNumberSequenceNumberSequencesPage } from './foundation/number-sequence/number-sequences.page.tsx';
 import { page as foundationPricingChargeComponentChargeComponentsPage } from './foundation/pricing/charge-component/charge-components.page.tsx';
 import { page as foundationPricingPriceGroupPriceGroupsPage } from './foundation/pricing/price-group/price-groups.page.tsx';
+import { page as foundationPurchasingDashboardDashboardPage } from './foundation/purchasing/dashboard/dashboard.page.tsx';
 import { page as foundationPurchasingPaymentTermsPaymentTermsPage } from './foundation/purchasing/payment-terms/payment-terms.page.tsx';
 import {
     page as foundationPurchasingPurchaseCreditMemoPurchaseCreditMemosPage,
@@ -155,6 +157,8 @@ const modulesHealthcareSrcClinicalClusterClustersRoute = createRoute({
         modulesHealthcareSrcClinicalClusterClustersPage.validateSearch,
     staticData: {
         title: modulesHealthcareSrcClinicalClusterClustersPage.title,
+        usageCategory:
+            modulesHealthcareSrcClinicalClusterClustersPage.usageCategory,
     },
 });
 
@@ -168,6 +172,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceBenefitLimitCategoriesRoute 
             modulesHealthcareSrcClinicalDiagnosisReferenceBenefitLimitCategoriesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceBenefitLimitCategoriesPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceBenefitLimitCategoriesPage.usageCategory,
         },
     });
 
@@ -181,6 +187,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceCareClassesRoute =
             modulesHealthcareSrcClinicalDiagnosisReferenceCareClassesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceCareClassesPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceCareClassesPage.usageCategory,
         },
     });
 
@@ -194,6 +202,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceChronicDiseasesRoute =
             modulesHealthcareSrcClinicalDiagnosisReferenceChronicDiseasesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceChronicDiseasesPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceChronicDiseasesPage.usageCategory,
         },
     });
 
@@ -207,6 +217,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceDiagnosisCasesRoute =
             modulesHealthcareSrcClinicalDiagnosisReferenceDiagnosisCasesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceDiagnosisCasesPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceDiagnosisCasesPage.usageCategory,
         },
     });
 
@@ -220,6 +232,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceDiagnosisTypesRoute =
             modulesHealthcareSrcClinicalDiagnosisReferenceDiagnosisTypesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceDiagnosisTypesPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceDiagnosisTypesPage.usageCategory,
         },
     });
 
@@ -233,6 +247,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceDischargeConditionsRoute =
             modulesHealthcareSrcClinicalDiagnosisReferenceDischargeConditionsPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceDischargeConditionsPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceDischargeConditionsPage.usageCategory,
         },
     });
 
@@ -246,6 +262,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceDischargeStatusesRoute =
             modulesHealthcareSrcClinicalDiagnosisReferenceDischargeStatusesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceDischargeStatusesPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceDischargeStatusesPage.usageCategory,
         },
     });
 
@@ -259,6 +277,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceDosageFormsRoute =
             modulesHealthcareSrcClinicalDiagnosisReferenceDosageFormsPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceDosageFormsPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceDosageFormsPage.usageCategory,
         },
     });
 
@@ -272,6 +292,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceMedicationRoutesRoute =
             modulesHealthcareSrcClinicalDiagnosisReferenceMedicationRoutesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceMedicationRoutesPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceMedicationRoutesPage.usageCategory,
         },
     });
 
@@ -285,6 +307,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceOperationCategoriesRoute =
             modulesHealthcareSrcClinicalDiagnosisReferenceOperationCategoriesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceOperationCategoriesPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceOperationCategoriesPage.usageCategory,
         },
     });
 
@@ -298,6 +322,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferencePrognosesRoute =
             modulesHealthcareSrcClinicalDiagnosisReferencePrognosesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferencePrognosesPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferencePrognosesPage.usageCategory,
         },
     });
 
@@ -311,6 +337,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceSupportingDevicesRoute =
             modulesHealthcareSrcClinicalDiagnosisReferenceSupportingDevicesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceSupportingDevicesPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceSupportingDevicesPage.usageCategory,
         },
     });
 
@@ -324,6 +352,8 @@ const modulesHealthcareSrcClinicalDiagnosisReferenceUsageInstructionsRoute =
             modulesHealthcareSrcClinicalDiagnosisReferenceUsageInstructionsPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalDiagnosisReferenceUsageInstructionsPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalDiagnosisReferenceUsageInstructionsPage.usageCategory,
         },
     });
 
@@ -332,7 +362,10 @@ const modulesHealthcareSrcClinicalDrugDrugsRoute = createRoute({
     path: modulesHealthcareSrcClinicalDrugDrugsPage.path,
     component: modulesHealthcareSrcClinicalDrugDrugsPage.component,
     validateSearch: modulesHealthcareSrcClinicalDrugDrugsPage.validateSearch,
-    staticData: { title: modulesHealthcareSrcClinicalDrugDrugsPage.title },
+    staticData: {
+        title: modulesHealthcareSrcClinicalDrugDrugsPage.title,
+        usageCategory: modulesHealthcareSrcClinicalDrugDrugsPage.usageCategory,
+    },
 });
 
 const modulesHealthcareSrcClinicalIcd10Icd10Route = createRoute({
@@ -340,7 +373,10 @@ const modulesHealthcareSrcClinicalIcd10Icd10Route = createRoute({
     path: modulesHealthcareSrcClinicalIcd10Icd10Page.path,
     component: modulesHealthcareSrcClinicalIcd10Icd10Page.component,
     validateSearch: modulesHealthcareSrcClinicalIcd10Icd10Page.validateSearch,
-    staticData: { title: modulesHealthcareSrcClinicalIcd10Icd10Page.title },
+    staticData: {
+        title: modulesHealthcareSrcClinicalIcd10Icd10Page.title,
+        usageCategory: modulesHealthcareSrcClinicalIcd10Icd10Page.usageCategory,
+    },
 });
 
 const modulesHealthcareSrcClinicalLifeCycleLifeCyclesRoute = createRoute({
@@ -351,6 +387,8 @@ const modulesHealthcareSrcClinicalLifeCycleLifeCyclesRoute = createRoute({
         modulesHealthcareSrcClinicalLifeCycleLifeCyclesPage.validateSearch,
     staticData: {
         title: modulesHealthcareSrcClinicalLifeCycleLifeCyclesPage.title,
+        usageCategory:
+            modulesHealthcareSrcClinicalLifeCycleLifeCyclesPage.usageCategory,
     },
 });
 
@@ -364,6 +402,8 @@ const modulesHealthcareSrcClinicalProcedureCategoryProcedureCategoriesRoute =
             modulesHealthcareSrcClinicalProcedureCategoryProcedureCategoriesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalProcedureCategoryProcedureCategoriesPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalProcedureCategoryProcedureCategoriesPage.usageCategory,
         },
     });
 
@@ -377,6 +417,8 @@ const modulesHealthcareSrcClinicalProcedureGroupProcedureGroupsRoute =
             modulesHealthcareSrcClinicalProcedureGroupProcedureGroupsPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcClinicalProcedureGroupProcedureGroupsPage.title,
+            usageCategory:
+                modulesHealthcareSrcClinicalProcedureGroupProcedureGroupsPage.usageCategory,
         },
     });
 
@@ -388,6 +430,8 @@ const modulesHealthcareSrcClinicalProcedureProceduresRoute = createRoute({
         modulesHealthcareSrcClinicalProcedureProceduresPage.validateSearch,
     staticData: {
         title: modulesHealthcareSrcClinicalProcedureProceduresPage.title,
+        usageCategory:
+            modulesHealthcareSrcClinicalProcedureProceduresPage.usageCategory,
     },
 });
 
@@ -399,6 +443,8 @@ const modulesHealthcareSrcCoverageGuarantorGuarantorsRoute = createRoute({
         modulesHealthcareSrcCoverageGuarantorGuarantorsPage.validateSearch,
     staticData: {
         title: modulesHealthcareSrcCoverageGuarantorGuarantorsPage.title,
+        usageCategory:
+            modulesHealthcareSrcCoverageGuarantorGuarantorsPage.usageCategory,
     },
 });
 
@@ -411,6 +457,8 @@ const modulesHealthcareSrcCoveragePatientTypePatientTypesRoute = createRoute({
         modulesHealthcareSrcCoveragePatientTypePatientTypesPage.validateSearch,
     staticData: {
         title: modulesHealthcareSrcCoveragePatientTypePatientTypesPage.title,
+        usageCategory:
+            modulesHealthcareSrcCoveragePatientTypePatientTypesPage.usageCategory,
     },
 });
 
@@ -418,7 +466,10 @@ const modulesHealthcareSrcDashboardDashboardRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: modulesHealthcareSrcDashboardDashboardPage.path,
     component: modulesHealthcareSrcDashboardDashboardPage.component,
-    staticData: { title: modulesHealthcareSrcDashboardDashboardPage.title },
+    staticData: {
+        title: modulesHealthcareSrcDashboardDashboardPage.title,
+        usageCategory: modulesHealthcareSrcDashboardDashboardPage.usageCategory,
+    },
 });
 
 const modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectRoute =
@@ -429,6 +480,8 @@ const modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectRoute =
             modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectPage.component,
         staticData: {
             title: modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectPage.title,
+            usageCategory:
+                modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectPage.usageCategory,
         },
     });
 
@@ -440,6 +493,8 @@ const modulesHealthcareSrcExaminationQueueExaminationRedirectRoute =
             modulesHealthcareSrcExaminationQueueExaminationRedirectPage.component,
         staticData: {
             title: modulesHealthcareSrcExaminationQueueExaminationRedirectPage.title,
+            usageCategory:
+                modulesHealthcareSrcExaminationQueueExaminationRedirectPage.usageCategory,
         },
     });
 
@@ -449,6 +504,8 @@ const modulesHealthcareSrcExaminationQueueExaminationRoute = createRoute({
     component: modulesHealthcareSrcExaminationQueueExaminationPage.component,
     staticData: {
         title: modulesHealthcareSrcExaminationQueueExaminationPage.title,
+        usageCategory:
+            modulesHealthcareSrcExaminationQueueExaminationPage.usageCategory,
     },
 });
 
@@ -458,7 +515,11 @@ const modulesHealthcareSrcExaminationQueueQueueRoute = createRoute({
     component: modulesHealthcareSrcExaminationQueueQueuePage.component,
     validateSearch:
         modulesHealthcareSrcExaminationQueueQueuePage.validateSearch,
-    staticData: { title: modulesHealthcareSrcExaminationQueueQueuePage.title },
+    staticData: {
+        title: modulesHealthcareSrcExaminationQueueQueuePage.title,
+        usageCategory:
+            modulesHealthcareSrcExaminationQueueQueuePage.usageCategory,
+    },
 });
 
 const modulesHealthcareSrcPatientPatientPatientsRoute = createRoute({
@@ -467,7 +528,11 @@ const modulesHealthcareSrcPatientPatientPatientsRoute = createRoute({
     component: modulesHealthcareSrcPatientPatientPatientsPage.component,
     validateSearch:
         modulesHealthcareSrcPatientPatientPatientsPage.validateSearch,
-    staticData: { title: modulesHealthcareSrcPatientPatientPatientsPage.title },
+    staticData: {
+        title: modulesHealthcareSrcPatientPatientPatientsPage.title,
+        usageCategory:
+            modulesHealthcareSrcPatientPatientPatientsPage.usageCategory,
+    },
 });
 
 const modulesHealthcareSrcPractitionerPractitionerPractitionersRoute =
@@ -480,6 +545,8 @@ const modulesHealthcareSrcPractitionerPractitionerPractitionersRoute =
             modulesHealthcareSrcPractitionerPractitionerPractitionersPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcPractitionerPractitionerPractitionersPage.title,
+            usageCategory:
+                modulesHealthcareSrcPractitionerPractitionerPractitionersPage.usageCategory,
         },
     });
 
@@ -492,6 +559,8 @@ const modulesHealthcareSrcPractitionerProfessionProfessionsRoute = createRoute({
         modulesHealthcareSrcPractitionerProfessionProfessionsPage.validateSearch,
     staticData: {
         title: modulesHealthcareSrcPractitionerProfessionProfessionsPage.title,
+        usageCategory:
+            modulesHealthcareSrcPractitionerProfessionProfessionsPage.usageCategory,
     },
 });
 
@@ -504,6 +573,8 @@ const modulesHealthcareSrcPractitionerSpecialtySpecialtiesRoute = createRoute({
         modulesHealthcareSrcPractitionerSpecialtySpecialtiesPage.validateSearch,
     staticData: {
         title: modulesHealthcareSrcPractitionerSpecialtySpecialtiesPage.title,
+        usageCategory:
+            modulesHealthcareSrcPractitionerSpecialtySpecialtiesPage.usageCategory,
     },
 });
 
@@ -515,6 +586,8 @@ const modulesHealthcareSrcRegistrationVisitVisitNewRoute = createRoute({
         modulesHealthcareSrcRegistrationVisitVisitNewPage.validateSearch,
     staticData: {
         title: modulesHealthcareSrcRegistrationVisitVisitNewPage.title,
+        usageCategory:
+            modulesHealthcareSrcRegistrationVisitVisitNewPage.usageCategory,
     },
 });
 
@@ -524,7 +597,11 @@ const modulesHealthcareSrcRegistrationVisitVisitRoute = createRoute({
     component: modulesHealthcareSrcRegistrationVisitVisitPage.component,
     validateSearch:
         modulesHealthcareSrcRegistrationVisitVisitPage.validateSearch,
-    staticData: { title: modulesHealthcareSrcRegistrationVisitVisitPage.title },
+    staticData: {
+        title: modulesHealthcareSrcRegistrationVisitVisitPage.title,
+        usageCategory:
+            modulesHealthcareSrcRegistrationVisitVisitPage.usageCategory,
+    },
 });
 
 const modulesHealthcareSrcRegistrationVisitVisitsRoute = createRoute({
@@ -535,6 +612,8 @@ const modulesHealthcareSrcRegistrationVisitVisitsRoute = createRoute({
         modulesHealthcareSrcRegistrationVisitVisitsPage.validateSearch,
     staticData: {
         title: modulesHealthcareSrcRegistrationVisitVisitsPage.title,
+        usageCategory:
+            modulesHealthcareSrcRegistrationVisitVisitsPage.usageCategory,
     },
 });
 
@@ -548,6 +627,8 @@ const modulesHealthcareSrcServicePracticeSchedulePracticeSchedulesRoute =
             modulesHealthcareSrcServicePracticeSchedulePracticeSchedulesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcServicePracticeSchedulePracticeSchedulesPage.title,
+            usageCategory:
+                modulesHealthcareSrcServicePracticeSchedulePracticeSchedulesPage.usageCategory,
         },
     });
 
@@ -561,6 +642,8 @@ const modulesHealthcareSrcServicePracticeSchedulePracticeSessionsRoute =
             modulesHealthcareSrcServicePracticeSchedulePracticeSessionsPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcServicePracticeSchedulePracticeSessionsPage.title,
+            usageCategory:
+                modulesHealthcareSrcServicePracticeSchedulePracticeSessionsPage.usageCategory,
         },
     });
 
@@ -572,6 +655,8 @@ const modulesHealthcareSrcServicePracticeScheduleScheduleParametersRoute =
             modulesHealthcareSrcServicePracticeScheduleScheduleParametersPage.component,
         staticData: {
             title: modulesHealthcareSrcServicePracticeScheduleScheduleParametersPage.title,
+            usageCategory:
+                modulesHealthcareSrcServicePracticeScheduleScheduleParametersPage.usageCategory,
         },
     });
 
@@ -585,6 +670,8 @@ const modulesHealthcareSrcServicePracticeScheduleScheduleTemplatesRoute =
             modulesHealthcareSrcServicePracticeScheduleScheduleTemplatesPage.validateSearch,
         staticData: {
             title: modulesHealthcareSrcServicePracticeScheduleScheduleTemplatesPage.title,
+            usageCategory:
+                modulesHealthcareSrcServicePracticeScheduleScheduleTemplatesPage.usageCategory,
         },
     });
 
@@ -593,7 +680,10 @@ const modulesHealthcareSrcServiceRoomRoomsRoute = createRoute({
     path: modulesHealthcareSrcServiceRoomRoomsPage.path,
     component: modulesHealthcareSrcServiceRoomRoomsPage.component,
     validateSearch: modulesHealthcareSrcServiceRoomRoomsPage.validateSearch,
-    staticData: { title: modulesHealthcareSrcServiceRoomRoomsPage.title },
+    staticData: {
+        title: modulesHealthcareSrcServiceRoomRoomsPage.title,
+        usageCategory: modulesHealthcareSrcServiceRoomRoomsPage.usageCategory,
+    },
 });
 
 const modulesHealthcareSrcServiceSectionSectionsRoute = createRoute({
@@ -602,14 +692,21 @@ const modulesHealthcareSrcServiceSectionSectionsRoute = createRoute({
     component: modulesHealthcareSrcServiceSectionSectionsPage.component,
     validateSearch:
         modulesHealthcareSrcServiceSectionSectionsPage.validateSearch,
-    staticData: { title: modulesHealthcareSrcServiceSectionSectionsPage.title },
+    staticData: {
+        title: modulesHealthcareSrcServiceSectionSectionsPage.title,
+        usageCategory:
+            modulesHealthcareSrcServiceSectionSectionsPage.usageCategory,
+    },
 });
 
 const modulesPharmacySrcDashboardDashboardRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: modulesPharmacySrcDashboardDashboardPage.path,
     component: modulesPharmacySrcDashboardDashboardPage.component,
-    staticData: { title: modulesPharmacySrcDashboardDashboardPage.title },
+    staticData: {
+        title: modulesPharmacySrcDashboardDashboardPage.title,
+        usageCategory: modulesPharmacySrcDashboardDashboardPage.usageCategory,
+    },
 });
 
 const modulesPharmacySrcDispensingDispensingFeeDispensingFeesRoute =
@@ -622,6 +719,8 @@ const modulesPharmacySrcDispensingDispensingFeeDispensingFeesRoute =
             modulesPharmacySrcDispensingDispensingFeeDispensingFeesPage.validateSearch,
         staticData: {
             title: modulesPharmacySrcDispensingDispensingFeeDispensingFeesPage.title,
+            usageCategory:
+                modulesPharmacySrcDispensingDispensingFeeDispensingFeesPage.usageCategory,
         },
     });
 
@@ -635,6 +734,8 @@ const modulesPharmacySrcDispensingOtcSaleLocationOtcSaleLocationsRoute =
             modulesPharmacySrcDispensingOtcSaleLocationOtcSaleLocationsPage.validateSearch,
         staticData: {
             title: modulesPharmacySrcDispensingOtcSaleLocationOtcSaleLocationsPage.title,
+            usageCategory:
+                modulesPharmacySrcDispensingOtcSaleLocationOtcSaleLocationsPage.usageCategory,
         },
     });
 
@@ -642,7 +743,11 @@ const modulesPharmacySrcDispensingOtcSaleOtcSaleRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: modulesPharmacySrcDispensingOtcSaleOtcSalePage.path,
     component: modulesPharmacySrcDispensingOtcSaleOtcSalePage.component,
-    staticData: { title: modulesPharmacySrcDispensingOtcSaleOtcSalePage.title },
+    staticData: {
+        title: modulesPharmacySrcDispensingOtcSaleOtcSalePage.title,
+        usageCategory:
+            modulesPharmacySrcDispensingOtcSaleOtcSalePage.usageCategory,
+    },
 });
 
 const modulesPharmacySrcDispensingOtcSaleOtcSalesRoute = createRoute({
@@ -653,6 +758,8 @@ const modulesPharmacySrcDispensingOtcSaleOtcSalesRoute = createRoute({
         modulesPharmacySrcDispensingOtcSaleOtcSalesPage.validateSearch,
     staticData: {
         title: modulesPharmacySrcDispensingOtcSaleOtcSalesPage.title,
+        usageCategory:
+            modulesPharmacySrcDispensingOtcSaleOtcSalesPage.usageCategory,
     },
 });
 
@@ -665,6 +772,8 @@ const modulesPharmacySrcDispensingPrescriptionPrescriptionsRoute = createRoute({
         modulesPharmacySrcDispensingPrescriptionPrescriptionsPage.validateSearch,
     staticData: {
         title: modulesPharmacySrcDispensingPrescriptionPrescriptionsPage.title,
+        usageCategory:
+            modulesPharmacySrcDispensingPrescriptionPrescriptionsPage.usageCategory,
     },
 });
 
@@ -678,6 +787,8 @@ const modulesPharmacySrcDispensingServiceLocationServiceLocationsRoute =
             modulesPharmacySrcDispensingServiceLocationServiceLocationsPage.validateSearch,
         staticData: {
             title: modulesPharmacySrcDispensingServiceLocationServiceLocationsPage.title,
+            usageCategory:
+                modulesPharmacySrcDispensingServiceLocationServiceLocationsPage.usageCategory,
         },
     });
 
@@ -687,7 +798,11 @@ const modulesPharmacySrcDrugDrugClassDrugClassesRoute = createRoute({
     component: modulesPharmacySrcDrugDrugClassDrugClassesPage.component,
     validateSearch:
         modulesPharmacySrcDrugDrugClassDrugClassesPage.validateSearch,
-    staticData: { title: modulesPharmacySrcDrugDrugClassDrugClassesPage.title },
+    staticData: {
+        title: modulesPharmacySrcDrugDrugClassDrugClassesPage.title,
+        usageCategory:
+            modulesPharmacySrcDrugDrugClassDrugClassesPage.usageCategory,
+    },
 });
 
 const modulesPharmacySrcDrugDrugPriceDrugPricesRoute = createRoute({
@@ -696,7 +811,11 @@ const modulesPharmacySrcDrugDrugPriceDrugPricesRoute = createRoute({
     component: modulesPharmacySrcDrugDrugPriceDrugPricesPage.component,
     validateSearch:
         modulesPharmacySrcDrugDrugPriceDrugPricesPage.validateSearch,
-    staticData: { title: modulesPharmacySrcDrugDrugPriceDrugPricesPage.title },
+    staticData: {
+        title: modulesPharmacySrcDrugDrugPriceDrugPricesPage.title,
+        usageCategory:
+            modulesPharmacySrcDrugDrugPriceDrugPricesPage.usageCategory,
+    },
 });
 
 const modulesPharmacySrcDrugDrugDrugsRoute = createRoute({
@@ -704,7 +823,10 @@ const modulesPharmacySrcDrugDrugDrugsRoute = createRoute({
     path: modulesPharmacySrcDrugDrugDrugsPage.path,
     component: modulesPharmacySrcDrugDrugDrugsPage.component,
     validateSearch: modulesPharmacySrcDrugDrugDrugsPage.validateSearch,
-    staticData: { title: modulesPharmacySrcDrugDrugDrugsPage.title },
+    staticData: {
+        title: modulesPharmacySrcDrugDrugDrugsPage.title,
+        usageCategory: modulesPharmacySrcDrugDrugDrugsPage.usageCategory,
+    },
 });
 
 const modulesPharmacySrcDrugGradingGroupGradingGroupsRoute = createRoute({
@@ -715,6 +837,8 @@ const modulesPharmacySrcDrugGradingGroupGradingGroupsRoute = createRoute({
         modulesPharmacySrcDrugGradingGroupGradingGroupsPage.validateSearch,
     staticData: {
         title: modulesPharmacySrcDrugGradingGroupGradingGroupsPage.title,
+        usageCategory:
+            modulesPharmacySrcDrugGradingGroupGradingGroupsPage.usageCategory,
     },
 });
 
@@ -723,14 +847,20 @@ const foundationBankBankAccountBankAccountsRoute = createRoute({
     path: foundationBankBankAccountBankAccountsPage.path,
     component: foundationBankBankAccountBankAccountsPage.component,
     validateSearch: foundationBankBankAccountBankAccountsPage.validateSearch,
-    staticData: { title: foundationBankBankAccountBankAccountsPage.title },
+    staticData: {
+        title: foundationBankBankAccountBankAccountsPage.title,
+        usageCategory: foundationBankBankAccountBankAccountsPage.usageCategory,
+    },
 });
 
 const foundationBillingClerkClerkRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: foundationBillingClerkClerkPage.path,
     component: foundationBillingClerkClerkPage.component,
-    staticData: { title: foundationBillingClerkClerkPage.title },
+    staticData: {
+        title: foundationBillingClerkClerkPage.title,
+        usageCategory: foundationBillingClerkClerkPage.usageCategory,
+    },
 });
 
 const foundationBillingClerkClerksRoute = createRoute({
@@ -738,14 +868,20 @@ const foundationBillingClerkClerksRoute = createRoute({
     path: foundationBillingClerkClerksPage.path,
     component: foundationBillingClerkClerksPage.component,
     validateSearch: foundationBillingClerkClerksPage.validateSearch,
-    staticData: { title: foundationBillingClerkClerksPage.title },
+    staticData: {
+        title: foundationBillingClerkClerksPage.title,
+        usageCategory: foundationBillingClerkClerksPage.usageCategory,
+    },
 });
 
 const foundationBillingDashboardDashboardRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: foundationBillingDashboardDashboardPage.path,
     component: foundationBillingDashboardDashboardPage.component,
-    staticData: { title: foundationBillingDashboardDashboardPage.title },
+    staticData: {
+        title: foundationBillingDashboardDashboardPage.title,
+        usageCategory: foundationBillingDashboardDashboardPage.usageCategory,
+    },
 });
 
 const foundationBillingDiscountDiscountsRoute = createRoute({
@@ -753,14 +889,20 @@ const foundationBillingDiscountDiscountsRoute = createRoute({
     path: foundationBillingDiscountDiscountsPage.path,
     component: foundationBillingDiscountDiscountsPage.component,
     validateSearch: foundationBillingDiscountDiscountsPage.validateSearch,
-    staticData: { title: foundationBillingDiscountDiscountsPage.title },
+    staticData: {
+        title: foundationBillingDiscountDiscountsPage.title,
+        usageCategory: foundationBillingDiscountDiscountsPage.usageCategory,
+    },
 });
 
 const foundationBillingInvoicePaymentRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: foundationBillingInvoicePaymentPage.path,
     component: foundationBillingInvoicePaymentPage.component,
-    staticData: { title: foundationBillingInvoicePaymentPage.title },
+    staticData: {
+        title: foundationBillingInvoicePaymentPage.title,
+        usageCategory: foundationBillingInvoicePaymentPage.usageCategory,
+    },
 });
 
 const foundationBillingInvoicePaymentsRoute = createRoute({
@@ -768,7 +910,10 @@ const foundationBillingInvoicePaymentsRoute = createRoute({
     path: foundationBillingInvoicePaymentsPage.path,
     component: foundationBillingInvoicePaymentsPage.component,
     validateSearch: foundationBillingInvoicePaymentsPage.validateSearch,
-    staticData: { title: foundationBillingInvoicePaymentsPage.title },
+    staticData: {
+        title: foundationBillingInvoicePaymentsPage.title,
+        usageCategory: foundationBillingInvoicePaymentsPage.usageCategory,
+    },
 });
 
 const foundationBillingMerchantMerchantsRoute = createRoute({
@@ -776,7 +921,10 @@ const foundationBillingMerchantMerchantsRoute = createRoute({
     path: foundationBillingMerchantMerchantsPage.path,
     component: foundationBillingMerchantMerchantsPage.component,
     validateSearch: foundationBillingMerchantMerchantsPage.validateSearch,
-    staticData: { title: foundationBillingMerchantMerchantsPage.title },
+    staticData: {
+        title: foundationBillingMerchantMerchantsPage.title,
+        usageCategory: foundationBillingMerchantMerchantsPage.usageCategory,
+    },
 });
 
 const foundationBillingPaymentMethodPaymentMethodsRoute = createRoute({
@@ -787,6 +935,8 @@ const foundationBillingPaymentMethodPaymentMethodsRoute = createRoute({
         foundationBillingPaymentMethodPaymentMethodsPage.validateSearch,
     staticData: {
         title: foundationBillingPaymentMethodPaymentMethodsPage.title,
+        usageCategory:
+            foundationBillingPaymentMethodPaymentMethodsPage.usageCategory,
     },
 });
 
@@ -799,6 +949,8 @@ const foundationBillingReceivablePaymentReceivablePaymentsRoute = createRoute({
         foundationBillingReceivablePaymentReceivablePaymentsPage.validateSearch,
     staticData: {
         title: foundationBillingReceivablePaymentReceivablePaymentsPage.title,
+        usageCategory:
+            foundationBillingReceivablePaymentReceivablePaymentsPage.usageCategory,
     },
 });
 
@@ -806,7 +958,10 @@ const foundationBillingSetupBillingSetupRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: foundationBillingSetupBillingSetupPage.path,
     component: foundationBillingSetupBillingSetupPage.component,
-    staticData: { title: foundationBillingSetupBillingSetupPage.title },
+    staticData: {
+        title: foundationBillingSetupBillingSetupPage.title,
+        usageCategory: foundationBillingSetupBillingSetupPage.usageCategory,
+    },
 });
 
 const foundationCalendarCalendarsRoute = createRoute({
@@ -814,7 +969,10 @@ const foundationCalendarCalendarsRoute = createRoute({
     path: foundationCalendarCalendarsPage.path,
     component: foundationCalendarCalendarsPage.component,
     validateSearch: foundationCalendarCalendarsPage.validateSearch,
-    staticData: { title: foundationCalendarCalendarsPage.title },
+    staticData: {
+        title: foundationCalendarCalendarsPage.title,
+        usageCategory: foundationCalendarCalendarsPage.usageCategory,
+    },
 });
 
 const foundationCalendarWorkingTimeTemplatesRoute = createRoute({
@@ -822,21 +980,30 @@ const foundationCalendarWorkingTimeTemplatesRoute = createRoute({
     path: foundationCalendarWorkingTimeTemplatesPage.path,
     component: foundationCalendarWorkingTimeTemplatesPage.component,
     validateSearch: foundationCalendarWorkingTimeTemplatesPage.validateSearch,
-    staticData: { title: foundationCalendarWorkingTimeTemplatesPage.title },
+    staticData: {
+        title: foundationCalendarWorkingTimeTemplatesPage.title,
+        usageCategory: foundationCalendarWorkingTimeTemplatesPage.usageCategory,
+    },
 });
 
 const foundationCurrencyCurrenciesRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: foundationCurrencyCurrenciesPage.path,
     component: foundationCurrencyCurrenciesPage.component,
-    staticData: { title: foundationCurrencyCurrenciesPage.title },
+    staticData: {
+        title: foundationCurrencyCurrenciesPage.title,
+        usageCategory: foundationCurrencyCurrenciesPage.usageCategory,
+    },
 });
 
 const foundationCurrencyExchangeRatesRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: foundationCurrencyExchangeRatesPage.path,
     component: foundationCurrencyExchangeRatesPage.component,
-    staticData: { title: foundationCurrencyExchangeRatesPage.title },
+    staticData: {
+        title: foundationCurrencyExchangeRatesPage.title,
+        usageCategory: foundationCurrencyExchangeRatesPage.usageCategory,
+    },
 });
 
 const foundationInventoryAdjustmentAdjustmentsRoute = createRoute({
@@ -844,7 +1011,11 @@ const foundationInventoryAdjustmentAdjustmentsRoute = createRoute({
     path: foundationInventoryAdjustmentAdjustmentsPage.path,
     component: foundationInventoryAdjustmentAdjustmentsPage.component,
     validateSearch: foundationInventoryAdjustmentAdjustmentsPage.validateSearch,
-    staticData: { title: foundationInventoryAdjustmentAdjustmentsPage.title },
+    staticData: {
+        title: foundationInventoryAdjustmentAdjustmentsPage.title,
+        usageCategory:
+            foundationInventoryAdjustmentAdjustmentsPage.usageCategory,
+    },
 });
 
 const foundationInventoryCodeListFundingSourcesRoute = createRoute({
@@ -853,7 +1024,11 @@ const foundationInventoryCodeListFundingSourcesRoute = createRoute({
     component: foundationInventoryCodeListFundingSourcesPage.component,
     validateSearch:
         foundationInventoryCodeListFundingSourcesPage.validateSearch,
-    staticData: { title: foundationInventoryCodeListFundingSourcesPage.title },
+    staticData: {
+        title: foundationInventoryCodeListFundingSourcesPage.title,
+        usageCategory:
+            foundationInventoryCodeListFundingSourcesPage.usageCategory,
+    },
 });
 
 const foundationInventoryCodeListProcurementProgramsRoute = createRoute({
@@ -864,6 +1039,8 @@ const foundationInventoryCodeListProcurementProgramsRoute = createRoute({
         foundationInventoryCodeListProcurementProgramsPage.validateSearch,
     staticData: {
         title: foundationInventoryCodeListProcurementProgramsPage.title,
+        usageCategory:
+            foundationInventoryCodeListProcurementProgramsPage.usageCategory,
     },
 });
 
@@ -872,7 +1049,10 @@ const foundationInventoryCodeListReasonCodesRoute = createRoute({
     path: foundationInventoryCodeListReasonCodesPage.path,
     component: foundationInventoryCodeListReasonCodesPage.component,
     validateSearch: foundationInventoryCodeListReasonCodesPage.validateSearch,
-    staticData: { title: foundationInventoryCodeListReasonCodesPage.title },
+    staticData: {
+        title: foundationInventoryCodeListReasonCodesPage.title,
+        usageCategory: foundationInventoryCodeListReasonCodesPage.usageCategory,
+    },
 });
 
 const foundationInventoryCodeListUnitsOfMeasureRoute = createRoute({
@@ -881,7 +1061,21 @@ const foundationInventoryCodeListUnitsOfMeasureRoute = createRoute({
     component: foundationInventoryCodeListUnitsOfMeasurePage.component,
     validateSearch:
         foundationInventoryCodeListUnitsOfMeasurePage.validateSearch,
-    staticData: { title: foundationInventoryCodeListUnitsOfMeasurePage.title },
+    staticData: {
+        title: foundationInventoryCodeListUnitsOfMeasurePage.title,
+        usageCategory:
+            foundationInventoryCodeListUnitsOfMeasurePage.usageCategory,
+    },
+});
+
+const foundationInventoryDashboardDashboardRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: foundationInventoryDashboardDashboardPage.path,
+    component: foundationInventoryDashboardDashboardPage.component,
+    staticData: {
+        title: foundationInventoryDashboardDashboardPage.title,
+        usageCategory: foundationInventoryDashboardDashboardPage.usageCategory,
+    },
 });
 
 const foundationInventoryInventoryPeriodInventoryPeriodsRoute = createRoute({
@@ -892,6 +1086,8 @@ const foundationInventoryInventoryPeriodInventoryPeriodsRoute = createRoute({
         foundationInventoryInventoryPeriodInventoryPeriodsPage.validateSearch,
     staticData: {
         title: foundationInventoryInventoryPeriodInventoryPeriodsPage.title,
+        usageCategory:
+            foundationInventoryInventoryPeriodInventoryPeriodsPage.usageCategory,
     },
 });
 
@@ -903,6 +1099,8 @@ const foundationInventoryItemCategoryItemCategoriesRoute = createRoute({
         foundationInventoryItemCategoryItemCategoriesPage.validateSearch,
     staticData: {
         title: foundationInventoryItemCategoryItemCategoriesPage.title,
+        usageCategory:
+            foundationInventoryItemCategoryItemCategoriesPage.usageCategory,
     },
 });
 
@@ -914,6 +1112,8 @@ const foundationInventoryItemLedgerItemLedgerEntriesRoute = createRoute({
         foundationInventoryItemLedgerItemLedgerEntriesPage.validateSearch,
     staticData: {
         title: foundationInventoryItemLedgerItemLedgerEntriesPage.title,
+        usageCategory:
+            foundationInventoryItemLedgerItemLedgerEntriesPage.usageCategory,
     },
 });
 
@@ -922,7 +1122,10 @@ const foundationInventoryItemUnitItemUnitsRoute = createRoute({
     path: foundationInventoryItemUnitItemUnitsPage.path,
     component: foundationInventoryItemUnitItemUnitsPage.component,
     validateSearch: foundationInventoryItemUnitItemUnitsPage.validateSearch,
-    staticData: { title: foundationInventoryItemUnitItemUnitsPage.title },
+    staticData: {
+        title: foundationInventoryItemUnitItemUnitsPage.title,
+        usageCategory: foundationInventoryItemUnitItemUnitsPage.usageCategory,
+    },
 });
 
 const foundationInventoryItemItemsRoute = createRoute({
@@ -930,7 +1133,10 @@ const foundationInventoryItemItemsRoute = createRoute({
     path: foundationInventoryItemItemsPage.path,
     component: foundationInventoryItemItemsPage.component,
     validateSearch: foundationInventoryItemItemsPage.validateSearch,
-    staticData: { title: foundationInventoryItemItemsPage.title },
+    staticData: {
+        title: foundationInventoryItemItemsPage.title,
+        usageCategory: foundationInventoryItemItemsPage.usageCategory,
+    },
 });
 
 const foundationInventoryLocationLocationsRoute = createRoute({
@@ -938,14 +1144,20 @@ const foundationInventoryLocationLocationsRoute = createRoute({
     path: foundationInventoryLocationLocationsPage.path,
     component: foundationInventoryLocationLocationsPage.component,
     validateSearch: foundationInventoryLocationLocationsPage.validateSearch,
-    staticData: { title: foundationInventoryLocationLocationsPage.title },
+    staticData: {
+        title: foundationInventoryLocationLocationsPage.title,
+        usageCategory: foundationInventoryLocationLocationsPage.usageCategory,
+    },
 });
 
 const foundationInventorySetupInventorySetupRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: foundationInventorySetupInventorySetupPage.path,
     component: foundationInventorySetupInventorySetupPage.component,
-    staticData: { title: foundationInventorySetupInventorySetupPage.title },
+    staticData: {
+        title: foundationInventorySetupInventorySetupPage.title,
+        usageCategory: foundationInventorySetupInventorySetupPage.usageCategory,
+    },
 });
 
 const foundationInventoryStockByLocationStockByLocationRoute = createRoute({
@@ -956,6 +1168,8 @@ const foundationInventoryStockByLocationStockByLocationRoute = createRoute({
         foundationInventoryStockByLocationStockByLocationPage.validateSearch,
     staticData: {
         title: foundationInventoryStockByLocationStockByLocationPage.title,
+        usageCategory:
+            foundationInventoryStockByLocationStockByLocationPage.usageCategory,
     },
 });
 
@@ -964,7 +1178,11 @@ const foundationInventoryStockCountStockCountsRoute = createRoute({
     path: foundationInventoryStockCountStockCountsPage.path,
     component: foundationInventoryStockCountStockCountsPage.component,
     validateSearch: foundationInventoryStockCountStockCountsPage.validateSearch,
-    staticData: { title: foundationInventoryStockCountStockCountsPage.title },
+    staticData: {
+        title: foundationInventoryStockCountStockCountsPage.title,
+        usageCategory:
+            foundationInventoryStockCountStockCountsPage.usageCategory,
+    },
 });
 
 const foundationInventoryTrackingCodeItemTrackingCodesRoute = createRoute({
@@ -975,6 +1193,8 @@ const foundationInventoryTrackingCodeItemTrackingCodesRoute = createRoute({
         foundationInventoryTrackingCodeItemTrackingCodesPage.validateSearch,
     staticData: {
         title: foundationInventoryTrackingCodeItemTrackingCodesPage.title,
+        usageCategory:
+            foundationInventoryTrackingCodeItemTrackingCodesPage.usageCategory,
     },
 });
 
@@ -984,7 +1204,11 @@ const foundationInventoryTransferTransferOrdersRoute = createRoute({
     component: foundationInventoryTransferTransferOrdersPage.component,
     validateSearch:
         foundationInventoryTransferTransferOrdersPage.validateSearch,
-    staticData: { title: foundationInventoryTransferTransferOrdersPage.title },
+    staticData: {
+        title: foundationInventoryTransferTransferOrdersPage.title,
+        usageCategory:
+            foundationInventoryTransferTransferOrdersPage.usageCategory,
+    },
 });
 
 const foundationInventoryTransferTransferReceiptsRoute = createRoute({
@@ -995,6 +1219,8 @@ const foundationInventoryTransferTransferReceiptsRoute = createRoute({
         foundationInventoryTransferTransferReceiptsPage.validateSearch,
     staticData: {
         title: foundationInventoryTransferTransferReceiptsPage.title,
+        usageCategory:
+            foundationInventoryTransferTransferReceiptsPage.usageCategory,
     },
 });
 
@@ -1006,6 +1232,8 @@ const foundationInventoryTransferTransferShipmentsRoute = createRoute({
         foundationInventoryTransferTransferShipmentsPage.validateSearch,
     staticData: {
         title: foundationInventoryTransferTransferShipmentsPage.title,
+        usageCategory:
+            foundationInventoryTransferTransferShipmentsPage.usageCategory,
     },
 });
 
@@ -1019,6 +1247,8 @@ const foundationInventoryWarehouseEmployeeWarehouseEmployeesRoute = createRoute(
             foundationInventoryWarehouseEmployeeWarehouseEmployeesPage.validateSearch,
         staticData: {
             title: foundationInventoryWarehouseEmployeeWarehouseEmployeesPage.title,
+            usageCategory:
+                foundationInventoryWarehouseEmployeeWarehouseEmployeesPage.usageCategory,
         },
     },
 );
@@ -1028,7 +1258,11 @@ const foundationNumberSequenceNumberSequencesRoute = createRoute({
     path: foundationNumberSequenceNumberSequencesPage.path,
     component: foundationNumberSequenceNumberSequencesPage.component,
     validateSearch: foundationNumberSequenceNumberSequencesPage.validateSearch,
-    staticData: { title: foundationNumberSequenceNumberSequencesPage.title },
+    staticData: {
+        title: foundationNumberSequenceNumberSequencesPage.title,
+        usageCategory:
+            foundationNumberSequenceNumberSequencesPage.usageCategory,
+    },
 });
 
 const foundationPricingChargeComponentChargeComponentsRoute = createRoute({
@@ -1039,6 +1273,8 @@ const foundationPricingChargeComponentChargeComponentsRoute = createRoute({
         foundationPricingChargeComponentChargeComponentsPage.validateSearch,
     staticData: {
         title: foundationPricingChargeComponentChargeComponentsPage.title,
+        usageCategory:
+            foundationPricingChargeComponentChargeComponentsPage.usageCategory,
     },
 });
 
@@ -1047,7 +1283,20 @@ const foundationPricingPriceGroupPriceGroupsRoute = createRoute({
     path: foundationPricingPriceGroupPriceGroupsPage.path,
     component: foundationPricingPriceGroupPriceGroupsPage.component,
     validateSearch: foundationPricingPriceGroupPriceGroupsPage.validateSearch,
-    staticData: { title: foundationPricingPriceGroupPriceGroupsPage.title },
+    staticData: {
+        title: foundationPricingPriceGroupPriceGroupsPage.title,
+        usageCategory: foundationPricingPriceGroupPriceGroupsPage.usageCategory,
+    },
+});
+
+const foundationPurchasingDashboardDashboardRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: foundationPurchasingDashboardDashboardPage.path,
+    component: foundationPurchasingDashboardDashboardPage.component,
+    staticData: {
+        title: foundationPurchasingDashboardDashboardPage.title,
+        usageCategory: foundationPurchasingDashboardDashboardPage.usageCategory,
+    },
 });
 
 const foundationPurchasingPaymentTermsPaymentTermsRoute = createRoute({
@@ -1058,6 +1307,8 @@ const foundationPurchasingPaymentTermsPaymentTermsRoute = createRoute({
         foundationPurchasingPaymentTermsPaymentTermsPage.validateSearch,
     staticData: {
         title: foundationPurchasingPaymentTermsPaymentTermsPage.title,
+        usageCategory:
+            foundationPurchasingPaymentTermsPaymentTermsPage.usageCategory,
     },
 });
 
@@ -1071,6 +1322,8 @@ const foundationPurchasingPurchaseCreditMemoPurchaseCreditMemosRoute =
             foundationPurchasingPurchaseCreditMemoPurchaseCreditMemosPage.validateSearch,
         staticData: {
             title: foundationPurchasingPurchaseCreditMemoPurchaseCreditMemosPage.title,
+            usageCategory:
+                foundationPurchasingPurchaseCreditMemoPurchaseCreditMemosPage.usageCategory,
         },
     });
 
@@ -1083,6 +1336,8 @@ const foundationPurchasingPurchaseInvoicePurchaseInvoicesRoute = createRoute({
         foundationPurchasingPurchaseInvoicePurchaseInvoicesPage.validateSearch,
     staticData: {
         title: foundationPurchasingPurchaseInvoicePurchaseInvoicesPage.title,
+        usageCategory:
+            foundationPurchasingPurchaseInvoicePurchaseInvoicesPage.usageCategory,
     },
 });
 
@@ -1094,6 +1349,8 @@ const foundationPurchasingPurchaseOrderPurchaseOrdersRoute = createRoute({
         foundationPurchasingPurchaseOrderPurchaseOrdersPage.validateSearch,
     staticData: {
         title: foundationPurchasingPurchaseOrderPurchaseOrdersPage.title,
+        usageCategory:
+            foundationPurchasingPurchaseOrderPurchaseOrdersPage.usageCategory,
     },
 });
 
@@ -1102,7 +1359,10 @@ const foundationPurchasingReceiptReceiptsRoute = createRoute({
     path: foundationPurchasingReceiptReceiptsPage.path,
     component: foundationPurchasingReceiptReceiptsPage.component,
     validateSearch: foundationPurchasingReceiptReceiptsPage.validateSearch,
-    staticData: { title: foundationPurchasingReceiptReceiptsPage.title },
+    staticData: {
+        title: foundationPurchasingReceiptReceiptsPage.title,
+        usageCategory: foundationPurchasingReceiptReceiptsPage.usageCategory,
+    },
 });
 
 const foundationPurchasingRequisitionRequisitionsRoute = createRoute({
@@ -1113,6 +1373,8 @@ const foundationPurchasingRequisitionRequisitionsRoute = createRoute({
         foundationPurchasingRequisitionRequisitionsPage.validateSearch,
     staticData: {
         title: foundationPurchasingRequisitionRequisitionsPage.title,
+        usageCategory:
+            foundationPurchasingRequisitionRequisitionsPage.usageCategory,
     },
 });
 
@@ -1124,6 +1386,8 @@ const foundationPurchasingVendorLedgerVendorLedgerRoute = createRoute({
         foundationPurchasingVendorLedgerVendorLedgerPage.validateSearch,
     staticData: {
         title: foundationPurchasingVendorLedgerVendorLedgerPage.title,
+        usageCategory:
+            foundationPurchasingVendorLedgerVendorLedgerPage.usageCategory,
     },
 });
 
@@ -1135,6 +1399,8 @@ const foundationPurchasingVendorPaymentVendorPaymentsRoute = createRoute({
         foundationPurchasingVendorPaymentVendorPaymentsPage.validateSearch,
     staticData: {
         title: foundationPurchasingVendorPaymentVendorPaymentsPage.title,
+        usageCategory:
+            foundationPurchasingVendorPaymentVendorPaymentsPage.usageCategory,
     },
 });
 
@@ -1143,7 +1409,10 @@ const foundationPurchasingVendorVendorsRoute = createRoute({
     path: foundationPurchasingVendorVendorsPage.path,
     component: foundationPurchasingVendorVendorsPage.component,
     validateSearch: foundationPurchasingVendorVendorsPage.validateSearch,
-    staticData: { title: foundationPurchasingVendorVendorsPage.title },
+    staticData: {
+        title: foundationPurchasingVendorVendorsPage.title,
+        usageCategory: foundationPurchasingVendorVendorsPage.usageCategory,
+    },
 });
 
 const platformAccessAccessRoute = createRoute({
@@ -1151,7 +1420,10 @@ const platformAccessAccessRoute = createRoute({
     path: platformAccessAccessPage.path,
     component: platformAccessAccessPage.component,
     validateSearch: platformAccessAccessPage.validateSearch,
-    staticData: { title: platformAccessAccessPage.title },
+    staticData: {
+        title: platformAccessAccessPage.title,
+        usageCategory: platformAccessAccessPage.usageCategory,
+    },
 });
 
 const platformAccessRolesRoute = createRoute({
@@ -1159,7 +1431,10 @@ const platformAccessRolesRoute = createRoute({
     path: platformAccessRolesPage.path,
     component: platformAccessRolesPage.component,
     validateSearch: platformAccessRolesPage.validateSearch,
-    staticData: { title: platformAccessRolesPage.title },
+    staticData: {
+        title: platformAccessRolesPage.title,
+        usageCategory: platformAccessRolesPage.usageCategory,
+    },
 });
 
 const platformAccessSecurityConfigurationRoute = createRoute({
@@ -1167,14 +1442,20 @@ const platformAccessSecurityConfigurationRoute = createRoute({
     path: platformAccessSecurityConfigurationPage.path,
     component: platformAccessSecurityConfigurationPage.component,
     validateSearch: platformAccessSecurityConfigurationPage.validateSearch,
-    staticData: { title: platformAccessSecurityConfigurationPage.title },
+    staticData: {
+        title: platformAccessSecurityConfigurationPage.title,
+        usageCategory: platformAccessSecurityConfigurationPage.usageCategory,
+    },
 });
 
 const platformAddressBookDuplicateSettingsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: platformAddressBookDuplicateSettingsPage.path,
     component: platformAddressBookDuplicateSettingsPage.component,
-    staticData: { title: platformAddressBookDuplicateSettingsPage.title },
+    staticData: {
+        title: platformAddressBookDuplicateSettingsPage.title,
+        usageCategory: platformAddressBookDuplicateSettingsPage.usageCategory,
+    },
 });
 
 const platformAddressBookGlobalAddressBookRoute = createRoute({
@@ -1182,7 +1463,10 @@ const platformAddressBookGlobalAddressBookRoute = createRoute({
     path: platformAddressBookGlobalAddressBookPage.path,
     component: platformAddressBookGlobalAddressBookPage.component,
     validateSearch: platformAddressBookGlobalAddressBookPage.validateSearch,
-    staticData: { title: platformAddressBookGlobalAddressBookPage.title },
+    staticData: {
+        title: platformAddressBookGlobalAddressBookPage.title,
+        usageCategory: platformAddressBookGlobalAddressBookPage.usageCategory,
+    },
 });
 
 const platformAddressBookOccupationsRoute = createRoute({
@@ -1190,14 +1474,20 @@ const platformAddressBookOccupationsRoute = createRoute({
     path: platformAddressBookOccupationsPage.path,
     component: platformAddressBookOccupationsPage.component,
     validateSearch: platformAddressBookOccupationsPage.validateSearch,
-    staticData: { title: platformAddressBookOccupationsPage.title },
+    staticData: {
+        title: platformAddressBookOccupationsPage.title,
+        usageCategory: platformAddressBookOccupationsPage.usageCategory,
+    },
 });
 
 const platformDashboardDashboardRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: platformDashboardDashboardPage.path,
     component: platformDashboardDashboardPage.component,
-    staticData: { title: platformDashboardDashboardPage.title },
+    staticData: {
+        title: platformDashboardDashboardPage.title,
+        usageCategory: platformDashboardDashboardPage.usageCategory,
+    },
 });
 
 const platformDataSharingDataSharingRoute = createRoute({
@@ -1205,7 +1495,10 @@ const platformDataSharingDataSharingRoute = createRoute({
     path: platformDataSharingDataSharingPage.path,
     component: platformDataSharingDataSharingPage.component,
     validateSearch: platformDataSharingDataSharingPage.validateSearch,
-    staticData: { title: platformDataSharingDataSharingPage.title },
+    staticData: {
+        title: platformDataSharingDataSharingPage.title,
+        usageCategory: platformDataSharingDataSharingPage.usageCategory,
+    },
 });
 
 const platformGeographyAddressSetupRoute = createRoute({
@@ -1213,14 +1506,20 @@ const platformGeographyAddressSetupRoute = createRoute({
     path: platformGeographyAddressSetupPage.path,
     component: platformGeographyAddressSetupPage.component,
     validateSearch: platformGeographyAddressSetupPage.validateSearch,
-    staticData: { title: platformGeographyAddressSetupPage.title },
+    staticData: {
+        title: platformGeographyAddressSetupPage.title,
+        usageCategory: platformGeographyAddressSetupPage.usageCategory,
+    },
 });
 
 const platformIdentityPreferencesRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: platformIdentityPreferencesPage.path,
     component: platformIdentityPreferencesPage.component,
-    staticData: { title: platformIdentityPreferencesPage.title },
+    staticData: {
+        title: platformIdentityPreferencesPage.title,
+        usageCategory: platformIdentityPreferencesPage.usageCategory,
+    },
 });
 
 const platformIdentityProfileRoute = createRoute({
@@ -1228,7 +1527,10 @@ const platformIdentityProfileRoute = createRoute({
     path: platformIdentityProfilePage.path,
     component: platformIdentityProfilePage.component,
     validateSearch: platformIdentityProfilePage.validateSearch,
-    staticData: { title: platformIdentityProfilePage.title },
+    staticData: {
+        title: platformIdentityProfilePage.title,
+        usageCategory: platformIdentityProfilePage.usageCategory,
+    },
 });
 
 const platformOrganizationHierarchiesRoute = createRoute({
@@ -1236,7 +1538,10 @@ const platformOrganizationHierarchiesRoute = createRoute({
     path: platformOrganizationHierarchiesPage.path,
     component: platformOrganizationHierarchiesPage.component,
     validateSearch: platformOrganizationHierarchiesPage.validateSearch,
-    staticData: { title: platformOrganizationHierarchiesPage.title },
+    staticData: {
+        title: platformOrganizationHierarchiesPage.title,
+        usageCategory: platformOrganizationHierarchiesPage.usageCategory,
+    },
 });
 
 const platformOrganizationLegalEntitiesRoute = createRoute({
@@ -1244,7 +1549,10 @@ const platformOrganizationLegalEntitiesRoute = createRoute({
     path: platformOrganizationLegalEntitiesPage.path,
     component: platformOrganizationLegalEntitiesPage.component,
     validateSearch: platformOrganizationLegalEntitiesPage.validateSearch,
-    staticData: { title: platformOrganizationLegalEntitiesPage.title },
+    staticData: {
+        title: platformOrganizationLegalEntitiesPage.title,
+        usageCategory: platformOrganizationLegalEntitiesPage.usageCategory,
+    },
 });
 
 const platformOrganizationOperatingUnitsRoute = createRoute({
@@ -1252,28 +1560,40 @@ const platformOrganizationOperatingUnitsRoute = createRoute({
     path: platformOrganizationOperatingUnitsPage.path,
     component: platformOrganizationOperatingUnitsPage.component,
     validateSearch: platformOrganizationOperatingUnitsPage.validateSearch,
-    staticData: { title: platformOrganizationOperatingUnitsPage.title },
+    staticData: {
+        title: platformOrganizationOperatingUnitsPage.title,
+        usageCategory: platformOrganizationOperatingUnitsPage.usageCategory,
+    },
 });
 
 const platformReportingLetterheadsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: platformReportingLetterheadsPage.path,
     component: platformReportingLetterheadsPage.component,
-    staticData: { title: platformReportingLetterheadsPage.title },
+    staticData: {
+        title: platformReportingLetterheadsPage.title,
+        usageCategory: platformReportingLetterheadsPage.usageCategory,
+    },
 });
 
 const platformReportingReportLayoutsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: platformReportingReportLayoutsPage.path,
     component: platformReportingReportLayoutsPage.component,
-    staticData: { title: platformReportingReportLayoutsPage.title },
+    staticData: {
+        title: platformReportingReportLayoutsPage.title,
+        usageCategory: platformReportingReportLayoutsPage.usageCategory,
+    },
 });
 
 const platformShellHomeRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: platformShellHomePage.path,
     component: platformShellHomePage.component,
-    staticData: { title: platformShellHomePage.title },
+    staticData: {
+        title: platformShellHomePage.title,
+        usageCategory: platformShellHomePage.usageCategory,
+    },
 });
 
 const platformShellLoginRoute = createRoute({
@@ -1281,7 +1601,10 @@ const platformShellLoginRoute = createRoute({
     path: platformShellLoginPage.path,
     component: platformShellLoginPage.component,
     validateSearch: platformShellLoginPage.validateSearch,
-    staticData: { title: platformShellLoginPage.title },
+    staticData: {
+        title: platformShellLoginPage.title,
+        usageCategory: platformShellLoginPage.usageCategory,
+    },
 });
 
 const routeTree = rootRoute.addChildren([
@@ -1357,6 +1680,7 @@ const routeTree = rootRoute.addChildren([
         foundationInventoryCodeListProcurementProgramsRoute,
         foundationInventoryCodeListReasonCodesRoute,
         foundationInventoryCodeListUnitsOfMeasureRoute,
+        foundationInventoryDashboardDashboardRoute,
         foundationInventoryInventoryPeriodInventoryPeriodsRoute,
         foundationInventoryItemCategoryItemCategoriesRoute,
         foundationInventoryItemLedgerItemLedgerEntriesRoute,
@@ -1374,6 +1698,7 @@ const routeTree = rootRoute.addChildren([
         foundationNumberSequenceNumberSequencesRoute,
         foundationPricingChargeComponentChargeComponentsRoute,
         foundationPricingPriceGroupPriceGroupsRoute,
+        foundationPurchasingDashboardDashboardRoute,
         foundationPurchasingPaymentTermsPaymentTermsRoute,
         foundationPurchasingPurchaseCreditMemoPurchaseCreditMemosRoute,
         foundationPurchasingPurchaseInvoicePurchaseInvoicesRoute,
@@ -1415,8 +1740,124 @@ const routeTree = rootRoute.addChildren([
         modulesHealthcareSrcPatientPatientPatientsPage.path,
     ),
     previousPathRoute(
+        '/sysadmin/inventory/adjustments',
+        foundationInventoryAdjustmentAdjustmentsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/funding-sources',
+        foundationInventoryCodeListFundingSourcesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/procurement-programs',
+        foundationInventoryCodeListProcurementProgramsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/reason-codes',
+        foundationInventoryCodeListReasonCodesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/units-of-measure',
+        foundationInventoryCodeListUnitsOfMeasurePage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/periods',
+        foundationInventoryInventoryPeriodInventoryPeriodsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/item-categories',
+        foundationInventoryItemCategoryItemCategoriesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/item-ledger-entries',
+        foundationInventoryItemLedgerItemLedgerEntriesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/item-units',
+        foundationInventoryItemUnitItemUnitsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/items',
+        foundationInventoryItemItemsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/locations',
+        foundationInventoryLocationLocationsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/setup',
+        foundationInventorySetupInventorySetupPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/stock-by-location',
+        foundationInventoryStockByLocationStockByLocationPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/stock-counts',
+        foundationInventoryStockCountStockCountsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/item-tracking-codes',
+        foundationInventoryTrackingCodeItemTrackingCodesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/transfer-orders',
+        foundationInventoryTransferTransferOrdersPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/transfer-receipts',
+        foundationInventoryTransferTransferReceiptsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/transfer-shipments',
+        foundationInventoryTransferTransferShipmentsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/inventory/warehouse-employees',
+        foundationInventoryWarehouseEmployeeWarehouseEmployeesPage.path,
+    ),
+    previousPathRoute(
         '/settings/number-sequences',
         foundationNumberSequenceNumberSequencesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/payment-terms',
+        foundationPurchasingPaymentTermsPaymentTermsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/credit-memos',
+        foundationPurchasingPurchaseCreditMemoPurchaseCreditMemosPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/invoices',
+        foundationPurchasingPurchaseInvoicePurchaseInvoicesPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/orders',
+        foundationPurchasingPurchaseOrderPurchaseOrdersPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/receipts',
+        foundationPurchasingReceiptReceiptsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/requisitions',
+        foundationPurchasingRequisitionRequisitionsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/vendor-ledger',
+        foundationPurchasingVendorLedgerVendorLedgerPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/vendor-payments',
+        foundationPurchasingVendorPaymentVendorPaymentsPage.path,
+    ),
+    previousPathRoute(
+        '/sysadmin/purchasing/vendors',
+        foundationPurchasingVendorVendorsPage.path,
+    ),
+    previousPathRoute(
+        '/purchasing/vendors',
+        foundationPurchasingVendorVendorsPage.path,
     ),
     previousPathRoute('/settings/access', platformAccessAccessPage.path),
     previousPathRoute('/settings/roles', platformAccessRolesPage.path),

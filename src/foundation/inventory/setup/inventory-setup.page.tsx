@@ -461,7 +461,8 @@ function InventorySetupPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/setup',
+    path: '/inventory/setup',
+    previousPaths: ['/sysadmin/inventory/setup'],
     layout: 'app',
     title: 'Setelan persediaan',
     component: InventorySetupPage,

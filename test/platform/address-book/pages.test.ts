@@ -34,6 +34,8 @@ test('the address book screens are app pages at their menu addresses, guarded by
         ['/sysadmin/address-book/parties', 'core.organization.read'],
         ['/sysadmin/address-book/occupations', 'core.organization.read'],
         ['/sysadmin/address-book/duplicate-check', 'core.organization.read'],
+        ['/sysadmin/address-book/vendors', 'core.vendor.read'],
+        ['/purchasing/payment-terms', 'core.payment-terms.read'],
     ]);
     expect(menu('geography')).toEqual([
         ['/sysadmin/geography/address-setup', 'core.reference-data.read'],

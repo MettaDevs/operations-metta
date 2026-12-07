@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { base, ok } from '../http/index.ts';
 import {
     coreAreas,
+    entitledCoreApps,
     navigationGroupSchema,
     visibleNavigation,
 } from './navigation.ts';
@@ -117,6 +118,9 @@ export function shellRoutes() {
                     navigation: visibleNavigation(
                         [
                             ...coreAreas,
+                            ...entitledCoreApps
+                                .map((app) => app.area)
+                                .filter((area) => usable.has(area.id)),
                             ...moduleAreas.filter((area) =>
                                 usable.has(area.id),
                             ),

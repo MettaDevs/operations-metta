@@ -6,7 +6,7 @@ import { PostedTransferList } from './posted-transfer-list.tsx';
 
 // Mutasi terposting (Posted Transfer Shipments di BC): satu dokumen per posting kirim amprah.
 
-const route = getRouteApi('/_app/sysadmin/inventory/transfer-shipments');
+const route = getRouteApi('/_app/inventory/transfer-shipments');
 const searchSchema = z.object({ q: z.string().max(200).optional() });
 
 function TransferShipmentsPage(): ReactNode {
@@ -24,7 +24,8 @@ function TransferShipmentsPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/transfer-shipments',
+    path: '/inventory/transfer-shipments',
+    previousPaths: ['/sysadmin/inventory/transfer-shipments'],
     layout: 'app',
     title: 'Mutasi',
     validateSearch: searchSchema,

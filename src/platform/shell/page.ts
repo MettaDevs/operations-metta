@@ -2,12 +2,22 @@ import type { ReactNode } from 'react';
 import type { z } from 'zod';
 import type { RecordPageKey } from '../error-action/index.ts';
 
+export const pageUsageCategories = [
+    'list',
+    'task',
+    'report',
+    'administration',
+    'dashboard',
+] as const;
+export type PageUsageCategory = (typeof pageUsageCategories)[number];
+
 declare module '@tanstack/react-router' {
     // Menambah field ke tipe milik pustaka hanya bisa lewat `interface`; `type` akan menimpanya.
     // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
     interface StaticDataRouteOption {
         // Judul halaman di tab peramban.
         title?: string;
+        usageCategory?: PageUsageCategory;
     }
 }
 
@@ -43,6 +53,7 @@ export function definePage<
     previousPaths?: readonly `/${string}`[];
     layout: 'app' | 'auth';
     title: string;
+    usageCategory?: PageUsageCategory;
     validateSearch?: TSearch;
     component: () => ReactNode;
 }) {

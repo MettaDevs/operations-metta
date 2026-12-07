@@ -257,7 +257,7 @@ export function clientSource(pages: PageFile[]): string {
             ...(page.validatesSearch
                 ? [`validateSearch: ${name}.validateSearch`]
                 : []),
-            `staticData: { title: ${name}.title }`,
+            `staticData: { title: ${name}.title, usageCategory: ${name}.usageCategory }`,
         ];
         return `const ${name.replace(/Page$/, 'Route')} = createRoute({ ${options.join(', ')} });`;
     };

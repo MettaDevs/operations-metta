@@ -183,7 +183,7 @@ Data lama hanya ada di Adapotek: 181.382 penerimaan ditandai lunas, masing-masin
 
 ## Nota kredit pembelian
 
-Tabel `ap_tr_nota_kredit` dan `ap_tr_nota_kredit_detail`, padanan Purchase Credit Memo BC (Purchase Header berjenis Credit Memo, lalu Purch. Cr. Memo Hdr. sesudah posting). Kodenya di `src/foundation/purchasing/purchase-credit-memo/`, layarnya Sys Admin › Pembelian › Nota kredit pembelian.
+Tabel `ap_tr_nota_kredit` dan `ap_tr_nota_kredit_detail`, padanan Purchase Credit Memo BC (Purchase Header berjenis Credit Memo, lalu Purch. Cr. Memo Hdr. sesudah posting). Kodenya di `src/foundation/purchasing/purchase-credit-memo/`, layarnya Pembelian › Faktur & Utang › Nota kredit pembelian.
 
 Sistem lama tidak punya nota kredit vendor. Di BO PIP tidak ada faktur bernilai negatif di `AP_trFaktur` (4.310 faktur), dan tidak ada voucher yang merujuk retur (`AP_trVoucher.No_Retur` kosong di 2.922 voucher); `BL_trRetur` hanya satu baris. Adapotek mencatat 2.579 retur penerimaan (`BL_trReturPenerimaan`, 188 di antaranya batal) tanpa dokumen yang mengurangi utang.
 

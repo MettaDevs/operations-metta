@@ -34,7 +34,7 @@ import {
 } from './purchase-order-card.tsx';
 import type { AmountDecimals } from '../../currency/index.ts';
 
-const route = getRouteApi('/_app/sysadmin/purchasing/orders');
+const route = getRouteApi('/_app/purchasing/orders');
 type Row = ApiBody<'purchasingOrderList'>['data'][number];
 const searchSchema = z.object({ q: z.string().max(200).optional() });
 const noPermissions: PurchaseOrderPermissions = {
@@ -293,7 +293,8 @@ function PurchaseOrderRecord({ id }: { id: string }): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/purchasing/orders',
+    path: '/purchasing/orders',
+    previousPaths: ['/sysadmin/purchasing/orders'],
     layout: 'app',
     title: 'Purchase order',
     validateSearch: searchSchema,

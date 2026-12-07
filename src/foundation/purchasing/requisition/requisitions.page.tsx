@@ -33,7 +33,7 @@ import {
     type RequisitionPermissions,
 } from './requisition-card.tsx';
 
-const route = getRouteApi('/_app/sysadmin/purchasing/requisitions');
+const route = getRouteApi('/_app/purchasing/requisitions');
 type Row = ApiBody<'purchasingRequisitionList'>['data'][number];
 const searchSchema = z.object({
     q: z.string().max(200).optional(),
@@ -420,9 +420,11 @@ function RequisitionsPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/purchasing/requisitions',
+    path: '/purchasing/requisitions',
+    previousPaths: ['/sysadmin/purchasing/requisitions'],
     layout: 'app',
     title: 'Permintaan pembelian',
+    usageCategory: 'task',
     validateSearch: searchSchema,
     component: RequisitionsPage,
 });

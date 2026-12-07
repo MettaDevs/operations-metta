@@ -30,7 +30,7 @@ import type { PaymentTermsRow } from './payment-terms-lookup.tsx';
 
 // Termin pembayaran (Payment Terms di BC): berapa hari sesudah tanggal faktur vendor sebuah tagihan jatuh tempo.
 
-const route = getRouteApi('/_app/sysadmin/purchasing/payment-terms');
+const route = getRouteApi('/_app/purchasing/payment-terms');
 type Errors = Record<string, string[]>;
 
 function PaymentTermsCard({
@@ -366,7 +366,8 @@ function PaymentTermsPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/purchasing/payment-terms',
+    path: '/purchasing/payment-terms',
+    previousPaths: ['/sysadmin/purchasing/payment-terms'],
     layout: 'app',
     title: 'Termin pembayaran',
     validateSearch: z.object({ q: z.string().max(200).optional() }),
