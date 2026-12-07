@@ -93,9 +93,9 @@ export function AppSidebarHeader({
                         <Button
                             variant={copilotOpen ? 'secondary' : 'ghost'}
                             size="icon"
-                            aria-label="Buka Asisten AI"
+                            aria-label="Buka CoMetta"
                             aria-pressed={copilotOpen}
-                            title="Asisten AI (Ctrl+I)"
+                            title="CoMetta (Ctrl+I)"
                             onClick={onToggleCopilot}
                         >
                             <Sparkles />

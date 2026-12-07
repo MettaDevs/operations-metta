@@ -6,12 +6,25 @@ import {
     type Context,
     type listParametersSchema,
 } from '@core/platform/http/index.ts';
+import {
+    parseIdempotencyKey,
+    withIdempotency,
+} from '@core/platform/idempotency/index.ts';
 import { moduleId, moduleWorkspace } from '../../module.ts';
 import type {
     MedicalRecordInput,
     PrescriptionSendInput,
 } from './medical-record.schema.ts';
 import { MedicalRecords } from './medical-record.service.ts';
+
+type MedicalRecordSaveBody = Awaited<ReturnType<MedicalRecords['save']>>;
+const medicalRecordSaveReplaySchema = z.custom<MedicalRecordSaveBody>(
+    (raw) =>
+        typeof raw === 'object' &&
+        raw !== null &&
+        'data' in raw &&
+        'context' in raw,
+);
 
 async function records(context: Context, body?: unknown) {
     return new MedicalRecords(
@@ -93,15 +106,38 @@ export function medicalRecordRoutes() {
             .input(
                 recordInput.extend({
                     body: z.custom<MedicalRecordInput>(),
+                    headers: z
+                        .object({ 'idempotency-key': z.string().optional() })
+                        .optional(),
                 }),
             )
-            .handler(async ({ context, input }) =>
-                ok(
-                    await (
-                        await records(context, input.body)
-                    ).save(input.params.id, input.body),
-                ),
-            ),
+            .handler(async ({ context, input }) => {
+                const workspace = await moduleWorkspace(context, input.body);
+                const service = new MedicalRecords(
+                    context.db,
+                    workspace,
+                    context.referenceDb,
+                );
+                const key = parseIdempotencyKey(context.request);
+                const result = await withIdempotency(
+                    context.db,
+                    {
+                        tenantId: workspace.tenantId,
+                        actorId: workspace.userId,
+                        key,
+                        method: 'PUT',
+                        path: new URL(context.request.url).pathname,
+                        payload: input.body,
+                    },
+                    () => service.save(input.params.id, input.body),
+                    (raw) => medicalRecordSaveReplaySchema.parse(raw),
+                );
+                return {
+                    status: 200 as const,
+                    headers: result.headers,
+                    body: result.body,
+                };
+            }),
         healthcarePrescriptionSend: route(
             'POST',
             '/destinations/{id}/prescriptions/send',

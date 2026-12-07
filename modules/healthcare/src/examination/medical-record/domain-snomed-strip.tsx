@@ -143,6 +143,7 @@ export function DomainSnomedStrip({
     text,
     items,
     disabled,
+    hideNarrationOnly = false,
     onChangeItems,
     onApplySuggestion,
 }: {
@@ -151,6 +152,7 @@ export function DomainSnomedStrip({
     text: string;
     items: ClinicalDomainSnomedItem[];
     disabled: boolean;
+    hideNarrationOnly?: boolean;
     onChangeItems: (next: ClinicalDomainSnomedItem[]) => void;
     onApplySuggestion?: (suggestion: CrossFieldSuggestion) => void;
 }): ReactNode {
@@ -337,7 +339,26 @@ export function DomainSnomedStrip({
         onChangeItems(items.filter((item) => item !== target));
     };
 
-    if (!text.trim() && items.length === 0) return null;
+    const visibleItems = hideNarrationOnly
+        ? items.filter(
+              (item) =>
+                  item.status !== 'narrative_only' &&
+                  !(
+                      item.status === 'needs_review' &&
+                      (item.candidates?.length ?? 0) === 0
+                  ),
+          )
+        : items;
+
+    if (!text.trim() && visibleItems.length === 0) return null;
+    if (
+        hideNarrationOnly &&
+        !meta.loading &&
+        visibleItems.length === 0 &&
+        suggestions.length === 0
+    ) {
+        return null;
+    }
 
     const placeholder =
         domain === 'allergy_substance'
@@ -379,9 +400,9 @@ export function DomainSnomedStrip({
                     </button>
                 )}
             </div>
-            {items.length > 0 && (
+            {visibleItems.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
-                    {items.map((item, idx) => {
+                    {visibleItems.map((item, idx) => {
                         const polarityLabel =
                             sourceField === 'history_family'
                                 ? item.assertion === 'absent'
@@ -508,8 +529,8 @@ export function DomainSnomedStrip({
                                                         item,
                                                         '',
                                                         reviewCandidates[0]
-                                                            ?.preferred_term ??
-                                                            '',
+                                                            ?.preferred_term ||
+                                                            item.term_id,
                                                     )
                                                 }
                                                 className="ml-0.5 rounded px-1 font-medium text-primary hover:bg-background/70"

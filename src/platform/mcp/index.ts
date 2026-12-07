@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Database } from '../database/index.ts';
+import { createUrlTokenCodec, type UrlTokenCodec } from '../url-token/index.ts';
 import { verifyMcpToken } from './token.ts';
 export {
     createExcelExport,
@@ -14,6 +15,7 @@ export type McpToolContext = {
     tenantId: string;
     userId: string;
     permissions: Set<string>;
+    urlToken?: UrlTokenCodec;
 };
 
 export type McpTool = {
@@ -191,6 +193,7 @@ export function mcpCatalog(tools: McpTool[]) {
                             tenantId: claims.tenantId,
                             userId: claims.userId,
                             permissions: heldPermissions,
+                            urlToken: createUrlTokenCodec(options.signingKey),
                         },
                         rpc.params?.arguments ?? {},
                     );

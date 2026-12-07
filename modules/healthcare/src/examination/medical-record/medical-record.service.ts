@@ -239,6 +239,16 @@ type Destination = z.infer<typeof destinationSchema>;
 const headerSchema = z.object({
     id: z.string(),
     version: z.number(),
+    panel_versions: z.preprocess((raw) => {
+        if (typeof raw === 'string') {
+            try {
+                return JSON.parse(raw);
+            } catch {
+                return {};
+            }
+        }
+        return raw ?? {};
+    }, z.record(z.string(), z.coerce.number().int()).default({})),
     doctor_id: z.string().nullable(),
     nurse_id: z.string().nullable(),
     chief_complaint: z.string().nullable(),
@@ -647,14 +657,163 @@ export class MedicalRecords {
                 this.workspace.tenantId,
                 destination.section_id,
             );
-            const uses = (panel: ExaminationPanel) => active.includes(panel);
+            const isPanelPatch =
+                Array.isArray(input.changed_panels) &&
+                input.changed_panels.length > 0;
+            const changedSet = new Set<string>(input.changed_panels ?? []);
+            const uses = (panel: ExaminationPanel) =>
+                active.includes(panel) &&
+                (!isPanelPatch || changedSet.has(panel));
             const errors: Errors = inactivePanelErrors(active, input);
             const options = await this.optionSets();
             const header = await this.header(destination.id, true);
+            const currentPanelVersions: Record<string, number> =
+                header?.panel_versions ?? {};
+            const mergedScalarPanels = new Map<
+                string,
+                Record<string, unknown>
+            >();
+            let mergedDiagnosesInput: unknown[] | undefined;
+
+            if (isPanelPatch) {
+                const conflictingPanels: string[] = [];
+                const conflictingFields: string[] = [];
+                const isSameValue = (a: unknown, b: unknown) =>
+                    JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+                for (const panelKey of changedSet) {
+                    const serverVer = currentPanelVersions[panelKey] ?? 0;
+                    const clientVer = input.base_versions?.[panelKey] ?? 0;
+                    if (serverVer === clientVer) continue;
+
+                    // Per-line delta merge untuk panel Diagnosa: tambah/hapus baris berbeda oleh 2 user tidak konflik.
+                    if (
+                        panelKey === 'diagnoses' &&
+                        header &&
+                        input.line_deltas?.diagnoses
+                    ) {
+                        const existingRows = await this.diagnosisRows(
+                            header.id,
+                        );
+                        const removedSet = new Set(
+                            input.line_deltas.diagnoses.removed_icd10_ids ?? [],
+                        );
+                        const kept = existingRows
+                            .filter((row) => !removedSet.has(row.icd10_id))
+                            .map((row) => ({
+                                id: row.id,
+                                icd10_id: row.icd10_id,
+                                type_id: row.type_id,
+                                case_id: row.case_id,
+                                doctor_id: row.doctor_id,
+                                nurse_id: row.nurse_id,
+                                tooth_position: row.tooth_position,
+                            }));
+                        const byIcd = new Map<string, Record<string, unknown>>(
+                            kept.map((row) => [row.icd10_id, row]),
+                        );
+                        for (const rawAdded of input.line_deltas.diagnoses
+                            .added ?? []) {
+                            if (!isRecord(rawAdded)) continue;
+                            const icdId =
+                                typeof rawAdded.icd10_id === 'string'
+                                    ? rawAdded.icd10_id
+                                    : '';
+                            if (!icdId) continue;
+                            byIcd.set(icdId, rawAdded);
+                        }
+                        mergedDiagnosesInput = Array.from(byIcd.values());
+                        continue;
+                    }
+
+                    // Per-field 3-way merge untuk panel form skalar (anamnesis, physical, other, dll.).
+                    const fields = input.changed_fields?.[panelKey];
+                    const baseVals = input.base_field_values?.[panelKey];
+                    const scalarPanel = panelNames.find(
+                        (name) => name === panelKey,
+                    );
+                    const incomingObj =
+                        panelKey === 'anamnesis'
+                            ? input.anamnesis
+                            : scalarPanel
+                              ? input[scalarPanel]
+                              : undefined;
+                    if (
+                        header &&
+                        fields &&
+                        fields.length > 0 &&
+                        baseVals &&
+                        incomingObj
+                    ) {
+                        const serverObj: Record<string, unknown> =
+                            panelKey === 'anamnesis'
+                                ? {
+                                      doctor_id: header.doctor_id,
+                                      nurse_id: header.nurse_id,
+                                      chief_complaint: header.chief_complaint,
+                                      additional_complaint:
+                                          header.additional_complaint,
+                                      illness_years: header.illness_years,
+                                      illness_months: header.illness_months,
+                                      illness_days: header.illness_days,
+                                  }
+                                : scalarPanel
+                                  ? ((await this.panelRow(
+                                        scalarPanel,
+                                        header.id,
+                                    )) ?? {})
+                                  : {};
+                        let panelHasConflict = false;
+                        const mergedObj: Record<string, unknown> = {
+                            ...serverObj,
+                        };
+                        for (const field of fields) {
+                            const serverVal = serverObj[field];
+                            const baseVal = baseVals[field];
+                            const nextVal = incomingObj[field];
+                            if (
+                                !isSameValue(serverVal, baseVal) &&
+                                !isSameValue(serverVal, nextVal)
+                            ) {
+                                panelHasConflict = true;
+                                conflictingFields.push(`${panelKey}.${field}`);
+                            } else {
+                                mergedObj[field] = nextVal;
+                            }
+                        }
+                        if (panelHasConflict) {
+                            conflictingPanels.push(panelKey);
+                        } else {
+                            mergedScalarPanels.set(panelKey, mergedObj);
+                        }
+                        continue;
+                    }
+
+                    conflictingPanels.push(panelKey);
+                }
+
+                if (conflictingPanels.length > 0) {
+                    coded(
+                        409,
+                        'panel_conflict',
+                        'Bagian rekam medis ini baru diperbarui pengguna lain. Muat ulang untuk menggabungkan perubahan.',
+                        {
+                            conflicting_panels: conflictingPanels,
+                            ...(conflictingFields.length > 0
+                                ? { conflicting_fields: conflictingFields }
+                                : {}),
+                            server_panel_versions: currentPanelVersions,
+                            server_version: header?.version ?? null,
+                        },
+                    );
+                }
+            }
+            const effectiveAnamnesisInput =
+                mergedScalarPanels.get('anamnesis') ?? input.anamnesis;
             const anamnesis = uses('anamnesis')
                 ? readPanel(
                       anamnesisFields,
-                      input.anamnesis,
+                      effectiveAnamnesisInput,
                       'anamnesis',
                       errors,
                       options,
@@ -662,7 +821,7 @@ export class MedicalRecords {
                 : null;
             const doctorId = uses('anamnesis')
                 ? await this.practitioner(
-                      input.anamnesis?.doctor_id,
+                      effectiveAnamnesisInput?.doctor_id,
                       'isi_tenaga_medis',
                       header?.doctor_id ?? null,
                       'anamnesis.doctor_id',
@@ -679,7 +838,7 @@ export class MedicalRecords {
                 add(errors, 'anamnesis.doctor_id', examinerRequiredMessage);
             const nurseId = uses('anamnesis')
                 ? await this.practitioner(
-                      input.anamnesis?.nurse_id,
+                      effectiveAnamnesisInput?.nurse_id,
                       'isi_perawat',
                       header?.nurse_id ?? null,
                       'anamnesis.nurse_id',
@@ -692,7 +851,7 @@ export class MedicalRecords {
                     name,
                     readPanel(
                         panels[name].fields,
-                        input[name],
+                        mergedScalarPanels.get(name) ?? input[name],
                         name,
                         errors,
                         options,
@@ -723,9 +882,9 @@ export class MedicalRecords {
                 : null;
             const diagnoses = uses('diagnoses')
                 ? await this.readDiagnoses(
-                      input.diagnoses,
+                      mergedDiagnosesInput ?? input.diagnoses,
                       header?.id ?? null,
-                      uses('dental'),
+                      active.includes('dental'),
                       errors,
                   )
                 : null;
@@ -797,7 +956,10 @@ export class MedicalRecords {
                     ? this.readComplaintSnomed(input.complaint_snomed, errors)
                     : null;
             const domainSnomed =
-                input.domain_snomed !== undefined
+                input.domain_snomed !== undefined &&
+                (!isPanelPatch ||
+                    changedSet.has('history') ||
+                    changedSet.has('other'))
                     ? this.readDomainSnomed(input.domain_snomed, errors)
                     : null;
             if (values.physical) {
@@ -828,17 +990,33 @@ export class MedicalRecords {
                     : {}),
                 ...(uses('prognosis') ? { prognosa_id: prognosisId } : {}),
             };
+            const touchedPanels = isPanelPatch
+                ? active.filter((panel) => changedSet.has(panel))
+                : active.filter((panel) => panel !== 'cppt');
+            const nextPanelVersions: Record<string, number> = {
+                ...currentPanelVersions,
+            };
+            for (const panelKey of touchedPanels) {
+                nextPanelVersions[panelKey] =
+                    (nextPanelVersions[panelKey] ?? 0) + 1;
+            }
+            const nextPanelVersionsJson = JSON.stringify(nextPanelVersions);
             let recordId: string;
             if (header) {
-                if (input.version !== header.version)
+                if (!isPanelPatch && input.version !== header.version)
                     coded(409, 'stale_version', staleMessage);
                 recordId = header.id;
                 await this.update('sim_tr_pemeriksaan', recordId, {
                     ...headerValues,
+                    panel_versions: nextPanelVersionsJson,
                     updated_at: stamp,
                 });
             } else {
-                if (input.version !== null && input.version !== undefined)
+                if (
+                    !isPanelPatch &&
+                    input.version !== null &&
+                    input.version !== undefined
+                )
                     coded(409, 'stale_version', staleMessage);
                 recordId = Bun.randomUUIDv7();
                 await this.db.insert('sim_tr_pemeriksaan', {
@@ -848,6 +1026,7 @@ export class MedicalRecords {
                     registrasi_id: destination.visit_id,
                     pasien_id: destination.patient_id,
                     ...headerValues,
+                    panel_versions: nextPanelVersionsJson,
                     created_at: stamp,
                     updated_at: stamp,
                 });
@@ -1127,7 +1306,7 @@ export class MedicalRecords {
     private async header(destinationId: string, lock: boolean) {
         return this.db.one(
             headerSchema,
-            `select id, version, dokter_id as doctor_id, perawat_id as nurse_id,
+            `select id, version, panel_versions, dokter_id as doctor_id, perawat_id as nurse_id,
                     keluhan_utama as chief_complaint, keluhan_tambahan as additional_complaint,
                     lama_sakit_tahun as illness_years, lama_sakit_bulan as illness_months,
                     lama_sakit_hari as illness_days, prognosa_id as prognosis_id
@@ -1202,6 +1381,7 @@ export class MedicalRecords {
         const data: MedicalRecord = {
             id: header?.id ?? null,
             version: header?.version ?? null,
+            panel_versions: header?.panel_versions ?? {},
         };
         if (uses('anamnesis')) {
             data.anamnesis = anamnesisSchema.parse({
@@ -1641,7 +1821,7 @@ export class MedicalRecords {
         if (columns.some((column) => !/^[a-z_][a-z0-9_]*$/.test(column)))
             throw new Error('Invalid internal SQL identifier.');
         await this.db.execute(
-            `update ${table} set ${columns.map((column, index) => `${column} = $${index + 3}`).join(', ')}
+            `update ${table} set ${columns.map((column, index) => `${column} = $${index + 3}${column === 'panel_versions' ? '::jsonb' : ''}`).join(', ')}
              where tenant_id = $1 and id = $2`,
             [this.workspace.tenantId, id, ...Object.values(values)],
         );

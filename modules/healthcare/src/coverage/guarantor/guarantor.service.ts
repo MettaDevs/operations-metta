@@ -20,6 +20,12 @@ import {
 } from '@core/platform/http/index.ts';
 import { moduleId } from '../../module.ts';
 import {
+    clearCoverageLogo,
+    normalizeCardNumberLabel,
+    serveCoverageLogo,
+    storeCoverageLogo,
+} from '../coverage-logo.ts';
+import {
     guarantorInputSchema,
     guarantorRowSchema,
 } from './guarantor.schema.ts';
@@ -27,7 +33,9 @@ import {
 export const guarantorRole = `${moduleId}.guarantor`;
 
 const rowSql = `select g.id, g.party_id, p.name, g.tipe_pasien_id as patient_type_id, t.nama as patient_type_name,
-                       g.aktif as is_active, g.bawaan as is_default, g.version
+                       g.aktif as is_active, g.bawaan as is_default, g.label_nomor_kartu as card_number_label,
+                       case when g.logo is not null then '/api/modules/healthcare/v1/guarantors/' || g.id::text || '/logo?v=' || g.version::text else null end as logo_url,
+                       g.version
                 from sim_m_penjamin g
                 join parties p on p.tenant_id = g.tenant_id and p.id = g.party_id
                 join sim_m_tipe_pasien t on t.tenant_id = g.tenant_id and t.id = g.tipe_pasien_id
@@ -133,6 +141,8 @@ export class Guarantors {
                     'Pilih legal entity di tempat kerja sebelum melanjutkan.',
             });
         const patientTypeId = await this.patientType(data?.patient_type_id);
+        const cardLabel = normalizeCardNumberLabel(data?.card_number_label);
+        if (cardLabel.error) validation({ card_number_label: cardLabel.error });
         const name = data?.name?.trim() ?? '';
         if (!data?.party_id && !name)
             validation({ name: 'Isi nama penjamin.' });
@@ -178,6 +188,7 @@ export class Guarantors {
                     tipe_pasien_id: patientTypeId,
                     aktif: data?.is_active ?? true,
                     bawaan: data?.is_default ?? false,
+                    label_nomor_kartu: cardLabel.value,
                     created_at: stamp,
                     updated_at: stamp,
                 });
@@ -196,6 +207,8 @@ export class Guarantors {
         const parsed = guarantorInputSchema.safeParse(body);
         const data = parsed.success ? parsed.data : null;
         const patientTypeId = await this.patientType(data?.patient_type_id);
+        const cardLabel = normalizeCardNumberLabel(data?.card_number_label);
+        if (cardLabel.error) validation({ card_number_label: cardLabel.error });
         const version = expectedVersion(request, body);
         const isDefault = data?.is_default ?? current.is_default;
         let updated = 0;
@@ -204,7 +217,7 @@ export class Guarantors {
                 if (isDefault)
                     await this.clearDefault(patientTypeId, current.id);
                 updated = await this.db.execute(
-                    'update sim_m_penjamin set tipe_pasien_id = $1, aktif = $2, bawaan = $7, updated_at = $3 where tenant_id = $4 and id = $5 and version = $6 and deleted_at is null',
+                    'update sim_m_penjamin set tipe_pasien_id = $1, aktif = $2, bawaan = $7, label_nomor_kartu = $8, updated_at = $3 where tenant_id = $4 and id = $5 and version = $6 and deleted_at is null',
                     [
                         patientTypeId,
                         data?.is_active ?? current.is_active,
@@ -213,6 +226,7 @@ export class Guarantors {
                         current.id,
                         version,
                         isDefault,
+                        cardLabel.value,
                     ],
                 );
             });
@@ -247,5 +261,48 @@ export class Guarantors {
         );
         if (!deleted) coded(409, 'stale_version', staleMessage);
         return { status: 204, headers: {}, body: undefined };
+    }
+
+    async logo(id: string) {
+        return serveCoverageLogo(
+            this.db,
+            this.workspace,
+            'sim_m_penjamin',
+            id,
+            'guarantor-logo',
+        );
+    }
+
+    async uploadLogo(id: string, body: unknown) {
+        this.workspace.guard('guarantor', 'update');
+        const updated = await storeCoverageLogo(
+            this.db,
+            this.workspace,
+            'sim_m_penjamin',
+            id,
+            body,
+        );
+        if (!updated) abort(404, 'Not Found');
+        return {
+            status: 200 as const,
+            headers: {},
+            body: { data: await this.row(id) },
+        };
+    }
+
+    async removeLogo(id: string) {
+        this.workspace.guard('guarantor', 'update');
+        const updated = await clearCoverageLogo(
+            this.db,
+            this.workspace,
+            'sim_m_penjamin',
+            id,
+        );
+        if (!updated) abort(404, 'Not Found');
+        return {
+            status: 200 as const,
+            headers: {},
+            body: { data: await this.row(id) },
+        };
     }
 }

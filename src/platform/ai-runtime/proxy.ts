@@ -272,7 +272,7 @@ export async function handleAiProxyRequest(
     environment: EnvironmentRoute | null,
     mcpPermissionCodes: string[],
 ): Promise<Response> {
-    session.requireUser();
+    const user = session.requireUser();
     const ws = await Workspace.core(db, session);
     const targetPath = requestUrl.pathname.slice('/api/v1/ai'.length);
 
@@ -324,6 +324,84 @@ export async function handleAiProxyRequest(
     }
 
     if (targetPath.startsWith('/sessions/')) {
+        if (targetPath.endsWith('/feedback') && request.method === 'POST') {
+            const sessionId = decodeURIComponent(
+                targetPath.slice('/sessions/'.length, -'/feedback'.length),
+            );
+            const rawBody = readRecord(await request.json().catch(() => null));
+            const messageKey =
+                typeof rawBody?.message_key === 'string'
+                    ? rawBody.message_key.trim()
+                    : '';
+            const rating =
+                rawBody?.rating === 'up' || rawBody?.rating === 'down'
+                    ? rawBody.rating
+                    : null;
+            if (!sessionId || !messageKey || !rating) {
+                return Response.json(
+                    {
+                        ok: false,
+                        error: 'feedback_invalid',
+                        message: 'Penilaian feedback tidak valid.',
+                    },
+                    { status: 422 },
+                );
+            }
+            const upstreamPayload = {
+                tenant_id: ws.tenantId,
+                environment_id: environment?.kind ?? 'production',
+                user_id: ws.userId,
+                user_name: user.name,
+                message_key: messageKey,
+                rating,
+                model:
+                    typeof rawBody?.model === 'string' && rawBody.model.trim()
+                        ? rawBody.model.trim()
+                        : undefined,
+                prompt_text:
+                    typeof rawBody?.prompt_text === 'string'
+                        ? rawBody.prompt_text
+                        : undefined,
+                assistant_text:
+                    typeof rawBody?.assistant_text === 'string'
+                        ? rawBody.assistant_text
+                        : undefined,
+                screen_path:
+                    typeof rawBody?.screen_path === 'string'
+                        ? rawBody.screen_path
+                        : undefined,
+            };
+            for (const node of pool.orderedForSession(sessionId)) {
+                try {
+                    const res = await fetch(
+                        `${node.baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/feedback`,
+                        {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(upstreamPayload),
+                            signal: AbortSignal.timeout(4000),
+                        },
+                    );
+                    if (res.ok) {
+                        pool.pinSession(sessionId, node.id);
+                        return new Response(res.body, {
+                            status: res.status,
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'x-ai-node': node.id,
+                            },
+                        });
+                    }
+                } catch {
+                    // Coba node berikutnya bila node saat ini gagal.
+                }
+            }
+            return Response.json(
+                { ok: false, error: 'session not found' },
+                { status: 404 },
+            );
+        }
+
         const sessionId = decodeURIComponent(
             targetPath.slice('/sessions/'.length),
         );

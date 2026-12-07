@@ -24,6 +24,7 @@ import { page as modulesHealthcareSrcClinicalProcedureProceduresPage } from '../
 import { page as modulesHealthcareSrcCoverageGuarantorGuarantorsPage } from '../modules/healthcare/src/coverage/guarantor/guarantors.page.tsx';
 import { page as modulesHealthcareSrcCoveragePatientTypePatientTypesPage } from '../modules/healthcare/src/coverage/patient-type/patient-types.page.tsx';
 import { page as modulesHealthcareSrcDashboardDashboardPage } from '../modules/healthcare/src/dashboard/dashboard.page.tsx';
+import { page as modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectPage } from '../modules/healthcare/src/examination/queue/examination-legacy-redirect.page.tsx';
 import { page as modulesHealthcareSrcExaminationQueueExaminationRedirectPage } from '../modules/healthcare/src/examination/queue/examination-redirect.page.tsx';
 import { page as modulesHealthcareSrcExaminationQueueExaminationPage } from '../modules/healthcare/src/examination/queue/examination.page.tsx';
 import { page as modulesHealthcareSrcExaminationQueueQueuePage } from '../modules/healthcare/src/examination/queue/queue.page.tsx';
@@ -419,6 +420,17 @@ const modulesHealthcareSrcDashboardDashboardRoute = createRoute({
     component: modulesHealthcareSrcDashboardDashboardPage.component,
     staticData: { title: modulesHealthcareSrcDashboardDashboardPage.title },
 });
+
+const modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectRoute =
+    createRoute({
+        getParentRoute: () => appLayoutRoute,
+        path: modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectPage.path,
+        component:
+            modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectPage.component,
+        staticData: {
+            title: modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectPage.title,
+        },
+    });
 
 const modulesHealthcareSrcExaminationQueueExaminationRedirectRoute =
     createRoute({
@@ -1297,6 +1309,7 @@ const routeTree = rootRoute.addChildren([
         modulesHealthcareSrcCoverageGuarantorGuarantorsRoute,
         modulesHealthcareSrcCoveragePatientTypePatientTypesRoute,
         modulesHealthcareSrcDashboardDashboardRoute,
+        modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectRoute,
         modulesHealthcareSrcExaminationQueueExaminationRedirectRoute,
         modulesHealthcareSrcExaminationQueueExaminationRoute,
         modulesHealthcareSrcExaminationQueueQueueRoute,

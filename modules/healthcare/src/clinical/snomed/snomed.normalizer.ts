@@ -489,6 +489,7 @@ export type CompiledClinicalNormalizer = {
     abbreviations: ReadonlyMap<string, string>;
     vocabByFirstChar: ReadonlyMap<string, readonly string[]>;
     vocabSet: ReadonlySet<string>;
+    vocabFreq: ReadonlyMap<string, number>;
 };
 
 export function compileClinicalNormalizer(
@@ -503,10 +504,12 @@ export function compileClinicalNormalizer(
     }
 
     const vocabSet = new Set<string>();
+    const vocabFreq = new Map<string, number>();
     const addWords = (text: string) => {
         for (const tok of text.toLowerCase().split(/[^a-z0-9]+/)) {
             if (tok.length >= 4 && !/\d/.test(tok)) {
                 vocabSet.add(tok);
+                vocabFreq.set(tok, (vocabFreq.get(tok) ?? 0) + 1);
             }
         }
     };
@@ -526,6 +529,7 @@ export function compileClinicalNormalizer(
         abbreviations: abbrMap,
         vocabByFirstChar: byFirst,
         vocabSet,
+        vocabFreq,
     };
 }
 
@@ -554,9 +558,8 @@ function correctSingleWord(
     //   unrelated words like "penyerahan" or "penggunaan").
     const isLongTechnical = lowerWord.length >= 11;
     const maxDist = isLongTechnical ? 2 : 1;
-    let bestWord: string | null = null;
     let bestDist = maxDist + 1;
-    let tied = false;
+    let tiedCandidates: string[] = [];
 
     for (const cand of bucket) {
         if (Math.abs(cand.length - lowerWord.length) > maxDist) continue;
@@ -584,16 +587,32 @@ function correctSingleWord(
         if (d <= maxDist) {
             if (d < bestDist) {
                 bestDist = d;
-                bestWord = cand;
-                tied = false;
-            } else if (d === bestDist && cand !== bestWord) {
-                tied = true;
+                tiedCandidates = [cand];
+            } else if (d === bestDist && !tiedCandidates.includes(cand)) {
+                tiedCandidates.push(cand);
             }
         }
     }
 
-    // Never guess if two different clinical words tie at the same edit distance.
-    return bestWord && !tied ? bestWord : lowerWord;
+    if (tiedCandidates.length === 1) return tiedCandidates[0] ?? lowerWord;
+    if (tiedCandidates.length > 1) {
+        // Jika satu kata kanonik dominan (>= 3x frekuensi glosarium dibanding kandidat kedua,
+        // mis. "demam" vs sinonim kolokial "demem"), pilih kata dominan tersebut.
+        const ranked = tiedCandidates
+            .map((word) => ({
+                word,
+                freq: normalizer.vocabFreq.get(word) ?? 1,
+            }))
+            .sort((a, b) => b.freq - a.freq);
+        const top = ranked[0];
+        const second = ranked[1];
+        if (top && second && top.freq >= second.freq * 3) {
+            return top.word;
+        }
+    }
+
+    // Never guess if two different clinical words tie at similar frequency.
+    return lowerWord;
 }
 
 /**

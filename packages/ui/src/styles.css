@@ -14,6 +14,7 @@
     --radius-md: calc(var(--radius) - 2px);
     --radius-sm: calc(var(--radius) - 4px);
     --color-background: var(--background);
+    --color-surface-shell: var(--surface-shell);
     --color-foreground: var(--foreground);
     --color-card: var(--card);
     --color-card-foreground: var(--card-foreground);
@@ -40,6 +41,14 @@
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
+    --color-control: var(--control);
+    --color-control-foreground: var(--control-foreground);
+    --color-control-border: var(--control-border);
+    --color-control-placeholder: var(--control-placeholder);
+    --color-control-focus: var(--control-focus);
+    --color-tooltip: var(--tooltip);
+    --color-tooltip-foreground: var(--tooltip-foreground);
+    --color-tooltip-border: var(--tooltip-border);
     --color-chart-1: var(--chart-1);
     --color-chart-2: var(--chart-2);
     --color-chart-3: var(--chart-3);
@@ -57,6 +66,7 @@
 
 :root {
     --app-font: 'Poppins';
+    --surface-shell: color-mix(in oklab, var(--muted) 30%, var(--background));
     --background: hsl(210 30% 96%);
     --foreground: hsl(222 47% 11%);
     --card: hsl(210 33% 98%);
@@ -90,6 +100,14 @@
     --border: hsl(214 22% 84%);
     --input: hsl(214 22% 84%);
     --ring: hsl(199 89% 42%);
+    --control: #ffffff;
+    --control-foreground: #1f2937;
+    --control-border: #d9dfe7;
+    --control-placeholder: #8a94a6;
+    --control-focus: #0284c7;
+    --tooltip: #ffffff;
+    --tooltip-foreground: oklch(0.208 0.042 265.755);
+    --tooltip-border: oklch(0.929 0.013 255.508);
     --chart-1: hsl(199 89% 42%);
     --chart-2: hsl(168 66% 36%);
     --chart-3: hsl(262 70% 54%);
@@ -111,50 +129,55 @@
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.145 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.145 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: hsl(199 89% 48%);
-    --primary-foreground: hsl(210 40% 98%);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    /* Di mode gelap token destructive harus terang untuk teks. Foregroundnya gelap
-       supaya permukaan merah berisi tetap terbaca. Keduanya terukur 5.18:1. */
-    --destructive: oklch(0.637 0.237 25.331);
-    --destructive-foreground: oklch(0.145 0 0);
-    /* Arahnya terbalik di mode gelap: warnanya justru dicerahkan agar terbaca di atas
-       latar pekat, dan foregroundnya menjadi gelap untuk tombol berisi penuh. */
-    --success: hsl(142 60% 60%);
-    --success-foreground: hsl(150 60% 10%);
-    --warning: hsl(38 92% 60%);
-    --warning-foreground: hsl(30 60% 12%);
+    --surface-shell: oklch(0.13 0.01 250);
+    --background: oklch(0.175 0.014 250);
+    --foreground: oklch(0.975 0.004 250);
+    --card: oklch(0.215 0.015 250);
+    --card-foreground: oklch(0.975 0.004 250);
+    --popover: oklch(0.255 0.016 250);
+    --popover-foreground: oklch(0.975 0.004 250);
+    --primary: oklch(0.75 0.145 234);
+    --primary-foreground: oklch(0.145 0.02 248);
+    --secondary: oklch(0.255 0.015 250);
+    --secondary-foreground: oklch(0.975 0.004 250);
+    --muted: oklch(0.235 0.014 250);
+    --muted-foreground: oklch(0.74 0.014 250);
+    --accent: oklch(0.265 0.04 236);
+    --accent-foreground: oklch(0.945 0.025 234);
+    --destructive: oklch(0.7 0.205 22);
+    --destructive-foreground: oklch(0.145 0.02 22);
+    --success: oklch(0.76 0.165 152);
+    --success-foreground: oklch(0.145 0.03 152);
+    --warning: oklch(0.82 0.155 78);
+    --warning-foreground: oklch(0.18 0.03 78);
     --triage-red: hsl(0 84% 60%);
     --triage-orange: hsl(25 95% 58%);
     --triage-yellow: hsl(48 96% 53%);
     --triage-green: hsl(142 69% 50%);
-    --border: oklch(0.269 0 0);
-    --input: oklch(0.269 0 0);
-    --ring: hsl(199 89% 48%);
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-    --chart-3: oklch(0.769 0.188 70.08);
-    --chart-4: oklch(0.627 0.265 303.9);
-    --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: hsl(199 89% 48%);
-    --sidebar-primary-foreground: hsl(210 40% 98%);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(0.269 0 0);
-    --sidebar-ring: hsl(199 89% 48%);
+    --border: oklch(0.34 0.016 250);
+    --input: oklch(0.44 0.018 250);
+    --ring: oklch(0.75 0.145 234);
+    --control: var(--card);
+    --control-foreground: var(--foreground);
+    --control-border: var(--input);
+    --control-placeholder: var(--muted-foreground);
+    --control-focus: var(--ring);
+    --tooltip: var(--popover);
+    --tooltip-foreground: var(--popover-foreground);
+    --tooltip-border: oklch(0.38 0.017 250);
+    --chart-1: oklch(0.75 0.145 234);
+    --chart-2: oklch(0.74 0.155 165);
+    --chart-3: oklch(0.77 0.165 78);
+    --chart-4: oklch(0.7 0.19 304);
+    --chart-5: oklch(0.69 0.2 16);
+    --sidebar: oklch(0.155 0.012 250);
+    --sidebar-foreground: oklch(0.975 0.004 250);
+    --sidebar-primary: oklch(0.75 0.145 234);
+    --sidebar-primary-foreground: oklch(0.145 0.02 248);
+    --sidebar-accent: oklch(0.265 0.04 236);
+    --sidebar-accent-foreground: oklch(0.945 0.025 234);
+    --sidebar-border: oklch(0.34 0.016 250);
+    --sidebar-ring: oklch(0.75 0.145 234);
 }
 
 @layer base {
@@ -194,13 +217,14 @@
     [data-slot='native-select-optgroup'],
     [data-slot='input-group'],
     [data-slot='combobox-chips'],
+    [data-slot='date-picker-trigger'],
     button[data-slot='combobox-trigger']
 ) {
-    background-color: var(--control-background, var(--background));
-    color: var(--foreground);
+    background-color: var(--control-background, var(--control));
+    color: var(--control-foreground);
 }
 [data-slot='input-group-control'] {
-    color: var(--foreground);
+    color: var(--control-foreground);
 }
 :is(
         [data-slot='input'],
@@ -209,8 +233,9 @@
         [data-slot='combobox-trigger'],
         [data-slot='input-group-control']
     )
-    + label {
-    background-color: var(--control-background, var(--background));
+    + label,
+[data-slot='floating-label'] {
+    background-color: var(--control-background, var(--control));
 }
 
 /* Page stack dari R&D: hanya area konten Shell yang ditutup. */
@@ -636,6 +661,15 @@
     grid-column: 1 / -1;
 }
 
+[data-slot='filter-pane'] [data-slot='form-control']:not([data-has-hint]) {
+    grid-template-columns: minmax(0, 1fr);
+}
+[data-slot='filter-pane']
+    [data-slot='form-control']:not([data-has-hint])
+    > [data-slot='form-control-help'] {
+    display: none;
+}
+
 @media (pointer: coarse) {
     [data-command-bar]
         :is(
@@ -695,11 +729,7 @@
 
 /* Header daftar menyatu dengan halaman, tetap opak saat tabel digulir. */
 [data-seamless-header] {
-    --data-table-header-background: color-mix(
-        in oklab,
-        var(--muted) 30%,
-        var(--background)
-    );
+    --data-table-header-background: var(--surface-shell);
 }
 [data-seamless-header] > [data-slot='table-container'] > table > thead,
 [data-seamless-header]

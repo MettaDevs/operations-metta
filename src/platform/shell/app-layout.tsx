@@ -82,7 +82,7 @@ export function AppLayout(): ReactNode {
                 uninstalledApps={shell.uninstalled_apps}
                 style={sidebarStyle}
             />
-            <SidebarInset className="h-svh min-w-0 overflow-hidden bg-muted/30 p-2">
+            <SidebarInset className="h-svh min-w-0 overflow-hidden bg-surface-shell p-2">
                 <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-2xl border bg-background shadow-sm">
                     <AppSidebarHeader
                         shell={shell}
@@ -98,7 +98,7 @@ export function AppLayout(): ReactNode {
                             <div
                                 data-shell-page-content=""
                                 scroll-region=""
-                                className="relative isolate z-0 h-full min-h-0 min-w-0 overflow-auto bg-muted/30 has-[[data-layout=full-height]]:overflow-hidden"
+                                className="relative isolate z-0 h-full min-h-0 min-w-0 overflow-auto bg-surface-shell has-[[data-layout=full-height]]:overflow-hidden"
                                 onScroll={(event) =>
                                     setIsScrolled(
                                         event.currentTarget.scrollTop > 8,

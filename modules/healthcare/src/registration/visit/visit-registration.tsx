@@ -1688,7 +1688,7 @@ export function VisitRegistration({
             );
             void navigate({
                 to: '/healthcare/registration/visits/$visitId',
-                params: { visitId: saved.id },
+                params: { visitId: saved.url_token },
                 search: { saved: true },
                 replace: true,
                 ignoreBlocker: true,

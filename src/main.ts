@@ -31,6 +31,8 @@ import {
     Database,
     sqlErrorCode,
 } from './platform/database/index.ts';
+import { RealtimeHub } from './platform/realtime/index.ts';
+import { createUrlTokenCodec } from './platform/url-token/index.ts';
 import {
     base,
     bodyInput,
@@ -228,6 +230,8 @@ export function createApplication(config: Config) {
     // database sendiri mendapat pool-nya saat pertama kali dibuka.
     const pool = createPool(config);
     const environmentPools = new Map<string, ReturnType<typeof createPool>>();
+    const defaultRealtime = new RealtimeHub(pool);
+    const environmentRealtime = new Map<string, RealtimeHub>();
     function poolForDatabase(databaseName: string | null) {
         if (!databaseName) return pool;
         let environmentPool = environmentPools.get(databaseName);
@@ -242,6 +246,16 @@ export function createApplication(config: Config) {
     }
     const poolFor = (route: EnvironmentRoute | null) =>
         poolForDatabase(route?.database_name ?? null);
+    function realtimeFor(route: EnvironmentRoute | null): RealtimeHub {
+        const databaseName = route?.database_name ?? null;
+        if (!databaseName) return defaultRealtime;
+        let hub = environmentRealtime.get(databaseName);
+        if (!hub) {
+            hub = new RealtimeHub(poolForDatabase(databaseName));
+            environmentRealtime.set(databaseName, hub);
+        }
+        return hub;
+    }
     const sso = config.sso
         ? new Sso(config.sso, config, pool, poolForDatabase)
         : null;
@@ -430,6 +444,8 @@ export function createApplication(config: Config) {
                             session,
                             sso,
                             renderer: config.renderer,
+                            urlToken: createUrlTokenCodec(config.key),
+                            realtime: realtimeFor(environment),
                             request,
                             errorHeaders: {},
                         };
@@ -495,12 +511,18 @@ export function createApplication(config: Config) {
                 connection.release();
                 referenceConnection?.release();
             }
-            response.headers.set('Cache-Control', 'no-cache, private');
+            if (!response.headers.has('Cache-Control')) {
+                response.headers.set('Cache-Control', 'no-cache, private');
+            }
             response.headers.set(correlationHeader, db.correlationId);
             return response;
         },
         close: async () => {
             valkey?.close();
+            await Promise.all([
+                defaultRealtime.close(),
+                ...[...environmentRealtime.values()].map((hub) => hub.close()),
+            ]);
             await Promise.all([
                 pool.end(),
                 ...[...environmentPools.values()].map((environmentPool) =>

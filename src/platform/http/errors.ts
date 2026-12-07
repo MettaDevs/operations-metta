@@ -42,6 +42,13 @@ export function validation(
 export const staleMessage =
     'Perubahanmu belum disimpan karena data ini sudah diubah sejak kamu membukanya. Muat ulang untuk melihat data terbaru, lalu ulangi perubahanmu.';
 
-export function coded(status: number, code: string, message: string): never {
-    throw new HttpFailure(status, { error: { code, message } });
+export function coded(
+    status: number,
+    code: string,
+    message: string,
+    details?: Record<string, unknown>,
+): never {
+    throw new HttpFailure(status, {
+        error: { code, message, ...(details ?? {}) },
+    });
 }

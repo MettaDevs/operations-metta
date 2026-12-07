@@ -220,8 +220,9 @@ function ComboboxInput({
             {label && (
                 <label
                     htmlFor={inputId}
+                    data-slot="floating-label"
                     className={cn(
-                        'pointer-events-none absolute start-3 top-0 z-10 -translate-y-1/2 bg-white px-1 text-xs leading-none text-foreground transition-all duration-150 ease-out dark:bg-input/30',
+                        'pointer-events-none absolute start-3 top-0 z-10 -translate-y-1/2 bg-control px-1 text-xs leading-none text-foreground transition-all duration-150 ease-out',
                         'peer-placeholder-shown:top-1/2 peer-placeholder-shown:text-sm',
                         'peer-focus:top-0 peer-focus:text-xs peer-focus:text-foreground',
                         'peer-disabled:opacity-50 peer-aria-invalid:text-destructive',
@@ -290,7 +291,7 @@ function ComboboxContent({
                     data-slot="combobox-content"
                     data-chips={!!anchor}
                     className={cn(
-                        'group/combobox-content relative max-h-96 w-(--anchor-width) max-w-(--available-width) min-w-(--anchor-width) origin-(--transform-origin) overflow-hidden rounded-[4px] border border-[#d9dfe7] bg-white text-[#1f2937] shadow-lg duration-100 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:m-2 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:border-[#d9dfe7] *:data-[slot=input-group]:bg-white *:data-[slot=input-group]:shadow-none',
+                        'group/combobox-content relative max-h-96 w-(--anchor-width) max-w-(--available-width) min-w-(--anchor-width) origin-(--transform-origin) overflow-hidden rounded-[4px] border border-control-border bg-popover text-popover-foreground shadow-lg duration-100 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:m-2 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:border-control-border *:data-[slot=input-group]:bg-control *:data-[slot=input-group]:shadow-none',
                         className,
                     )}
                     {...props}
@@ -414,7 +415,7 @@ function ComboboxChips({
         <ComboboxPrimitive.Chips
             data-slot="combobox-chips"
             className={cn(
-                'flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent bg-clip-padding px-2.5 py-1.5 text-sm shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 has-aria-invalid:border-destructive has-aria-invalid:ring-[3px] has-aria-invalid:ring-destructive/20 has-data-[slot=combobox-chip]:px-1.5 dark:bg-input/30 dark:has-aria-invalid:border-destructive/50 dark:has-aria-invalid:ring-destructive/40',
+                'flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-control-border bg-control bg-clip-padding px-2.5 py-1.5 text-sm text-control-foreground shadow-xs transition-[color,box-shadow] focus-within:border-control-focus focus-within:ring-[3px] focus-within:ring-control-focus/15 has-aria-invalid:border-destructive has-aria-invalid:ring-[3px] has-aria-invalid:ring-destructive/20 has-data-[slot=combobox-chip]:px-1.5 dark:has-aria-invalid:border-destructive/50 dark:has-aria-invalid:ring-destructive/40',
                 className,
             )}
             {...props}
