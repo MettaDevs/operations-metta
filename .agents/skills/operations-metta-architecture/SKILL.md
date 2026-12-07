@@ -338,3 +338,11 @@ A module is finished when its behaviour is documented in `modules/<module>/READM
 ## Launcher rule
 
 A launcher labelled "produk terpasang" must query `core_module_installations` for the active tenant, filtering `status=installed`. Entitlement may be checked additionally for authorization, never as installation evidence.
+
+## Bilingual & locale catalogs
+
+Follow `operations-metta-i18n` for every new or modified module/Core feature:
+
+- Domain services keep Indonesian source messages in `HttpFailure` (`abort`, `validation`, `coded`, `refuse`) with no language argument; `src/platform/http/rpc.ts` translates responses at the HTTP boundary (skipping `/api/internal` and `/api/integration`).
+- Module navigation labels (`apps.navigation`), UI screen strings, and module HTTP error messages must provide English entries in `modules/<module>/src/locale/en.ts` and register the catalog once in `src/main.ts` via `registerLocaleCatalog` from `@core/platform/i18n/index.ts`.
+- Never add new `.tsx` files to `scripts/check-ui-i18n-allowlist.json`. Both `bun run check:ui` and `bun run check:i18n` must pass.
