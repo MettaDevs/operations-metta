@@ -23,6 +23,12 @@ import {
     isPatientTypeBehavior,
     type PatientTypeBehavior,
 } from './patient-type.behaviors.ts';
+import {
+    clearCoverageLogo,
+    normalizeCardNumberLabel,
+    serveCoverageLogo,
+    storeCoverageLogo,
+} from '../coverage-logo.ts';
 
 const rowSql = `select * from (
                     select t.id, t.kode as code, t.nama as name, coalesce((select json_agg(b.perilaku order by b.perilaku) from sim_m_tipe_pasien_perilaku b
@@ -42,6 +48,8 @@ const rowSql = `select * from (
                                      from sim_m_tipe_pasien_jenis_bayar_otomatis o
                                      where o.tenant_id = t.tenant_id and o.tipe_pasien_id = t.id and o.deleted_at is null),
                                     '[]'::json) as automatic_payment_method_ids,
+                           t.label_nomor_kartu as card_number_label,
+                           case when t.logo is not null then '/api/modules/healthcare/v1/patient-types/' || t.id::text || '/logo?v=' || t.version::text else null end as logo_url,
                            t.version
                     from sim_m_tipe_pasien t
                     left join kelompok_harga g on g.tenant_id = t.tenant_id and g.id = t.kelompok_harga_id
@@ -89,6 +97,8 @@ function checked(body: unknown) {
     if (settles && !automaticPaymentMethodIds.length)
         errors.automatic_payment_method_ids =
             'Pilih jenis bayar yang melunasi tagihan tipe ini.';
+    const cardLabel = normalizeCardNumberLabel(data?.card_number_label);
+    if (cardLabel.error) errors.card_number_label = cardLabel.error;
     if (Object.keys(errors).length || !data || procedureTariff === null)
         validation(errors);
     return {
@@ -104,6 +114,7 @@ function checked(body: unknown) {
             data.procedure_tariff_price_group_id?.trim() || null,
         payment_method_ids: paymentMethodIds,
         automatic_payment_method_ids: automaticPaymentMethodIds,
+        card_number_label: cardLabel.value,
     };
 }
 
@@ -352,6 +363,7 @@ export class PatientTypes {
                     tarif_jasa: data.procedure_tariff,
                     kelompok_harga_tarif_id:
                         data.procedure_tariff_price_group_id,
+                    label_nomor_kartu: data.card_number_label,
                     created_at: stamp,
                     updated_at: stamp,
                 });
@@ -379,7 +391,7 @@ export class PatientTypes {
                 updated = await this.db.execute(
                     `update sim_m_tipe_pasien set kode = $1, nama = $2, memakai_penjamin = $3, aktif = $4, bawaan = $9,
                      maks_kunjungan_per_poli_per_hari = $10, kelompok_harga_id = $11, tarif_jasa = $12,
-                     kelompok_harga_tarif_id = $13, updated_at = $5
+                     kelompok_harga_tarif_id = $13, label_nomor_kartu = $14, updated_at = $5
                  where tenant_id = $6 and id = $7 and version = $8 and deleted_at is null`,
                     [
                         data.code,
@@ -395,6 +407,7 @@ export class PatientTypes {
                         data.price_group_id,
                         data.procedure_tariff,
                         data.procedure_tariff_price_group_id,
+                        data.card_number_label,
                     ],
                 );
                 if (updated) {
@@ -426,6 +439,49 @@ export class PatientTypes {
         );
         if (!deleted) coded(409, 'stale_version', staleMessage);
         return { status: 204, headers: {}, body: undefined };
+    }
+
+    async logo(id: string) {
+        return serveCoverageLogo(
+            this.db,
+            this.workspace,
+            'sim_m_tipe_pasien',
+            id,
+            'patient-type-logo',
+        );
+    }
+
+    async uploadLogo(id: string, body: unknown) {
+        this.workspace.guard('patient-type', 'update');
+        const updated = await storeCoverageLogo(
+            this.db,
+            this.workspace,
+            'sim_m_tipe_pasien',
+            id,
+            body,
+        );
+        if (!updated) abort(404, 'Not Found');
+        return {
+            status: 200 as const,
+            headers: {},
+            body: { data: await this.row(id) },
+        };
+    }
+
+    async removeLogo(id: string) {
+        this.workspace.guard('patient-type', 'update');
+        const updated = await clearCoverageLogo(
+            this.db,
+            this.workspace,
+            'sim_m_tipe_pasien',
+            id,
+        );
+        if (!updated) abort(404, 'Not Found');
+        return {
+            status: 200 as const,
+            headers: {},
+            body: { data: await this.row(id) },
+        };
     }
 
     // Tipe bawaan berpindah: tipe lain yang masih bawaan dilepas tandanya di transaksi yang sama. Indeks unik parsial

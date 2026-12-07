@@ -175,6 +175,7 @@ export function DateTimePicker({
                 >
                     <Calendar
                         mode="single"
+                        captionLayout="dropdown"
                         locale={indonesian}
                         className="p-2.5"
                         selected={selected}

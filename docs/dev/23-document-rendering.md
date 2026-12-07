@@ -97,17 +97,17 @@ Unggahan ditolak bila bukan dokumen Word, berisi makro atau ActiveX, mengambil g
 | --------------------------- | ------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------- |
 | `core.payment-receipt`      | Kuitansi pembayaran                   | Posted Sales Invoice                               | Kasir › Pembayaran                                                     |
 | `pharmacy.drug-label`       | Etiket obat                           | Tidak ada                                          | Farmasi › kartu penyerahan                                             |
-| `core.transfer-order`       | Permintaan barang (amprah)            | Transfer Order (5703)                              | Sys Admin › Persediaan › Amprah                                        |
-| `core.transfer-shipment`    | Mutasi barang                         | Transfer Shipment (5704)                           | Sys Admin › Persediaan › Mutasi, dan riwayat posting amprah            |
-| `core.transfer-receipt`     | Penerimaan mutasi                     | Transfer Receipt (5705)                            | Sys Admin › Persediaan › Penerimaan mutasi                             |
-| `core.purchase-receipt`     | Penerimaan barang                     | Purchase - Receipt (408)                           | Sys Admin › Pembelian › Penerimaan barang                              |
+| `core.transfer-order`       | Permintaan barang (amprah)            | Transfer Order (5703)                              | Inventory › Transaksi › Amprah                                         |
+| `core.transfer-shipment`    | Mutasi barang                         | Transfer Shipment (5704)                           | Inventory › Transaksi › Mutasi, dan riwayat posting amprah             |
+| `core.transfer-receipt`     | Penerimaan mutasi                     | Transfer Receipt (5705)                            | Inventory › Transaksi › Penerimaan mutasi                              |
+| `core.purchase-receipt`     | Penerimaan barang                     | Purchase - Receipt (408)                           | Pembelian › Pengadaan › Penerimaan barang                              |
 | `core.purchase-return`      | Retur ke vendor                       | Purchase - Return Shipment (6636)                  | Bagian Retur ke vendor di kartu penerimaan                             |
-| `core.stock-count-sheet`    | Lembar hitung opname                  | Phys. Inventory List (722)                         | Sys Admin › Persediaan › Opname stok                                   |
-| `core.stock-count-result`   | Hasil opname                          | Posted Phys. Invt. Order Diff. (5876)              | Sys Admin › Persediaan › Opname stok                                   |
-| `core.inventory-adjustment` | Penyesuaian stok                      | Item Journal dengan Reason Code                    | Sys Admin › Persediaan › Penyesuaian stok                              |
-| `core.stock-card`           | Kartu stok satu barang di satu lokasi | Inventory - Transaction Detail (704)               | Sys Admin › Persediaan › Kartu stok, setelah barang dan lokasi dipilih |
-| `core.lplpo`                | LPLPO satu lokasi                     | Inventory Valuation (1001), tanpa kolom permintaan | Sys Admin › Persediaan › Stok per lokasi, setelah lokasi dipilih       |
-| `core.inventory-value`      | Nilai persediaan satu lokasi (Excel)  | Inventory Valuation (1001) dengan saringan lokasi  | Sys Admin › Persediaan › Stok per lokasi, setelah lokasi dipilih       |
+| `core.stock-count-sheet`    | Lembar hitung opname                  | Phys. Inventory List (722)                         | Inventory › Transaksi › Opname stok                                    |
+| `core.stock-count-result`   | Hasil opname                          | Posted Phys. Invt. Order Diff. (5876)              | Inventory › Transaksi › Opname stok                                    |
+| `core.inventory-adjustment` | Penyesuaian stok                      | Item Journal dengan Reason Code                    | Inventory › Transaksi › Penyesuaian stok                               |
+| `core.stock-card`           | Kartu stok satu barang di satu lokasi | Inventory - Transaction Detail (704)               | Inventory › Stok › Kartu stok, setelah barang dan lokasi dipilih       |
+| `core.lplpo`                | LPLPO satu lokasi                     | Inventory Valuation (1001), tanpa kolom permintaan | Inventory › Stok › Stok per lokasi, setelah lokasi dipilih             |
+| `core.inventory-value`      | Nilai persediaan satu lokasi (Excel)  | Inventory Valuation (1001) dengan saringan lokasi  | Inventory › Stok › Stok per lokasi, setelah lokasi dipilih             |
 
 Dokumen persediaan dan pembelian berbagi rupa layout bawaan lewat `inventoryDocument` di `src/foundation/inventory/document-layout.ts`: kop, keterangan dokumen, tabel baris, jumlah, dan kotak tanda tangan. Bentuknya mengikuti dataset BC, bukan form puskesmas lama:
 

@@ -57,7 +57,7 @@ export function AdjustmentEntries({
                             width: 280,
                             cell: (entry) => (
                                 <Link
-                                    to="/sysadmin/inventory/item-ledger-entries"
+                                    to="/inventory/item-ledger-entries"
                                     search={{
                                         item: entry.item.id,
                                         location: document.location.id,

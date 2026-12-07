@@ -34,7 +34,7 @@ import {
     type PurchaseCreditMemoPermissions,
 } from './purchase-credit-memo-card.tsx';
 
-const route = getRouteApi('/_app/sysadmin/purchasing/credit-memos');
+const route = getRouteApi('/_app/purchasing/credit-memos');
 type Row = ApiBody<'purchasingCreditMemoList'>['data'][number];
 const noPermissions: PurchaseCreditMemoPermissions = {
     update: false,
@@ -292,7 +292,8 @@ function PurchaseCreditMemoRecord({ id }: { id: string }): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/purchasing/credit-memos',
+    path: '/purchasing/credit-memos',
+    previousPaths: ['/sysadmin/purchasing/credit-memos'],
     layout: 'app',
     title: 'Nota kredit pembelian',
     validateSearch: z.object({ q: z.string().max(200).optional() }),

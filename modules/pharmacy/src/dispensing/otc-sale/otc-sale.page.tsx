@@ -566,5 +566,6 @@ export const page = definePage({
     path: '/pharmacy/dispensing/otc-sale',
     layout: 'app',
     title: 'Penjualan obat bebas',
+    usageCategory: 'task',
     component: OtcSalePage,
 });

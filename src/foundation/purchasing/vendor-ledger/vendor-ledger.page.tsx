@@ -43,7 +43,7 @@ import type { AmountDecimals } from '../../currency/index.ts';
 
 // Utang vendor (Vendor Ledger Entries di BC).
 
-const route = getRouteApi('/_app/sysadmin/purchasing/vendor-ledger');
+const route = getRouteApi('/_app/purchasing/vendor-ledger');
 type Row = ApiBody<'purchasingVendorLedgerList'>['data'][number];
 
 const closedText: Record<Row['kind'], string> = {
@@ -492,9 +492,11 @@ function VendorLedgerPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/purchasing/vendor-ledger',
+    path: '/purchasing/vendor-ledger',
+    previousPaths: ['/sysadmin/purchasing/vendor-ledger'],
     layout: 'app',
     title: 'Utang vendor',
+    usageCategory: 'report',
     validateSearch: z.object({
         q: z.string().max(200).optional(),
         all: z.literal('1').optional(),

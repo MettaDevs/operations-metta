@@ -26,5 +26,6 @@
         "modules/*/test/**/*.ts",
         "scripts/**/*.ts",
         "test/**/*.ts"
-    ]
+    ],
+    "exclude": [".worktrees", ".claude", "dist", "node_modules"]
 }

@@ -11,7 +11,7 @@ Satuan di repo ini milik persediaan Core, `src/foundation/inventory/`, dan bentu
 | `gd_m_barang_satuan` | Item Unit of Measure | Satuan kemasan sebuah barang dan `konversi`-nya, yaitu isinya dalam satuan dasar | `src/foundation/inventory/item-unit/` |
 | `gd_m_barang.satuan_beli_id`, `gd_m_barang.satuan_jual_id` | Purch. Unit of Measure, Sales Unit of Measure | Satuan bawaan saat membeli dan menjual. Kosong berarti satuan dasar | `src/foundation/inventory/item/` |
 
-Tabelnya lahir di migration `0024_inventory.sql`, `0025_purchase_receipt.sql`, dan `0034_item_default_units.sql`. Layarnya **Satuan** di `/sysadmin/inventory/units-of-measure` dan **Satuan barang** di `/sysadmin/inventory/item-units`. Menu keduanya ditulis di `src/platform/access/navigation.ts`.
+Tabelnya lahir di migration `0024_inventory.sql`, `0025_purchase_receipt.sql`, dan `0034_item_default_units.sql`. Layarnya **Satuan** di `/inventory/units-of-measure` dan **Satuan barang** di `/inventory/item-units`. Menu keduanya ditulis di `src/platform/access/navigation.ts`.
 
 ## Aturan yang dijaga
 

@@ -142,6 +142,44 @@ describe.skipIf(!process.env.DB_HOST)('report printing', () => {
         expect((await reader.get(receipt())).status).toBe(200);
     });
 
+    test('waiting on the PDF renderer does not hold the database connection', async () => {
+        const reached = Promise.withResolvers<undefined>();
+        const allowFinish = Promise.withResolvers<undefined>();
+        const renderer = Bun.serve({
+            port: 0,
+            async fetch() {
+                reached.resolve(undefined);
+                await allowFinish.promise;
+                return new Response('%PDF-1.4\n%%EOF\n', {
+                    status: 200,
+                    headers: { 'content-type': 'application/pdf' },
+                });
+            },
+        });
+        const single = operationsTestApp({
+            DB_POOL_SIZE: '1',
+            RENDERER_URL: `http://127.0.0.1:${renderer.port}`,
+        });
+        try {
+            const reader = await receiptFixture.member(
+                ['core.payment.inquire'],
+                single,
+            );
+            const printing = reader.get(receipt(paymentId, 'format=pdf'));
+            await reached.promise;
+            const shell = await reader.get('/api/v1/shell');
+            expect(shell.status).toBe(200);
+            allowFinish.resolve(undefined);
+            const pdf = await printing;
+            expect(pdf.status).toBe(200);
+            expect(pdf.headers.get('content-type')).toBe('application/pdf');
+        } finally {
+            allowFinish.resolve(undefined);
+            await single.close();
+            await renderer.stop(true);
+        }
+    });
+
     test.skipIf(!process.env.RENDERER_URL)(
         'the PDF is A4 and shows the same numbers as the payment',
         async () => {

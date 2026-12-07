@@ -119,9 +119,10 @@ export class Sso {
         // Database runtime: upacara, peta alamat, dan jti logout token.
         private readonly runtime: postgres.Sql,
         // Pool database sebuah lingkungan; null berarti database bersama (runtime).
-        private readonly environmentPool: (
+        private readonly withEnvironmentPool: <T>(
             databaseName: string | null,
-        ) => postgres.Sql,
+            work: (sql: postgres.Sql) => Promise<T>,
+        ) => Promise<T>,
     ) {
         this.provider = new OidcProvider(settings);
         this.cipher = new CookieCipher(config.key);
@@ -329,35 +330,45 @@ export class Sso {
         else if (!equalText(hash(claims.nonce), attempt.nonce_hash))
             return fail('failed');
 
-        const environment = this.environmentPool(route.database_name);
-        let userId: string | null = null;
-        if (attempt.mode === 'login') {
-            const [linked] = await environment.unsafe(
-                `select i.user_id, exists (
-                        select 1 from tenant_memberships m
-                        where m.user_id = i.user_id and m.tenant_id = $3 and m.status = 'active'
-                    ) as member
-                 from external_identities i join users u on u.id = i.user_id and u.account_type = 'person'
-                 where i.issuer = $1 and i.subject = $2 and i.deleted_at is null
-                 limit 1`,
-                [claims.iss, claims.sub, route.tenant_id],
-                { prepare: true },
-            );
-            const found = z
-                .object({ user_id: z.string(), member: z.boolean() })
-                .optional()
-                .parse(linked);
-            if (!found) return fail('unlinked');
-            if (!found.member) return fail('no-access');
-            userId = found.user_id;
-        } else {
-            const [linked] = await environment.unsafe(
-                'select 1 from external_identities where issuer = $1 and subject = $2 and deleted_at is null limit 1',
-                [claims.iss, claims.sub],
-                { prepare: true },
-            );
-            if (linked) return fail('already-linked');
-        }
+        const lookup = await this.withEnvironmentPool(
+            route.database_name,
+            async (
+                environment,
+            ): Promise<
+                | { ok: true; userId: string | null }
+                | { ok: false; code: SsoErrorCode }
+            > => {
+                if (attempt.mode === 'login') {
+                    const [linked] = await environment.unsafe(
+                        `select i.user_id, exists (
+                                select 1 from tenant_memberships m
+                                where m.user_id = i.user_id and m.tenant_id = $3 and m.status = 'active'
+                            ) as member
+                         from external_identities i join users u on u.id = i.user_id and u.account_type = 'person'
+                         where i.issuer = $1 and i.subject = $2 and i.deleted_at is null
+                         limit 1`,
+                        [claims.iss, claims.sub, route.tenant_id],
+                        { prepare: true },
+                    );
+                    const found = z
+                        .object({ user_id: z.string(), member: z.boolean() })
+                        .optional()
+                        .parse(linked);
+                    if (!found) return { ok: false, code: 'unlinked' };
+                    if (!found.member) return { ok: false, code: 'no-access' };
+                    return { ok: true, userId: found.user_id };
+                }
+                const [linked] = await environment.unsafe(
+                    'select 1 from external_identities where issuer = $1 and subject = $2 and deleted_at is null limit 1',
+                    [claims.iss, claims.sub],
+                    { prepare: true },
+                );
+                if (linked) return { ok: false, code: 'already-linked' };
+                return { ok: true, userId: null };
+            },
+        );
+        if (!lookup.ok) return fail(lookup.code);
+        const { userId } = lookup;
         const token = randomUrlToken();
         await this.runtime.unsafe(
             `update sso_attempts set user_id = $2, issuer = $3, subject = $4, subject_email = $5, handoff_token_hash = $6
@@ -500,18 +511,20 @@ export class Sso {
         ]);
         for (const database of targets) {
             try {
-                await this.environmentPool(database).unsafe(
-                    `with revoked as (
-                        update users set sessions_revoked_at = now()
-                        where id in (
-                            select user_id from external_identities
-                            where issuer = $1 and subject = $2 and deleted_at is null
-                        )
-                        returning id
-                     )
-                     delete from sessions where user_id in (select id from revoked)`,
-                    [claims.iss, claims.sub],
-                    { prepare: true },
+                await this.withEnvironmentPool(database, (environment) =>
+                    environment.unsafe(
+                        `with revoked as (
+                            update users set sessions_revoked_at = now()
+                            where id in (
+                                select user_id from external_identities
+                                where issuer = $1 and subject = $2 and deleted_at is null
+                            )
+                            returning id
+                         )
+                         delete from sessions where user_id in (select id from revoked)`,
+                        [claims.iss, claims.sub],
+                        { prepare: true },
+                    ),
                 );
             } catch (error) {
                 // Satu database yang gagal tidak menghalangi lingkungan lain.

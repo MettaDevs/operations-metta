@@ -7,7 +7,10 @@ import {
     ShieldPlus,
     Users,
 } from 'lucide-react';
-import { coreAreas } from '../../../src/platform/access/navigation.ts';
+import {
+    coreAreas,
+    entitledCoreApps,
+} from '../../../src/platform/access/navigation.ts';
 import {
     navigationIcon,
     productIcon,
@@ -31,7 +34,10 @@ test('a rail group icon comes from its lucide name in the data, and an unknown o
 });
 
 test('every Core app icon is one the Shell knows', () => {
-    for (const area of coreAreas) {
+    for (const area of [
+        ...coreAreas,
+        ...entitledCoreApps.map((app) => app.area),
+    ]) {
         expect(productIcon(area.icon)).not.toBe(Boxes);
         for (const group of area.groups)
             expect(navigationIcon(group.icon ?? null)).not.toBe(Folder);

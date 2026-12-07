@@ -9,7 +9,10 @@ import {
     type Context,
 } from '../http/index.ts';
 import { coreWorkspace } from './core-workspace.ts';
-import type { membershipInputSchema } from './membership.schema.ts';
+import type {
+    createMemberInputSchema,
+    membershipInputSchema,
+} from './membership.schema.ts';
 import { Memberships } from './membership.service.ts';
 import type { roleInputSchema } from './role.schema.ts';
 import { Roles } from './role.service.ts';
@@ -59,6 +62,11 @@ export function accessRoutes() {
                         await memberships(context)
                     ).list(parameters(context)),
                 ),
+            ),
+        accessMemberCreate: route('POST', '/api/v1/access/members')
+            .input(typedBody<z.input<typeof createMemberInputSchema>>())
+            .handler(async ({ context, input }) =>
+                (await memberships(context, input.body)).create(input.body),
             ),
         membershipShow: route('GET', '/api/v1/memberships/{id}')
             .input(recordInput)

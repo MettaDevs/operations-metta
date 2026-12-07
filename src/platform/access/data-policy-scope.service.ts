@@ -68,6 +68,7 @@ export async function resolveScope(
         tenantId,
         data.organization_id,
         policy.requires_operating_unit,
+        legalEntityId !== null,
     );
     if (
         organization?.classification === 'legal_entity' &&
@@ -78,6 +79,43 @@ export async function resolveScope(
             organization_id:
                 'Node legal entity harus sama dengan legal entity pada batas akses.',
         });
+    if (
+        organization?.classification === 'operating_unit' &&
+        legalEntityId !== null
+    ) {
+        const ancestors = await db.rows(
+            z.object({ legal_entity_id: z.string() }),
+            `with latest_versions as (
+                 select distinct on (v.hierarchy_id) v.id
+                 from organization_hierarchy_versions v
+                 join organization_hierarchies h on h.id = v.hierarchy_id
+                 where h.tenant_id = $1
+                   and h.status = 'active'
+                   and v.status = 'published'
+                   and v.effective_from <= current_timestamp
+                 order by v.hierarchy_id, v.effective_from desc, v.version_number desc
+             )
+             select distinct c.ancestor_organization_id as legal_entity_id
+             from organization_hierarchy_closures c
+             join latest_versions lv on lv.id = c.version_id
+             join organizations le
+               on le.id = c.ancestor_organization_id
+              and le.tenant_id = $1
+              and le.classification = 'legal_entity'
+              and le.status = 'active'
+             where c.deleted_at is null
+               and c.descendant_organization_id = $2`,
+            [tenantId, organization.id],
+        );
+        if (
+            ancestors.length > 0 &&
+            !ancestors.some((row) => row.legal_entity_id === legalEntityId)
+        )
+            validation({
+                organization_id:
+                    'Unit kerja yang dipilih tidak berada di bawah legal entity tersebut.',
+            });
+    }
     if (data.include_descendants && !policy.allows_descendants)
         validation({
             include_descendants:
@@ -194,9 +232,10 @@ async function organizationFor(
     tenantId: string,
     id: string | null,
     requiresOperatingUnit: boolean,
+    allowCompanyOnly = false,
 ) {
     if (id === null) {
-        if (requiresOperatingUnit)
+        if (requiresOperatingUnit && !allowCompanyOnly)
             validation({
                 organization_id:
                     'Pilih unit atau node organisasi untuk batas akses ini.',

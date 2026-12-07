@@ -14,10 +14,10 @@ type HistoryLink = {
     label: string;
     count: number;
     to:
-        | '/sysadmin/purchasing/orders'
-        | '/sysadmin/purchasing/receipts'
-        | '/sysadmin/purchasing/invoices'
-        | '/sysadmin/purchasing/credit-memos';
+        | '/purchasing/orders'
+        | '/purchasing/receipts'
+        | '/purchasing/invoices'
+        | '/purchasing/credit-memos';
 };
 
 function Figure({ label, value }: { label: string; value: ReactNode }) {
@@ -63,22 +63,22 @@ export function PurchaseOrderFacts({
               {
                   label: 'Purchase order',
                   count: vendor.orders,
-                  to: '/sysadmin/purchasing/orders',
+                  to: '/purchasing/orders',
               },
               {
                   label: 'Penerimaan diposting',
                   count: vendor.receipts,
-                  to: '/sysadmin/purchasing/receipts',
+                  to: '/purchasing/receipts',
               },
               {
                   label: 'Faktur diposting',
                   count: vendor.invoices,
-                  to: '/sysadmin/purchasing/invoices',
+                  to: '/purchasing/invoices',
               },
               {
                   label: 'Nota kredit diposting',
                   count: vendor.credit_memos,
-                  to: '/sysadmin/purchasing/credit-memos',
+                  to: '/purchasing/credit-memos',
               },
           ]
         : [];

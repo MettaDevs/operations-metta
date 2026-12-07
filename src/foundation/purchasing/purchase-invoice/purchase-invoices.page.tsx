@@ -37,7 +37,7 @@ import type { AmountDecimals } from '../../currency/index.ts';
 // Faktur pembelian (Purchase Invoices di BC): tagihan vendor atas barang yang sudah diterima. Draf, diposting, atau
 // dibatalkan postingnya.
 
-const route = getRouteApi('/_app/sysadmin/purchasing/invoices');
+const route = getRouteApi('/_app/purchasing/invoices');
 type Row = ApiBody<'purchasingInvoiceList'>['data'][number];
 const noPermissions: PurchaseInvoicePermissions = {
     update: false,
@@ -292,7 +292,8 @@ function PurchaseInvoiceRecord({ id }: { id: string }): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/purchasing/invoices',
+    path: '/purchasing/invoices',
+    previousPaths: ['/sysadmin/purchasing/invoices'],
     layout: 'app',
     title: 'Faktur pembelian',
     validateSearch: z.object({ q: z.string().max(200).optional() }),

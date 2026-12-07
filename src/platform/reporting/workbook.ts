@@ -192,6 +192,12 @@ function rowChains(root: object, path: readonly string[]): RowChain[] {
     return chains;
 }
 
+const yieldBatch = 1_000;
+const yieldTick = () =>
+    new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+    });
+
 export function workbookData(
     shape: WorkbookShape,
     values: unknown,
@@ -224,6 +230,67 @@ export function workbookData(
             ]),
         ),
     };
+}
+
+async function rowChainsAsync(
+    root: object,
+    path: readonly string[],
+): Promise<RowChain[]> {
+    let chains: RowChain[] = [{ holder: root, rows: [], at: '' }];
+    for (const key of path) {
+        const next: RowChain[] = [];
+        for (const { holder, rows, at } of chains) {
+            const where = at ? `${at}.${key}` : key;
+            const list = linesValue(Reflect.get(holder, key), where);
+            for (let index = 0; index < list.length; index++) {
+                const lineAt = `${where}[${index}]`;
+                const row = recordValue(list[index], lineAt);
+                next.push({ holder: row, rows: [...rows, row], at: lineAt });
+                if (next.length % yieldBatch === 0) await yieldTick();
+            }
+        }
+        chains = next;
+    }
+    return chains;
+}
+
+export async function workbookDataAsync(
+    shape: WorkbookShape,
+    values: unknown,
+    locale: Locale,
+): Promise<WorkbookData> {
+    const root = recordValue(values, '');
+    const cell = (column: WorkbookColumn, row: object, at: string) =>
+        cellOf(
+            column.spec,
+            Reflect.get(row, column.fieldKey),
+            at ? `${at}.${column.fieldKey}` : column.fieldKey,
+            locale,
+            column.words,
+        );
+    const names = new Map(
+        shape.names.map((name) => [name.name, cell(name, root, '')]),
+    );
+    const tables = new Map<string, Cell[][]>();
+    for (const table of shape.tables) {
+        const chains = await rowChainsAsync(root, table.path);
+        const out: Cell[][] = [];
+        for (let index = 0; index < chains.length; index++) {
+            const chain = chains[index];
+            if (!chain) continue;
+            const { rows, at } = chain;
+            const cells: Cell[] = [];
+            for (const column of table.columns) {
+                const row = rows[rows.length - 1 - column.rowsUp];
+                if (!row) throw new Error(`Baris induk ${at} tidak ada.`);
+                cells.push(cell(column, row, at));
+            }
+            out.push(cells);
+            if ((index + 1) % yieldBatch === 0) await yieldTick();
+        }
+        tables.set(table.name, out);
+    }
+    return { names, tables };
 }
 
 export function workbookRowCount(shape: WorkbookShape, values: unknown) {

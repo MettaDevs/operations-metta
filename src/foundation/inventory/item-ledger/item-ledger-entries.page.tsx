@@ -71,7 +71,7 @@ const kindLabels: Record<EntryKind, string> = {
 const isKind = (value: unknown): value is EntryKind =>
     typeof value === 'string' && Object.hasOwn(kindLabels, value);
 
-const route = getRouteApi('/_app/sysadmin/inventory/item-ledger-entries');
+const route = getRouteApi('/_app/inventory/item-ledger-entries');
 const ALL = 'all';
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const searchSchema = z.object({
@@ -110,7 +110,7 @@ function DocumentNumber({ document }: { document: Entry['document'] }) {
     if (document.number && document.type === 'penyesuaian')
         return (
             <Link
-                to="/sysadmin/inventory/adjustments"
+                to="/inventory/adjustments"
                 search={{ document: document.id }}
                 className={className}
             >
@@ -120,7 +120,7 @@ function DocumentNumber({ document }: { document: Entry['document'] }) {
     if (document.number && document.type === 'opname')
         return (
             <Link
-                to="/sysadmin/inventory/stock-counts"
+                to="/inventory/stock-counts"
                 search={{ document: document.id }}
                 className={className}
             >
@@ -523,7 +523,6 @@ function ItemLedgerEntriesPage(): ReactNode {
                         <FilterPane
                             id={filterPanelId}
                             title="Filter"
-                            description="Hasil diperbarui otomatis saat filter diubah."
                             onClose={() => setFiltersOpen(false)}
                         >
                             <div className="p-4">
@@ -722,9 +721,11 @@ function ItemLedgerEntriesPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/item-ledger-entries',
+    path: '/inventory/item-ledger-entries',
+    previousPaths: ['/sysadmin/inventory/item-ledger-entries'],
     layout: 'app',
     title: 'Kartu stok',
+    usageCategory: 'report',
     validateSearch: searchSchema,
     component: ItemLedgerEntriesPage,
 });

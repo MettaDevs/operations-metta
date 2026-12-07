@@ -42,6 +42,7 @@ export const page = definePage({
     path: '/healthcare/registration/visits/new',
     layout: 'app',
     title: 'Registrasi kunjungan baru',
+    usageCategory: 'task',
     validateSearch: searchSchema,
     component: NewVisitPage,
 });

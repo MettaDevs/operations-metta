@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import {
     defaultPractitioner,
     defaultSection,
+    placeRoom,
+    resolveSectionSelection,
 } from '../../../src/examination/queue/queue-place.ts';
 
 // Poli dan nakes bawaan Antrean poli: dari nakes milik pengguna yang berjadwal hari itu, seperti dokter dan poli bawaan
@@ -47,5 +49,30 @@ describe('queue default filters', () => {
             defaultSection(none, { rooms: {} }, ['dokter-b']),
         ).toBeUndefined();
         expect(defaultPractitioner(undefined, ['dokter-b'])).toBeUndefined();
+    });
+
+    test('placeRoom respects explicit all selection even for single-room sections', () => {
+        expect(placeRoom({ rooms: {} }, 'umum', [{ id: 'r1' }])).toBe('r1');
+        expect(
+            placeRoom({ rooms: { umum: 'all' } }, 'umum', [{ id: 'r1' }]),
+        ).toBeUndefined();
+        expect(
+            placeRoom({ rooms: { umum: 'r2' } }, 'umum', [
+                { id: 'r1' },
+                { id: 'r2' },
+            ]),
+        ).toBe('r2');
+    });
+
+    test('resolveSectionSelection toggles between all and specific sections', () => {
+        expect(resolveSectionSelection(false, ['umum', 'all'])).toEqual([]);
+        expect(resolveSectionSelection(true, ['all', 'umum'])).toEqual([
+            'umum',
+        ]);
+        expect(resolveSectionSelection(true, [])).toEqual([]);
+        expect(resolveSectionSelection(false, ['umum', 'gigi'])).toEqual([
+            'umum',
+            'gigi',
+        ]);
     });
 });

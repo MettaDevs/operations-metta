@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { z } from 'zod';
+import { entitledCoreApps } from '../access/index.ts';
 import type { DatabaseSettings } from '../config/index.ts';
 import { Database, databaseTypes } from '../database/index.ts';
 import { migrate, type MigrationSource } from '../migration/index.ts';
 import { replayOrganizationsCreated } from '../organization/index.ts';
 import { assertEnvironmentDatabase, connect } from './provision.service.ts';
+
+const entitledCoreAppIds = new Set(entitledCoreApps.map((app) => app.id));
 
 export const installModuleRequestSchema = z.strictObject({
     // null berarti database bersama (database runtime), dipisah tenant_id.
@@ -43,7 +46,8 @@ export async function installModule(
     source: MigrationSource,
     request: InstallModuleRequest,
 ): Promise<void> {
-    if (!source.modules.has(request.module_id))
+    const isEntitledCoreApp = entitledCoreAppIds.has(request.module_id);
+    if (!isEntitledCoreApp && !source.modules.has(request.module_id))
         throw new Error(`Module ${request.module_id} is not in this release.`);
     if (request.database !== null)
         assertEnvironmentDatabase(settings, request.database);
@@ -56,7 +60,9 @@ export async function installModule(
             >`select distinct owner from public.schema_migrations where owner <> 'core'`
         ).map((row) => row.owner);
         await migrate(sql, source, {
-            modules: [...new Set([...installed, request.module_id])],
+            modules: isEntitledCoreApp
+                ? installed
+                : [...new Set([...installed, request.module_id])],
         });
         // Dibungkus Database, supaya pembuat data bawaan per organisasi memakai jalur yang sama dengan request.
         const business = postgres({

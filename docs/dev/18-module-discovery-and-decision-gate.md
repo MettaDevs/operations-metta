@@ -16,6 +16,18 @@ Untuk setiap **master**, proposal menjawab lebih dulu: milik Core atau milik mod
 
 Pemilik kode tidak menentukan scope data. Master di Foundation tetap boleh menyimpan pemakaian per legal entity.
 
+## Pemisahan batas kode, entitlement, dan navigasi
+
+Tiga batas berikut adalah keputusan yang terpisah dan tidak boleh saling disamakan untuk resource atau fitur mana pun:
+
+1. **Batas kode** menentukan kepemilikan tabel dan arah ketergantungan impor (`src/platform/`, `src/foundation/`, `modules/`). Sebuah kemampuan bersama dapat hidup di Foundation agar dipakai lintas module tanpa impor antar-module.
+2. **Batas entitlement (hak komersial)** hanya mengikat **proses transaksi operasional spesifik sebuah aplikasi**, bukan **master bersama (shared master)** yang dibutuhkan oleh lebih dari satu aplikasi atau module. Setiap master bersama tetap berstatus kepemilikan Core (`app_id = 'core'`) sehingga pelanggan yang membeli satu aplikasi atau module tetap dapat mengelola master yang ia butuhkan tanpa dipaksa membeli aplikasi transaksi lain.
+3. **Batas navigasi (aplikasi di Shell dan rail)** mengikuti peran kerja pengguna, bukan susunan folder kode dan bukan kepemilikan eksklusif satu aplikasi:
+   - **Akses mandiri dan dinamis lintas aplikasi.** Satu halaman master bersama boleh ditautkan di grup `Setup` (atau grup referensi yang sesuai) milik lebih dari satu aplikasi, sekaligus tetap dapat dijangkau lewat pintu Core ketika tenant tidak memiliki entitlement atas aplikasi transaksi terkait. Shell mempertahankan konteks aplikasi aktif saat pengguna membuka halaman master bersama agar rail tidak melompat ke aplikasi lain.
+   - **Granularitas izin tetap per resource.** Menyediakan beberapa halaman atau beberapa pintu masuk menu tidak boleh menyatukan izin menjadi satu izin kasar tingkat aplikasi. Setiap resource dan tindakan tetap memiliki permission dan privilege granularnya sendiri, sehingga menu disaring dinamis sesuai izin tiap pengguna.
+   - **Rail operasional vs grup `Setup`.** Rail tingkat atas pada sebuah aplikasi operasional diperuntukkan bagi alur kerja dan transaksi utama. Entitas master pendukung dan konfigurasi diletakkan di dalam grup `Setup` (dikelompokkan dengan `section` di sidebar), tidak diberi ikon rail tersendiri.
+   - **Pencarian halaman membuka overlay bertumpuk (minimal pindah layar).** Memilih halaman dari pencarian global (`Cari halaman…` / `Ctrl+K`) membuka halaman tujuan di dalam tumpukan `PageDialog` di atas layar akar dengan router in-memory sendiri, tanpa mengganti URL layar akar dan tanpa membuang state kerja pengguna. Prinsip ini berlaku untuk semua halaman dan dapat ditumpuk berulang kali saat pengguna perlu membuka halaman pendukung lain dari dalam modal yang sedang terbuka.
+
 ## Scope diputuskan per resource
 
 Satu module dapat punya identitas bersama, konfigurasi per legal entity, transaksi milik legal entity, dan detail yang mengikuti dokumen induk. Karena itu pertanyaan scope diajukan untuk setiap resource, bukan sekali untuk seluruh module.

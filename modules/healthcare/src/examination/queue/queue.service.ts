@@ -12,6 +12,7 @@ import {
     lookupId,
     validation,
 } from '@core/platform/http/index.ts';
+import type { RealtimeEvent } from '@core/platform/realtime/index.ts';
 import {
     grantedUnits,
     grantsUnit,
@@ -54,15 +55,27 @@ function placeholders(start: number, count: number): string {
 // Tujuan kunjungan `d` beserta kunjungan `r`, pasien, dan panggilan terakhirnya. Syarat ditambahkan pemanggil.
 const entrySelect = `
     select d.id, d.registrasi_id as visit_id, r.tanggal::text as date, d.section_id, s.kode as section_code,
-           s.nama as section_name,
+           s.nama as section_name, s.memakai_ruangan as uses_room,
            d.no_antrean as queue_number, d.kode_antrean as queue_code,
            coalesce(d.posisi_antrean, d.no_antrean) as queue_position, d.status, d.ruangan_id as room_id,
            ru.nama as room_name, d.nakes_id as practitioner_id, np.name as practitioner_name,
            r.no_reg as registration_number, d.no_bukti as examination_number,
            to_char(r.didaftarkan_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as registered_at, r.status as visit_status,
            r.jenis_kunjungan as visit_kind, r.pasien_id as patient_id, k.nrm as patient_nrm, p.name as patient_name,
+           nik.number as nik, phone.value as phone, address.formatted as address,
            p.gender, p.birth_date::text as birth_date, r.umur_tahun as age_years, r.umur_bulan as age_months,
-           r.umur_hari as age_days, t.nama as patient_type_name, gp.name as guarantor_name,
+           r.umur_hari as age_days, r.tipe_pasien_id as patient_type_id, t.nama as patient_type_name,
+           r.penjamin_id as guarantor_id, gp.name as guarantor_name, r.no_kartu as card_number,
+           exists (select 1 from sim_m_tipe_pasien_perilaku b
+                   where b.tenant_id = t.tenant_id and b.tipe_pasien_id = t.id
+                     and b.perilaku = 'requires_card_number' and b.deleted_at is null) as requires_card_number,
+           exists (select 1 from sim_m_tipe_pasien_perilaku b
+                   where b.tenant_id = t.tenant_id and b.tipe_pasien_id = t.id
+                     and b.perilaku = 'requires_guarantor' and b.deleted_at is null) as requires_guarantor,
+           coalesce(g.label_nomor_kartu, t.label_nomor_kartu) as card_number_label,
+           case when g.logo is not null then '/api/modules/healthcare/v1/guarantors/' || g.id::text || '/logo?v=' || g.version::text
+                when t.logo is not null then '/api/modules/healthcare/v1/patient-types/' || t.id::text || '/logo?v=' || t.version::text
+                else null end as coverage_logo_url,
            kl.kode as cluster_code, kl.nama as cluster_name, sh.nama as life_cycle_name,
            sk.nama as screening_category_name, sk.warna as screening_category_color,
            to_char(calls.called_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as called_at, calls.call_count,
@@ -74,6 +87,21 @@ const entrySelect = `
     join sim_m_section s on s.tenant_id = d.tenant_id and s.id = d.section_id
     join sim_m_pasien k on k.tenant_id = r.tenant_id and k.id = r.pasien_id
     join parties p on p.tenant_id = k.tenant_id and p.id = k.party_id
+    left join party_identifications nik on nik.tenant_id = k.tenant_id and nik.party_id = k.party_id
+        and nik.type_code = 'nik' and nik.deleted_at is null
+    left join lateral (
+        select pa.formatted from party_locations pl
+        join postal_addresses pa on pa.location_id = pl.location_id
+        join party_location_purposes plp on plp.party_location_id = pl.id and plp.deleted_at is null
+        where pl.tenant_id = k.tenant_id and pl.party_id = k.party_id and pl.deleted_at is null
+          and not pl.is_private and plp.purpose_code in ('identity_card', 'domicile')
+        order by plp.purpose_code = 'domicile' desc limit 1) address on true
+    left join lateral (
+        select e.value from electronic_addresses e
+        join party_locations pl on pl.location_id = e.location_id and pl.party_id = k.party_id
+            and pl.deleted_at is null and not pl.is_private
+        where e.tenant_id = k.tenant_id and e.type = 'phone' and e.deleted_at is null
+        order by e.is_primary desc, e.created_at limit 1) phone on true
     join sim_m_tipe_pasien t on t.tenant_id = r.tenant_id and t.id = r.tipe_pasien_id
     left join sim_m_penjamin g on g.tenant_id = r.tenant_id and g.id = r.penjamin_id
     left join parties gp on gp.tenant_id = g.tenant_id and gp.id = g.party_id
@@ -115,6 +143,7 @@ export class ExaminationQueue {
                           id: z.string(),
                           name: z.string(),
                           operating_unit_name: z.string(),
+                          uses_room: z.boolean(),
                           rooms: z.array(
                               z.object({
                                   id: z.string(),
@@ -127,6 +156,7 @@ export class ExaminationQueue {
                           ),
                       }),
                       `select s.id, s.nama as name, o.name as operating_unit_name,
+                              s.memakai_ruangan as uses_room,
                               coalesce((select json_agg(json_build_object('id', ru.id, 'code', ru.kode, 'name', ru.nama)
                                                         order by ru.urutan, ru.kode)
                                         from sim_m_section_ruangan sr
@@ -184,11 +214,7 @@ export class ExaminationQueue {
     // menambahkan pasien yang sedang dipanggil di ruangan itu.
     async list(parameters: URLSearchParams) {
         this.workspace.guard('examination', 'read');
-        const date =
-            parameters.get('date') ||
-            (await visitDate(this.db, this.workspace));
-        if (!dateSchema.safeParse(date).success)
-            validation({ date: 'Isi tanggal dengan format YYYY-MM-DD.' });
+        const { allDates, from, to, date } = await this.dateRange(parameters);
         const bindings: Bind[] = [this.workspace.tenantId];
         const bind = (value: Bind) => {
             bindings.push(value);
@@ -199,10 +225,24 @@ export class ExaminationQueue {
             'd.deleted_at is null',
             'r.deleted_at is null',
             visitVisibility(this.workspace, bind),
-            `r.tanggal = ${bind(date)}::date`,
+            ...(allDates
+                ? []
+                : [
+                      from === to
+                          ? `r.tanggal = ${bind(from)}::date`
+                          : `r.tanggal between ${bind(from)}::date and ${bind(to)}::date`,
+                  ]),
         ];
-        const section = lookupId(parameters.get('section_id') ?? '');
-        if (section) filters.push(`d.section_id = ${bind(section)}`);
+        const sectionIds = this.sectionIds(parameters);
+        if (sectionIds.length === 1) {
+            const [onlySectionId] = sectionIds;
+            if (onlySectionId)
+                filters.push(`d.section_id = ${bind(onlySectionId)}`);
+        } else if (sectionIds.length > 1) {
+            filters.push(
+                `d.section_id in (${sectionIds.map((id) => bind(id)).join(',')})`,
+            );
+        }
         const practitioner = lookupId(parameters.get('practitioner_id') ?? '');
         if (practitioner) filters.push(`d.nakes_id = ${bind(practitioner)}`);
         const cluster = lookupId(parameters.get('cluster_id') ?? '');
@@ -258,6 +298,9 @@ export class ExaminationQueue {
             searchColumns: [
                 'patient_nrm',
                 'patient_name',
+                'nik',
+                'card_number',
+                'phone',
                 'queue_code',
                 'registration_number',
             ],
@@ -267,6 +310,8 @@ export class ExaminationQueue {
         });
         return {
             date,
+            from,
+            to,
             data: batch.data.map((row) => queueEntrySchema.parse(row)),
             next_cursor: batch.next_cursor,
             counts: counts ?? {
@@ -280,6 +325,77 @@ export class ExaminationQueue {
             },
             current: current ?? null,
         };
+    }
+
+    async streamFilter(parameters: URLSearchParams) {
+        this.workspace.guard('examination', 'read');
+        const dates = await this.dateRange(parameters);
+        const sectionFilter = new Set(this.sectionIds(parameters));
+        const units = grantedUnits(this.workspace);
+        const legalEntityId = this.workspace.legalEntityId;
+        return (event: RealtimeEvent) => {
+            if (event.topic !== 'healthcare.examination.queue') return false;
+            if (event.tenant_id !== this.workspace.tenantId) return false;
+            if (!legalEntityId || units?.length === 0) return false;
+            if (event.legal_entity_id !== legalEntityId) return false;
+            if (
+                units !== null &&
+                (!event.operating_unit_id ||
+                    !units.includes(event.operating_unit_id))
+            )
+                return false;
+            if (
+                sectionFilter.size > 0 &&
+                (!event.section_id || !sectionFilter.has(event.section_id))
+            )
+                return false;
+            if (
+                !dates.allDates &&
+                event.date &&
+                (event.date < dates.from || event.date > dates.to)
+            )
+                return false;
+            return true;
+        };
+    }
+
+    private async dateRange(parameters: URLSearchParams) {
+        const fallbackDate = await visitDate(this.db, this.workspace);
+        const allDates = parameters.get('from') === 'all';
+        const singleDate = parameters.get('date');
+        const rawFrom = allDates
+            ? ''
+            : parameters.get('from') || singleDate || fallbackDate;
+        const rawTo = allDates
+            ? ''
+            : parameters.get('to') ||
+              singleDate ||
+              (parameters.get('from') ? rawFrom : fallbackDate);
+        if (
+            !allDates &&
+            (!dateSchema.safeParse(rawFrom).success ||
+                !dateSchema.safeParse(rawTo).success)
+        ) {
+            validation({ from: 'Isi tanggal dengan format YYYY-MM-DD.' });
+        }
+        const from = allDates ? '' : rawFrom <= rawTo ? rawFrom : rawTo;
+        const to = allDates ? '' : rawFrom <= rawTo ? rawTo : rawFrom;
+        return { allDates, from, to, date: from };
+    }
+
+    private sectionIds(parameters: URLSearchParams): string[] {
+        return Array.from(
+            new Set(
+                [
+                    ...parameters.getAll('section_id'),
+                    ...parameters.getAll('section_ids'),
+                    ...parameters.getAll('section_ids[]'),
+                ]
+                    .flatMap((raw) => raw.split(','))
+                    .map((value) => lookupId(value.trim()))
+                    .filter((id): id is string => id !== null),
+            ),
+        );
     }
 
     async show(id: string) {
@@ -335,12 +451,23 @@ export class ExaminationQueue {
         return found;
     }
 
-    // Section aktif di unit pengguna, dan ruangan aktif yang melayaninya.
-    private async sectionRoom(sectionId: string, roomId: string) {
+    // Section aktif di unit pengguna, dan ruangan aktif yang melayaninya bila section memakai ruangan.
+    private async sectionRoom(
+        sectionId: string,
+        roomId?: string | null,
+    ): Promise<{
+        sectionId: string;
+        usesRoom: boolean;
+        roomId: string | null;
+    }> {
         const section = lookupId(sectionId)
             ? await this.db.one(
-                  z.object({ id: z.string(), operating_unit_id: z.string() }),
-                  `select id, operating_unit_id from sim_m_section
+                  z.object({
+                      id: z.string(),
+                      operating_unit_id: z.string(),
+                      uses_room: z.boolean(),
+                  }),
+                  `select id, operating_unit_id, memakai_ruangan as uses_room from sim_m_section
                    where tenant_id = $1 and id = $2 and aktif and deleted_at is null`,
                   [this.workspace.tenantId, sectionId],
               )
@@ -351,19 +478,22 @@ export class ExaminationQueue {
                 403,
                 'Poli ini berada di luar unit kerja yang dapat Anda akses.',
             );
-        const room = lookupId(roomId)
+        if (!section.uses_room) {
+            return { sectionId: section.id, usesRoom: false, roomId: null };
+        }
+        const room = lookupId(roomId ?? '')
             ? await this.db.one(
                   z.object({ id: z.string() }),
                   `select ru.id from sim_m_ruangan ru
                    join sim_m_section_ruangan sr on sr.tenant_id = ru.tenant_id and sr.ruangan_id = ru.id
                         and sr.section_id = $3 and sr.deleted_at is null
                    where ru.tenant_id = $1 and ru.id = $2 and ru.aktif and ru.deleted_at is null`,
-                  [this.workspace.tenantId, roomId, section.id],
+                  [this.workspace.tenantId, roomId ?? '', section.id],
               )
             : undefined;
         if (!room)
             validation({ room_id: 'Pilih ruangan yang melayani poli ini.' });
-        return { sectionId: section.id, roomId: room.id };
+        return { sectionId: section.id, usesRoom: true, roomId: room.id };
     }
 
     private async log(
@@ -413,12 +543,19 @@ export class ExaminationQueue {
         const parsed = callNextInputSchema.safeParse(body);
         if (!parsed.success) validation({ room_id: 'Pilih poli dan ruangan.' });
         const date = await visitDate(this.db, this.workspace);
-        const { sectionId, roomId } = await this.sectionRoom(
+        const { sectionId, usesRoom, roomId } = await this.sectionRoom(
             parsed.data.section_id,
             parsed.data.room_id,
         );
         const id = await this.db.transaction(async () => {
-            await this.claimRoom(roomId, date);
+            if (usesRoom && roomId) {
+                await this.claimRoom(roomId, date);
+            } else {
+                await this.db.execute(
+                    'select id from sim_m_section where tenant_id = $1 and id = $2 for no key update',
+                    [this.workspace.tenantId, sectionId],
+                );
+            }
             const next = await this.db.one(
                 z.object({ id: z.string() }),
                 `select d.id from sim_tr_registrasi_tujuan d
@@ -469,16 +606,18 @@ export class ExaminationQueue {
                           visit_status: z.string(),
                           date: z.string(),
                           section_id: z.string(),
+                          uses_room: z.boolean(),
                           status: z.string(),
                           room_id: z.string().nullable(),
                           referrer_status: z.string().nullable(),
                           referrer_section: z.string().nullable(),
                       }),
                       `select d.id, d.registrasi_id as visit_id, r.status as visit_status, r.tanggal::text as date,
-                              d.section_id, d.status, d.ruangan_id as room_id, a.status as referrer_status,
-                              s.nama as referrer_section
+                              d.section_id, sc.memakai_ruangan as uses_room, d.status, d.ruangan_id as room_id,
+                              a.status as referrer_status, s.nama as referrer_section
                        from sim_tr_registrasi_tujuan d
                        join sim_tr_registrasi r on r.tenant_id = d.tenant_id and r.id = d.registrasi_id
+                       join sim_m_section sc on sc.tenant_id = d.tenant_id and sc.id = d.section_id
                        left join sim_tr_registrasi_tujuan a on a.tenant_id = d.tenant_id and a.id = d.asal_tujuan_id
                        left join sim_m_section s on s.tenant_id = a.tenant_id and s.id = a.section_id
                        where d.tenant_id = $1 and d.id = $2 and d.deleted_at is null and r.deleted_at is null
@@ -505,21 +644,28 @@ export class ExaminationQueue {
                 // di luar urutan Panggil berikutnya. Ruangannya ruangan pemanggil dengan aturan satu panggilan per
                 // ruangan yang sama.
                 case 'panggil': {
+                    if (!current.uses_room) {
+                        roomId = (
+                            await this.sectionRoom(current.section_id, null)
+                        ).roomId;
+                        break;
+                    }
                     const parsed = callInputSchema.safeParse(body ?? {});
-                    if (!parsed.success)
+                    if (!parsed.success || !parsed.data.room_id)
                         validation({
                             room_id: 'Pilih ruangan tempat memanggil.',
                         });
-                    roomId = (
-                        await this.sectionRoom(
-                            current.section_id,
-                            parsed.data.room_id,
-                        )
-                    ).roomId;
-                    await this.claimRoom(
-                        roomId,
-                        await visitDate(this.db, this.workspace),
+                    const resolved = await this.sectionRoom(
+                        current.section_id,
+                        parsed.data.room_id,
                     );
+                    roomId = resolved.roomId;
+                    if (roomId) {
+                        await this.claimRoom(
+                            roomId,
+                            await visitDate(this.db, this.workspace),
+                        );
+                    }
                     break;
                 }
                 // Pemeriksaan selesai hanya bila isian wajib periksa fisik yang tersimpan sudah terisi, di section yang
@@ -564,18 +710,26 @@ export class ExaminationQueue {
                             ),
                         });
                     if (current.status !== 'dipanggil') {
-                        const parsed = startInputSchema.safeParse(body ?? {});
-                        const chosen = parsed.success
-                            ? (parsed.data.room_id ?? null)
-                            : null;
-                        const room = chosen ?? current.room_id;
-                        if (!room)
-                            validation({
-                                room_id: 'Pilih ruangan pemeriksaan.',
-                            });
-                        roomId = (
-                            await this.sectionRoom(current.section_id, room)
-                        ).roomId;
+                        if (!current.uses_room) {
+                            roomId = (
+                                await this.sectionRoom(current.section_id, null)
+                            ).roomId;
+                        } else {
+                            const parsed = startInputSchema.safeParse(
+                                body ?? {},
+                            );
+                            const chosen = parsed.success
+                                ? (parsed.data.room_id ?? null)
+                                : null;
+                            const room = chosen ?? current.room_id;
+                            if (!room)
+                                validation({
+                                    room_id: 'Pilih ruangan pemeriksaan.',
+                                });
+                            roomId = (
+                                await this.sectionRoom(current.section_id, room)
+                            ).roomId;
+                        }
                     }
                     await this.moveVisit(
                         current.visit_id,

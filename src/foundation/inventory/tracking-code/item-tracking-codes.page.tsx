@@ -18,7 +18,7 @@ import type { TrackingCode } from './tracking-code-lookup.tsx';
 
 // Profil pelacakan barang (Item Tracking Codes di BC): batch dan tanggal kedaluwarsa apa yang wajib dicatat.
 
-const route = getRouteApi('/_app/sysadmin/inventory/item-tracking-codes');
+const route = getRouteApi('/_app/inventory/item-tracking-codes');
 const searchSchema = z.object({ q: z.string().max(200).optional() });
 
 const yesNo = (value: boolean) => (value ? 'Ya' : 'Tidak');
@@ -187,7 +187,8 @@ function ItemTrackingCodesPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/item-tracking-codes',
+    path: '/inventory/item-tracking-codes',
+    previousPaths: ['/sysadmin/inventory/item-tracking-codes'],
     layout: 'app',
     title: 'Profil pelacakan',
     validateSearch: searchSchema,

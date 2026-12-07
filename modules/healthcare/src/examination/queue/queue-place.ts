@@ -29,16 +29,28 @@ export function rememberPlace(place: Place): void {
     }
 }
 
-// Ruangan pemanggil untuk section ini: yang terakhir dipilih di perangkat ini, atau satu-satunya ruangan section.
+// Ruangan pemanggil untuk section ini: 'all' berarti tidak memilih ruangan, atau yang terakhir dipilih, atau
+// satu-satunya ruangan section.
 export function placeRoom(
     place: Place,
     sectionId: string | undefined,
     rooms: readonly { id: string }[],
 ): string | undefined {
+    const saved = place.rooms[sectionId ?? ''];
+    if (saved === 'all') return undefined;
     return (
-        rooms.find((room) => room.id === place.rooms[sectionId ?? ''])?.id ??
+        rooms.find((room) => room.id === saved)?.id ??
         (rooms.length === 1 ? rooms[0]?.id : undefined)
     );
+}
+
+export function resolveSectionSelection(
+    previousHasAll: boolean,
+    values: readonly string[],
+    allToken = 'all',
+): string[] {
+    if (!previousHasAll && values.includes(allToken)) return [];
+    return values.filter((value) => value !== allToken);
 }
 
 type Section = { id: string; practitioners: readonly { id: string }[] };

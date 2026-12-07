@@ -7,7 +7,7 @@ import { unitsOfMeasure } from './code-list-sources.ts';
 
 // Satuan dasar barang (Units of Measure di BC), misalnya TAB atau BOX. Stok selalu dicatat dalam satuan dasar.
 
-const route = getRouteApi('/_app/sysadmin/inventory/units-of-measure');
+const route = getRouteApi('/_app/inventory/units-of-measure');
 
 function UnitsOfMeasurePage(): ReactNode {
     const search = route.useSearch();
@@ -24,9 +24,11 @@ function UnitsOfMeasurePage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/units-of-measure',
+    path: '/inventory/units-of-measure',
+    previousPaths: ['/sysadmin/inventory/units-of-measure'],
     layout: 'app',
     title: 'Satuan',
+    usageCategory: 'list',
     validateSearch: z.object({ q: z.string().max(200).optional() }),
     component: UnitsOfMeasurePage,
 });

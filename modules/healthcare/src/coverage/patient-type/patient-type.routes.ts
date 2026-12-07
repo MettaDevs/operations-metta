@@ -14,8 +14,10 @@ import type {
 import { PatientTypes } from './patient-type.service.ts';
 
 type Input = z.input<typeof patientTypeInputSchema>;
+type LogoUploadBody = { file: Blob };
+const idParams = z.object({ id: z.string() });
 const recordBody = z.object({
-    params: z.object({ id: z.string() }),
+    params: idParams,
     body: z.custom<Input>(),
 });
 
@@ -64,7 +66,7 @@ export function patientTypeRoutes() {
         healthcarePatientTypeDelete: route('DELETE', '/{id}')
             .input(
                 z.object({
-                    params: z.object({ id: z.string() }),
+                    params: idParams,
                     body: z.custom<{ version: number }>(),
                 }),
             )
@@ -73,6 +75,26 @@ export function patientTypeRoutes() {
                     context.request,
                     input.params.id,
                     input.body,
+                ),
+            ),
+        healthcarePatientTypeLogo: route('GET', '/{id}/logo')
+            .input(z.object({ params: idParams }))
+            .handler(async ({ context, input }) =>
+                (await patientTypes(context)).logo(input.params.id),
+            ),
+        healthcarePatientTypeLogoUpload: route('POST', '/{id}/logo')
+            .input(typedBody<LogoUploadBody>().extend({ params: idParams }))
+            .handler(async ({ context, input }) =>
+                (await patientTypes(context, input.body)).uploadLogo(
+                    input.params.id,
+                    input.body,
+                ),
+            ),
+        healthcarePatientTypeLogoDelete: route('DELETE', '/{id}/logo')
+            .input(z.object({ params: idParams, body: z.unknown().optional() }))
+            .handler(async ({ context, input }) =>
+                (await patientTypes(context, input.body)).removeLogo(
+                    input.params.id,
                 ),
             ),
     };
