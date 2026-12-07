@@ -4,7 +4,9 @@ import { type Database, sqlErrorCode } from '../database/index.ts';
 import { reportError } from '../error-reporting/index.ts';
 import { HttpFailure } from './errors.ts';
 import type { Session, Sso } from '../identity/index.ts';
+import type { RealtimeHub } from '../realtime/index.ts';
 import type { PdfRenderer } from '../reporting/index.ts';
+import type { UrlTokenCodec } from '../url-token/index.ts';
 
 export type Context = {
     db: Database;
@@ -15,6 +17,9 @@ export type Context = {
     sso: Sso | null;
     // Pembuat PDF dokumen cetak; null bila RENDERER_URL tidak diisi, dan cetak lalu hanya bisa berupa Word.
     renderer: PdfRenderer | null;
+    // Codec enkripsi token URL deterministik (AES-256-GCM terikat tenant + resource).
+    urlToken: UrlTokenCodec;
+    realtime: RealtimeHub;
     request: Request;
     errorHeaders: Record<string, string>;
 };

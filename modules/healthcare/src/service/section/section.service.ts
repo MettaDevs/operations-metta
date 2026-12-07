@@ -30,6 +30,7 @@ const rowSql = `select * from (
                            s.jenis as kind,
                            s.kode_no_bukti as document_code, s.kode_poli_bpjs as bpjs_clinic_code,
                            s.mode_antrean as queue_mode, s.awalan_antrean as queue_prefix,
+                           s.memakai_ruangan as uses_room,
                            coalesce((select json_agg(json_build_object('id', r.id, 'code', r.kode, 'name', r.nama,
                                                                        'is_active', r.aktif) order by r.urutan, r.kode)
                                      from sim_m_section_ruangan l
@@ -102,6 +103,7 @@ function checked(body: unknown) {
         bpjsClinicCode,
         queueMode: data.queue_mode,
         queuePrefix,
+        usesRoom: data.uses_room,
         roomIds: data.room_ids ? [...new Set(data.room_ids)] : undefined,
         clusterIds: data.cluster_ids
             ? [...new Set(data.cluster_ids)]
@@ -365,7 +367,8 @@ export class Sections {
             this.workspace.tenantId,
             data.operatingUnitId,
         );
-        const roomIds = data.roomIds ?? [];
+        const usesRoom = data.usesRoom ?? true;
+        const roomIds = usesRoom ? (data.roomIds ?? []) : [];
         await this.checkRooms(operatingUnitId, roomIds);
         const clusterIds = data.clusterIds ?? [];
         await this.checkClusters(clusterIds);
@@ -384,6 +387,7 @@ export class Sections {
                     kode_poli_bpjs: data.bpjsClinicCode,
                     mode_antrean: data.queueMode ?? defaultQueueMode,
                     awalan_antrean: data.queuePrefix,
+                    memakai_ruangan: usesRoom,
                     aktif: data.isActive,
                     created_at: stamp,
                     updated_at: stamp,
@@ -414,9 +418,13 @@ export class Sections {
                       this.workspace.tenantId,
                       data.operatingUnitId,
                   );
+        const usesRoom = data.usesRoom ?? current.uses_room;
         const currentRooms = current.rooms.map((room) => room.id);
-        const roomIds = data.roomIds ?? currentRooms;
-        if (data.roomIds || operatingUnitId !== current.operating_unit_id)
+        const roomIds = usesRoom ? (data.roomIds ?? currentRooms) : [];
+        if (
+            usesRoom &&
+            (data.roomIds || operatingUnitId !== current.operating_unit_id)
+        )
             await this.checkRooms(operatingUnitId, roomIds);
         const currentClusters = current.clusters.map((cluster) => cluster.id);
         if (data.clusterIds) await this.checkClusters(data.clusterIds);
@@ -426,9 +434,9 @@ export class Sections {
             await this.db.transaction(async () => {
                 updated = await this.db.execute(
                     `update sim_m_section set operating_unit_id = $1, kode = $2, nama = $3, jenis = $4,
-                            kode_no_bukti = $5, kode_poli_bpjs = $6, mode_antrean = $7, awalan_antrean = $8, aktif = $9,
-                            updated_at = $10
-                     where tenant_id = $11 and id = $12 and version = $13 and deleted_at is null`,
+                            kode_no_bukti = $5, kode_poli_bpjs = $6, mode_antrean = $7, awalan_antrean = $8,
+                            memakai_ruangan = $9, aktif = $10, updated_at = $11
+                     where tenant_id = $12 and id = $13 and version = $14 and deleted_at is null`,
                     [
                         operatingUnitId,
                         data.code,
@@ -438,6 +446,7 @@ export class Sections {
                         data.bpjsClinicCode,
                         data.queueMode ?? current.queue_mode,
                         data.queuePrefix,
+                        usesRoom,
                         data.isActive,
                         nowSql(),
                         this.workspace.tenantId,

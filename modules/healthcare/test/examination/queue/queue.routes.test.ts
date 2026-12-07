@@ -1023,4 +1023,386 @@ describe.skipIf(!process.env.DB_HOST)('examination queue', () => {
             );
         }
     }, 60_000);
+
+    test('sections configured without rooms allow call-next, call, and start without a room_id', async () => {
+        const noRoomSection = (
+            await created(`${api}/sections`, {
+                operating_unit_id: unitA,
+                code: 'NR',
+                name: 'Poli Puskesmas',
+                kind: 'rawat_jalan',
+                uses_room: false,
+            })
+        ).id;
+        const meta = await json<{
+            sections: { id: string; uses_room: boolean; rooms: unknown[] }[];
+        }>(await admin.get(`${api}/examination/metadata`), 200);
+        const metaSection = meta.sections.find(
+            (item) => item.id === noRoomSection,
+        );
+        expect(metaSection?.uses_room).toBe(false);
+        expect(metaSection?.rooms).toEqual([]);
+
+        const first = await register(noRoomSection);
+        const second = await register(noRoomSection);
+        const firstDest = first.destinations[0]!.id;
+        const secondDest = second.destinations[0]!.id;
+
+        const calledNext = await entry(
+            await admin.post(`${api}/examination/queue/call-next`, {
+                section_id: noRoomSection,
+            }),
+        );
+        expect(calledNext.id).toBe(firstDest);
+        expect(calledNext.status).toBe('dipanggil');
+        expect(calledNext.room_id).toBeNull();
+        expect((calledNext as { uses_room?: boolean }).uses_room).toBe(false);
+
+        const startedFirst = await entry(
+            await act(admin, firstDest, 'start', {}),
+        );
+        expect(startedFirst.status).toBe('diperiksa');
+        expect(startedFirst.room_id).toBeNull();
+
+        const calledSecond = await entry(
+            await act(admin, secondDest, 'call', {}),
+        );
+        expect(calledSecond.status).toBe('dipanggil');
+        expect(calledSecond.room_id).toBeNull();
+
+        const startedSecond = await entry(
+            await act(admin, secondDest, 'start', {}),
+        );
+        expect(startedSecond.status).toBe('diperiksa');
+        expect(startedSecond.room_id).toBeNull();
+    }, 60_000);
+
+    test('the queue list filters by multiple section_ids', async () => {
+        const s1 = (
+            await created(`${api}/sections`, {
+                operating_unit_id: unitA,
+                code: 'MULTI-1',
+                name: 'Poli Multi 1',
+                kind: 'rawat_jalan',
+                uses_room: false,
+            })
+        ).id;
+        const s2 = (
+            await created(`${api}/sections`, {
+                operating_unit_id: unitA,
+                code: 'MULTI-2',
+                name: 'Poli Multi 2',
+                kind: 'rawat_jalan',
+                uses_room: false,
+            })
+        ).id;
+        const s3 = (
+            await created(`${api}/sections`, {
+                operating_unit_id: unitA,
+                code: 'MULTI-3',
+                name: 'Poli Multi 3',
+                kind: 'rawat_jalan',
+                uses_room: false,
+            })
+        ).id;
+        const v1 = (await register(s1)).destinations[0]!.id;
+        const v2 = (await register(s2)).destinations[0]!.id;
+        const v3 = (await register(s3)).destinations[0]!.id;
+
+        const listed = await queue(admin, `section_ids=${s1},${s2}`);
+        const ids = listed.data.map((row) => row.id);
+        expect(ids).toContain(v1);
+        expect(ids).toContain(v2);
+        expect(ids).not.toContain(v3);
+        expect(listed.counts.total).toBe(2);
+    }, 60_000);
+
+    test('the queue exposes dynamic coverage logo, card number label, patient details, and searches by nik, phone, and card number', async () => {
+        const pngBytes = Uint8Array.from([
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00,
+            0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+            0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
+            0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63,
+            0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4,
+            0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60,
+            0x82,
+        ]);
+        const insuranceSection = (
+            await created(`${api}/sections`, {
+                operating_unit_id: unitA,
+                code: 'COV-POLI',
+                name: 'Poli Penjamin',
+                kind: 'rawat_jalan',
+                uses_room: false,
+            })
+        ).id;
+        const typeCreated = await created(`${api}/patient-types`, {
+            code: 'ASR-DYN',
+            name: 'Asuransi Dinamis',
+            behaviors: ['requires_guarantor', 'requires_card_number'],
+            card_number_label: 'No. polis',
+        });
+        const typeForm = new FormData();
+        typeForm.append(
+            'file',
+            new File([pngBytes], 'type.png', { type: 'image/png' }),
+        );
+        const typeUploaded = await json<{
+            data: { id: string; version: number; logo_url: string | null };
+        }>(
+            await admin.upload(
+                `${api}/patient-types/${typeCreated.id}/logo`,
+                typeForm,
+            ),
+            200,
+        );
+        const guarantorCreated = await created(`${api}/guarantors`, {
+            name: 'Prudential Test',
+            patient_type_id: typeCreated.id,
+            card_number_label: 'No. kartu Prudential',
+        });
+        const guarantorForm = new FormData();
+        guarantorForm.append(
+            'file',
+            new File([pngBytes], 'prudential.png', { type: 'image/png' }),
+        );
+        const guarantorUploaded = await json<{
+            data: { id: string; version: number; logo_url: string | null };
+        }>(
+            await admin.upload(
+                `${api}/guarantors/${guarantorCreated.id}/logo`,
+                guarantorForm,
+            ),
+            200,
+        );
+        const guarantorNoLogo = await created(`${api}/guarantors`, {
+            name: 'Penjamin Tanpa Logo',
+            patient_type_id: typeCreated.id,
+        });
+
+        const nik = `510301${String(Date.now()).slice(-10)}`;
+        const phone = '081234567899';
+        const insuredPatient = (
+            await created(`${api}/patients`, {
+                name: 'Peserta Asuransi',
+                nik,
+                gender: 'female',
+                birth_date: '1992-08-17',
+                phone,
+                domicile_address: { street: 'Jl. Kesehatan No. 88' },
+                payment_methods: [
+                    {
+                        patient_type_id: typeCreated.id,
+                        guarantor_id: guarantorCreated.id,
+                        card_number: 'PRU-998877',
+                    },
+                ],
+            })
+        ).id;
+
+        const withGuarantorLogo = (
+            await json<{ data: { destinations: { id: string }[] } }>(
+                await admin.post(`${api}/visits`, {
+                    patient_id: insuredPatient,
+                    patient_type_id: typeCreated.id,
+                    guarantor_id: guarantorCreated.id,
+                    card_number: 'PRU-998877',
+                    visit_condition: 'sakit',
+                    section_id: insuranceSection,
+                }),
+                201,
+            )
+        ).data.destinations[0]!.id;
+        const withTypeFallback = (
+            await json<{ data: { destinations: { id: string }[] } }>(
+                await admin.post(`${api}/visits`, {
+                    patient_id: insuredPatient,
+                    patient_type_id: typeCreated.id,
+                    guarantor_id: guarantorNoLogo.id,
+                    card_number: 'FALLBACK-11',
+                    visit_condition: 'sakit',
+                    section_id: insuranceSection,
+                }),
+                201,
+            )
+        ).data.destinations[0]!.id;
+
+        const listed = await queue(admin, `section_id=${insuranceSection}`);
+        const rowOverride = listed.data.find(
+            (row) => row.id === withGuarantorLogo,
+        ) as Entry & {
+            nik: string | null;
+            phone: string | null;
+            address: string | null;
+            card_number: string | null;
+            requires_card_number: boolean;
+            requires_guarantor: boolean;
+            card_number_label: string | null;
+            coverage_logo_url: string | null;
+        };
+        expect(rowOverride.nik).toBe(nik);
+        expect(rowOverride.phone).toBe(phone);
+        expect(rowOverride.address).toContain('Jl. Kesehatan No. 88');
+        expect(rowOverride.card_number).toBe('PRU-998877');
+        expect(rowOverride.requires_card_number).toBe(true);
+        expect(rowOverride.requires_guarantor).toBe(true);
+        expect(rowOverride.card_number_label).toBe('No. kartu Prudential');
+        expect(rowOverride.coverage_logo_url).toBe(
+            guarantorUploaded.data.logo_url,
+        );
+
+        const rowFallback = listed.data.find(
+            (row) => row.id === withTypeFallback,
+        ) as typeof rowOverride;
+        expect(rowFallback.card_number_label).toBe('No. polis');
+        expect(rowFallback.coverage_logo_url).toBe(typeUploaded.data.logo_url);
+
+        for (const q of ['PRU-998877', nik, phone]) {
+            const searched = await queue(
+                admin,
+                `section_id=${insuranceSection}&q=${encodeURIComponent(q)}`,
+            );
+            expect(searched.data.map((row) => row.id)).toContain(
+                withGuarantorLogo,
+            );
+        }
+    }, 60_000);
+
+    test('omitting section and room filters returns all unit-visible sections and clears current room selection', async () => {
+        const unitAUser = await member(
+            ['healthcare.examination.inquire'],
+            [unitA],
+        );
+        const destUmum = (await register(sections['Poli Umum']!))
+            .destinations[0]!.id;
+        const destGigi = (await register(sections['Poli Gigi']!))
+            .destinations[0]!.id;
+        const destB = (await register(sections['Poli B']!)).destinations[0]!.id;
+        await act(admin, destUmum, 'call', { room_id: rooms.L1R1 });
+
+        const allForUnitA = await queue(unitAUser, '');
+        const ids = allForUnitA.data.map((row) => row.id);
+        expect(ids).toContain(destUmum);
+        expect(ids).toContain(destGigi);
+        expect(ids).not.toContain(destB);
+        expect(allForUnitA.current).toBeNull();
+
+        const explicitAll = await queue(unitAUser, 'section_ids=all');
+        const explicitIds = explicitAll.data.map((row) => row.id);
+        expect(explicitIds).toContain(destUmum);
+        expect(explicitIds).toContain(destGigi);
+        expect(explicitIds).not.toContain(destB);
+
+        const pinnedRoom = await queue(
+            unitAUser,
+            `section_id=${sections['Poli Umum']!}&room_id=${rooms.L1R1}`,
+        );
+        expect(pinnedRoom.current?.id).toBe(destUmum);
+    }, 60_000);
+
+    test('realtime SSE stream emits after commit, ignores rollbacks, enforces unit and section boundaries, and never starves DB pool', async () => {
+        const unauthenticated = browser();
+        expect(
+            (await unauthenticated.get(`${api}/examination/queue/stream`))
+                .status,
+        ).toBe(401);
+        const outsider = await member(['healthcare.visit.manage'], null);
+        expect(
+            (await outsider.get(`${api}/examination/queue/stream`)).status,
+        ).toBe(403);
+
+        const unitAUser = await member(
+            ['healthcare.examination.inquire'],
+            [unitA],
+        );
+        const streamRes = await unitAUser.get(
+            `${api}/examination/queue/stream?section_id=${sections['Poli Umum']!}`,
+        );
+        expect(streamRes.status).toBe(200);
+        expect(streamRes.headers.get('content-type')).toContain(
+            'text/event-stream',
+        );
+
+        const reader = streamRes.body!.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let pendingRead: ReturnType<typeof reader.read> | null = null;
+        const waitForEvent = async (
+            eventName: string,
+            timeoutMs = 2000,
+        ): Promise<string | null> => {
+            const deadline = Date.now() + timeoutMs;
+            while (Date.now() < deadline) {
+                const marker = `event: ${eventName}\n`;
+                const idx = buffer.indexOf(marker);
+                if (idx !== -1) {
+                    const end = buffer.indexOf('\n\n', idx);
+                    if (end !== -1) {
+                        const frame = buffer.slice(idx, end);
+                        buffer = buffer.slice(end + 2);
+                        return frame;
+                    }
+                }
+                const activeRead = pendingRead ?? (pendingRead = reader.read());
+                const remaining = Math.max(1, deadline - Date.now());
+                const step = await Promise.race([
+                    activeRead,
+                    Bun.sleep(remaining).then(() => 'timeout' as const),
+                ]);
+                if (step === 'timeout') return null;
+                pendingRead = null;
+                if (step.done) return null;
+                buffer += decoder.decode(step.value, { stream: true });
+            }
+            return null;
+        };
+
+        try {
+            expect(await waitForEvent('ready')).not.toBeNull();
+
+            await pool
+                .begin(async (tx) => {
+                    await tx.unsafe(
+                        `update sim_tr_registrasi_tujuan set updated_at = now() where tenant_id = $1 and section_id = $2`,
+                        [tenantId, sections['Poli Umum']!],
+                    );
+                    throw new Error('force rollback');
+                })
+                .catch(() => {});
+            expect(await waitForEvent('queue-changed', 150)).toBeNull();
+
+            await register(sections['Poli B']!);
+            await register(sections['Poli Gigi']!);
+            expect(await waitForEvent('queue-changed', 150)).toBeNull();
+
+            const createdVisit = await register(sections['Poli Umum']!);
+            const newDestinationId = createdVisit.destinations[0]!.id;
+            const frame = await waitForEvent('queue-changed');
+            expect(frame).not.toBeNull();
+            expect(frame).toContain(sections['Poli Umum']!);
+
+            const extraStreams = await Promise.all(
+                Array.from({ length: 5 }, () =>
+                    unitAUser.get(`${api}/examination/queue/stream`),
+                ),
+            );
+            const extraReaders = extraStreams.map((res) => {
+                expect(res.status).toBe(200);
+                return res.body!.getReader();
+            });
+            try {
+                const listed = await queue(
+                    unitAUser,
+                    `section_id=${sections['Poli Umum']!}`,
+                );
+                expect(listed.data.map((row) => row.id)).toContain(
+                    newDestinationId,
+                );
+            } finally {
+                await Promise.all(extraReaders.map((r) => r.cancel()));
+            }
+        } finally {
+            await reader.cancel();
+        }
+    }, 60_000);
 });

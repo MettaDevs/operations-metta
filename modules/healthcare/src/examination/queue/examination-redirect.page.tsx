@@ -23,11 +23,8 @@ function PreviousExaminationPage(): ReactNode {
     useEffect(() => {
         if (target)
             void navigate({
-                to: '/healthcare/examination/queue/$registrationNumber/$sectionCode',
-                params: {
-                    registrationNumber: target.registration_number,
-                    sectionCode: target.section_code,
-                },
+                to: '/healthcare/examination/medical-record/$token',
+                params: { token: target.url_token },
                 replace: true,
             });
     }, [target, navigate]);

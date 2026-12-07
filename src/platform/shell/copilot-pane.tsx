@@ -1,5 +1,13 @@
 import { Badge } from '@operations-metta/ui/badge';
 import { Button } from '@operations-metta/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@operations-metta/ui/dropdown-menu';
 import { Input } from '@operations-metta/ui/input';
 import { cn } from '@operations-metta/ui/utils';
 import {
@@ -9,27 +17,29 @@ import {
     CheckCircle2,
     ChevronDown,
     ChevronRight,
+    ChevronsUpDown,
     Copy,
     Download,
     Eye,
     EyeOff,
     History,
     Loader2,
-    Maximize2,
-    Minimize2,
+    MoreVertical,
     Pencil,
     RefreshCw,
     RotateCcw,
-    Send,
+    SendHorizontal,
     Sparkles,
     Square,
+    ThumbsDown,
+    ThumbsUp,
     Trash2,
     Undo2,
     WifiOff,
     X,
     XCircle,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
     FormEvent,
     KeyboardEvent,
@@ -37,6 +47,18 @@ import type {
     ReactNode,
 } from 'react';
 import type { ShellData } from './api.ts';
+import {
+    buildDynamicSuggestedPrompts,
+    isPromptIntentId,
+    loadUserPromptHabits,
+    recordBehaviourSignal,
+    saveUserPromptHabits,
+    type ActiveFormContext,
+    type BehaviourSignalKind,
+    type PromptHabitBucket,
+    type PromptIntentId,
+} from './cometta-prompts.ts';
+import { ShellLink } from './shell-link.tsx';
 
 type DecisionOption = {
     id: string;
@@ -74,6 +96,7 @@ type UsageMeta = {
 };
 
 type ChatStatus = 'streaming' | 'done' | 'stopped' | 'error';
+type FeedbackRating = 'up' | 'down';
 
 type ChatItem = {
     id: string;
@@ -85,6 +108,8 @@ type ChatItem = {
     decision?: PendingDecision;
     approval?: PendingApproval;
     usage?: UsageMeta;
+    messageKey?: string;
+    feedback?: FeedbackRating;
     error?: string;
 };
 
@@ -104,11 +129,50 @@ type SessionSummaryItem = {
     updated_at_epoch_s: number;
 };
 
-const QUICK_PROMPTS = [
-    'Omzet hari ini?',
-    'Bandingkan penjualan hari ini dan kemarin',
-    'Apa itu AP?',
-];
+function assistantMessageKeyAt(items: ChatItem[], index: number): string {
+    let count = 0;
+    for (let i = 0; i < index; i += 1) {
+        const cur = items[i];
+        if (
+            cur &&
+            cur.role === 'assistant' &&
+            cur.status === 'done' &&
+            cur.text.trim().length > 0
+        ) {
+            count += 1;
+        }
+    }
+    return `a:${count}`;
+}
+
+function firstNameOf(fullName: string): string {
+    const trimmed = fullName.trim();
+    if (!trimmed) return 'Rekan';
+    return trimmed.split(/\s+/)[0] ?? trimmed;
+}
+
+function CoMettaLogo({ className }: { className?: string }): ReactNode {
+    return (
+        <span
+            aria-hidden="true"
+            className={cn(
+                'relative inline-flex items-center justify-center rounded-full bg-amber-300/90 shadow-xs ring-1 ring-amber-400/50 dark:bg-amber-400/25 dark:ring-amber-300/35',
+                className,
+            )}
+        >
+            <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                className="size-3/5 text-sky-600 dark:text-sky-400"
+            >
+                <path
+                    d="M14.5 4.5a4.5 4.5 0 0 0-5.4 6.2L4.7 15.1a1.8 1.8 0 0 0 2.6 2.6l4.4-4.4a4.5 4.5 0 0 0 6.2-5.4l-2.3 2.3-2.2-.6-.6-2.2 2.3-2.3Z"
+                    fill="currentColor"
+                />
+            </svg>
+        </span>
+    );
+}
 
 const WIDTH_STORAGE_KEY = 'metta.copilot.width';
 const DEFAULT_WIDTH = 420;
@@ -133,11 +197,6 @@ function captureScreenContext(): string {
         dialog ??
         document.querySelector<HTMLElement>('[data-shell-page-content]');
     if (!root) return '';
-
-    const rawText = (root.innerText || '')
-        .replace(/[ \t]+/g, ' ')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
 
     const filledFields: string[] = [];
     const controls = root.querySelectorAll<
@@ -178,12 +237,40 @@ function captureScreenContext(): string {
         }
     }
 
+    // Singkirkan chip SNOMED, popup lookup, dan label checkbox/radio yang tidak dicentang agar tidak terbaca sebagai kondisi pasien.
+    const clone = root.cloneNode(true);
+    let rawText = '';
+    if (clone instanceof HTMLElement) {
+        for (const noise of clone.querySelectorAll(
+            '[data-snomed-field], [data-ai-suggestions], [role="listbox"]',
+        )) {
+            noise.remove();
+        }
+        for (const box of clone.querySelectorAll<HTMLInputElement>(
+            'input[type="checkbox"], input[type="radio"]',
+        )) {
+            if (!box.checked || box.value.trim().toLowerCase() === 'tidak') {
+                const wrap =
+                    box.closest('label') ??
+                    box.closest('[data-slot="field"]') ??
+                    box.parentElement;
+                wrap?.remove();
+            }
+        }
+        rawText = (clone.textContent || '')
+            .replace(/[ \t]+/g, ' ')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+    }
+
     const parts: string[] = [];
-    if (rawText) parts.push(rawText.slice(0, 3200));
     if (filledFields.length > 0) {
         parts.push(
             `Isian form aktif:\n${filledFields.slice(0, 60).join('\n')}`,
         );
+    }
+    if (rawText) {
+        parts.push(`Ringkasan tampilan:\n${rawText.slice(0, 2200)}`);
     }
     return parts.join('\n\n');
 }
@@ -243,6 +330,31 @@ function readDecisionOptions(raw: unknown): DecisionOption[] {
     return out;
 }
 
+const INTERNAL_APP_PATH_RE =
+    /^\/(healthcare|pharmacy|billing|sysadmin|accounting|inventory|purchasing|sales|assets|hr|profile|preferences)(\/|\?|$)/;
+
+function normalizeAppHref(rawHref: string): string {
+    const trimmed = rawHref.trim();
+    const exportPathIdx = trimmed.indexOf('/api/v1/ai/exports/');
+    if (exportPathIdx !== -1) {
+        return trimmed.slice(exportPathIdx);
+    }
+    try {
+        const parsed = new URL(trimmed);
+        const currentOrigin =
+            typeof window !== 'undefined' ? window.location.origin : '';
+        if (
+            INTERNAL_APP_PATH_RE.test(parsed.pathname) ||
+            (currentOrigin !== '' && parsed.origin === currentOrigin)
+        ) {
+            return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+        }
+    } catch {
+        // Already relative or non-URL string
+    }
+    return trimmed;
+}
+
 function renderInlineMarkdown(text: string): ReactNode[] {
     const nodes: ReactNode[] = [];
     const regex = /(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`)/g;
@@ -261,10 +373,8 @@ function renderInlineMarkdown(text: string): ReactNode[] {
         ) {
             const splitAt = token.indexOf('](');
             const label = token.slice(1, splitAt);
-            const rawHref = token.slice(splitAt + 2, -1).trim();
-            const exportPathIdx = rawHref.indexOf('/api/v1/ai/exports/');
-            const href =
-                exportPathIdx !== -1 ? rawHref.slice(exportPathIdx) : rawHref;
+            const rawHref = token.slice(splitAt + 2, -1);
+            const href = normalizeAppHref(rawHref);
             if (href.startsWith('/api/v1/ai/exports/')) {
                 nodes.push(
                     <a
@@ -276,6 +386,20 @@ function renderInlineMarkdown(text: string): ReactNode[] {
                         <Download className="size-3.5" />
                         <span>{label}</span>
                     </a>,
+                );
+            } else if (
+                href.startsWith('/') &&
+                !href.startsWith('//') &&
+                !href.startsWith('/api/')
+            ) {
+                nodes.push(
+                    <ShellLink
+                        key={key++}
+                        href={href}
+                        className="text-primary underline underline-offset-2"
+                    >
+                        {label}
+                    </ShellLink>,
                 );
             } else {
                 nodes.push(
@@ -573,10 +697,103 @@ export function CopilotPane({
     const [pastSessions, setPastSessions] = useState<SessionSummaryItem[]>([]);
     const [loadingSessions, setLoadingSessions] = useState(false);
     const [sessionActionId, setSessionActionId] = useState<string | null>(null);
+    const [feedbackPendingKey, setFeedbackPendingKey] = useState<string | null>(
+        null,
+    );
 
     const tenantId = shell.auth.membership?.tenant_id ?? 'default';
     const userId = shell.auth.user.id;
+    const greetingName = firstNameOf(shell.auth.user.name);
     const sessionStorageKey = `metta.copilot.session.${tenantId}.${userId}`;
+    const [promptHabits, setPromptHabits] = useState<PromptHabitBucket[]>(() =>
+        loadUserPromptHabits(tenantId, userId),
+    );
+    const lastSentPromptRef = useRef<string | null>(null);
+
+    const recordHabit = useCallback(
+        (input: {
+            signal: BehaviourSignalKind;
+            rawText?: string;
+            intentId?: PromptIntentId;
+        }) => {
+            setPromptHabits((prev) => {
+                const updated = recordBehaviourSignal(prev, {
+                    pathname,
+                    signal: input.signal,
+                    rawText: input.rawText,
+                    intentId: input.intentId,
+                });
+                saveUserPromptHabits(tenantId, userId, updated);
+                return updated;
+            });
+        },
+        [pathname, tenantId, userId],
+    );
+
+    useEffect(() => {
+        setPromptHabits(loadUserPromptHabits(tenantId, userId));
+    }, [tenantId, userId]);
+
+    useEffect(() => {
+        const handler = (event: Event) => {
+            if (!(event instanceof CustomEvent)) return;
+            const detail: unknown = event.detail;
+            if (
+                !detail ||
+                typeof detail !== 'object' ||
+                Array.isArray(detail)
+            ) {
+                return;
+            }
+            const obj = Object.fromEntries(Object.entries(detail));
+            const sig = obj.signal;
+            if (sig !== 'send' && sig !== 'accept' && sig !== 'reject') return;
+            const intentId =
+                typeof obj.intentId === 'string' &&
+                isPromptIntentId(obj.intentId)
+                    ? obj.intentId
+                    : undefined;
+            const rawText =
+                typeof obj.rawText === 'string' ? obj.rawText : undefined;
+            recordHabit({ signal: sig, intentId, rawText });
+        };
+        window.addEventListener('metta:ai-behavior-signal', handler);
+        return () =>
+            window.removeEventListener('metta:ai-behavior-signal', handler);
+    }, [recordHabit]);
+
+    const suggestedPrompts = useMemo(() => {
+        const readFieldValue = (id: string): string => {
+            const el = document.getElementById(id);
+            if (
+                el instanceof HTMLInputElement ||
+                el instanceof HTMLTextAreaElement
+            ) {
+                return el.value.trim();
+            }
+            return '';
+        };
+        let formContext: ActiveFormContext | undefined;
+        if (
+            open &&
+            typeof document !== 'undefined' &&
+            pathname.startsWith('/healthcare/examination')
+        ) {
+            formContext = {
+                hasChiefComplaint: Boolean(
+                    readFieldValue('anamnesis.chief_complaint'),
+                ),
+                hasEmptyLainnya: Boolean(
+                    !readFieldValue('other.education') ||
+                    !readFieldValue('other.nursing_care_description'),
+                ),
+            };
+        }
+        return buildDynamicSuggestedPrompts(pathname, shell, 5, {
+            habits: promptHabits,
+            formContext,
+        });
+    }, [pathname, shell, promptHabits, open]);
 
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
     const listEndRef = useRef<HTMLDivElement | null>(null);
@@ -726,12 +943,18 @@ export function CopilotPane({
                     const role = m.role === 'user' ? 'user' : 'assistant';
                     const text = readString(m, 'content');
                     if (!text) continue;
+                    const messageKey =
+                        readString(m, 'message_key') || undefined;
+                    const feedback =
+                        m.feedback === 'up' || m.feedback === 'down'
+                            ? m.feedback
+                            : undefined;
                     restored.push({
                         id: crypto.randomUUID(),
                         role,
                         text,
                         ...(role === 'assistant'
-                            ? { status: 'done' as const }
+                            ? { status: 'done' as const, messageKey, feedback }
                             : {}),
                     });
                 }
@@ -749,11 +972,14 @@ export function CopilotPane({
         try {
             const res = await fetch('/api/v1/ai/health');
             setServiceStatus(res.ok ? 'available' : 'unavailable');
-            if (res.ok) void fetchMemories();
+            if (res.ok) {
+                void fetchMemories();
+                void fetchSessions();
+            }
         } catch {
             setServiceStatus('unavailable');
         }
-    }, [fetchMemories]);
+    }, [fetchMemories, fetchSessions]);
 
     useEffect(() => {
         if (!open) return;
@@ -764,7 +990,7 @@ export function CopilotPane({
                 if (cancelled) return;
                 setServiceStatus(res.ok ? 'available' : 'unavailable');
                 if (res.ok) {
-                    await fetchMemories();
+                    await Promise.all([fetchMemories(), fetchSessions()]);
                     if (!restoredRef.current) {
                         restoredRef.current = true;
                         try {
@@ -783,7 +1009,7 @@ export function CopilotPane({
         return () => {
             cancelled = true;
         };
-    }, [open, fetchMemories, openSession, sessionStorageKey]);
+    }, [open, fetchMemories, fetchSessions, openSession, sessionStorageKey]);
 
     useEffect(() => {
         try {
@@ -866,8 +1092,16 @@ export function CopilotPane({
         shell.auth.membership?.tenant_name ??
         'Organisasi';
     const envLabel = shell.environment?.kind ?? 'demo';
+    const latestSession = pastSessions[0];
 
     function stopGeneration(): void {
+        if (abortRef.current && lastSentPromptRef.current) {
+            recordHabit({
+                signal: 'reject',
+                rawText: lastSentPromptRef.current,
+            });
+            lastSentPromptRef.current = null;
+        }
         abortRef.current?.abort();
         abortRef.current = null;
     }
@@ -878,6 +1112,9 @@ export function CopilotPane({
     ): Promise<void> {
         const trimmed = text.trim();
         if (!trimmed || busy || serviceStatus === 'unavailable') return;
+
+        lastSentPromptRef.current = trimmed;
+        recordHabit({ signal: 'send', rawText: trimmed });
 
         const userMsgId = crypto.randomUUID();
         const assistantMsgId = crypto.randomUUID();
@@ -909,9 +1146,11 @@ export function CopilotPane({
             `Konteks aktif pengguna: perusahaan "${companyName}", URL halaman "${pathname}", lingkungan "${envLabel}".`,
             'Jawab singkat, padat, dan akurat dalam Bahasa Indonesia.',
             'Jika pengguna merujuk ke "pasien ini", "transaksi ini", "yang saya buka", atau data di layar, gunakan KONTEKS LAYAR AKTIF di bawah untuk mengenali identitas (nama, NRM, nomor dokumen, isian form), lalu lengkapi dengan tool MCP bila perlu riwayat database.',
+            'Pada layar Rekam Medis: saat pengguna meminta melengkapi field/bagian Lainnya berdasarkan keluhan utama dan keluhan tambahan, dasarkan saran STRICT hanya pada isian aktual `Keluhan utama`, `Keluhan tambahan`, dan diagnosa/tindakan aktual di `Isian form aktif` (JANGAN mengarang gejala atau diagnosa lain yang tidak dikeluhkan). Panggil `healthcare_sdki_search` sesuai keluhan aktual lalu isi field yang relevan lewat `suggest_medical_record_fields`; dan bila pengguna juga meminta saran/rekomendasi ICD-10, panggil `healthcare_icd10_search` (dengan `english_terms` sesuai keluhan aktual) lalu WAJIB panggil `suggest_diagnosis_icd10` agar pilihan ICD-10 langsung muncul di panel Diagnosa untuk diklik dokter tanpa mencari manual.',
             'Jika pertanyaan mengenai istilah/singkatan operasional, akuntansi, atau layanan (mis. AP, AR, DN, PO, GRN, NRM, ICD-10), jelaskan singkat dalam konteks operasional.',
             'Jika pertanyaan menyangkut data pasien/penjualan yang tidak lengkap di layar, WAJIB panggil tool MCP.',
             'Jika hasil `healthcare_patient_search` mengembalikan ambiguous: true (lebih dari 1 pasien) DAN identitas pasien belum jelas dari layar aktif, WAJIB panggil `ask_user_decision` dengan daftar opsi pasien dan allow_other = true.',
+            'Jika tool mengembalikan field URL halaman aplikasi (`examination_url`, `visit_url`, `patient_url`), tautan berbasis ID itu aman dari penyamaran PII: berikan langsung path relatif persis seperti di hasil tool (mis. `/healthcare/...`, JANGAN menambahkan `https://...` atau nama domain apa pun) sebagai tautan markdown `[Buka ...](/healthcare/...)` dan tampilkan path URL-nya bila pengguna meminta URL. Placeholder seperti `[PASIEN_1]`/`[NRM_1]` otomatis dipulihkan menjadi data asli untuk pengguna, jadi jangan pernah menyebut data disamarkan.',
             screenContext
                 ? `\n--- KONTEKS LAYAR AKTIF ---\n${screenContext}\n--- AKHIR KONTEKS LAYAR AKTIF ---`
                 : '',
@@ -946,7 +1185,7 @@ export function CopilotPane({
                 updateAssistant((cur) => ({
                     ...cur,
                     status: 'error',
-                    error: 'Layanan Asisten AI sedang tidak tersedia.',
+                    error: 'Layanan CoMetta sedang tidak tersedia.',
                 }));
                 return;
             }
@@ -1036,7 +1275,7 @@ export function CopilotPane({
                                                     readString(
                                                         outObj,
                                                         'ai_name',
-                                                    ) || 'Asisten AI',
+                                                    ) || 'CoMetta',
                                                 fields: rawFields,
                                             },
                                         },
@@ -1063,12 +1302,39 @@ export function CopilotPane({
                                                     readString(
                                                         outObj,
                                                         'ai_name',
-                                                    ) || 'Asisten AI',
+                                                    ) || 'CoMetta',
                                                 mode:
                                                     outObj.mode === 'merge'
                                                         ? 'merge'
                                                         : 'replace',
                                                 items: outObj.items,
+                                            },
+                                        },
+                                    ),
+                                );
+                            }
+                        } else if (
+                            ok &&
+                            toolName === 'suggest_diagnosis_icd10' &&
+                            ev.output &&
+                            typeof ev.output === 'object' &&
+                            !Array.isArray(ev.output)
+                        ) {
+                            const outObj = Object.fromEntries(
+                                Object.entries(ev.output),
+                            );
+                            if (Array.isArray(outObj.suggestions)) {
+                                window.dispatchEvent(
+                                    new CustomEvent(
+                                        'metta:ai-suggest-diagnosis-icd10',
+                                        {
+                                            detail: {
+                                                aiName:
+                                                    readString(
+                                                        outObj,
+                                                        'ai_name',
+                                                    ) || 'Asisten AI',
+                                                suggestions: outObj.suggestions,
                                             },
                                         },
                                     ),
@@ -1270,6 +1536,82 @@ export function CopilotPane({
         setItems([]);
         setSessionId(null);
         setActiveView('chat');
+        void fetchSessions();
+    }
+
+    async function submitFeedback(
+        index: number,
+        rating: FeedbackRating,
+    ): Promise<void> {
+        const target = items[index];
+        if (
+            !target ||
+            target.role !== 'assistant' ||
+            target.status !== 'done' ||
+            !sessionId
+        ) {
+            return;
+        }
+        const messageKey =
+            target.messageKey ?? assistantMessageKeyAt(items, index);
+        const previousRating = target.feedback;
+        if (previousRating === rating) return;
+
+        let promptText: string | undefined;
+        for (let i = index - 1; i >= 0; i -= 1) {
+            const candidate = items[i];
+            if (candidate?.role === 'user' && candidate.text.trim()) {
+                promptText = candidate.text;
+                break;
+            }
+        }
+
+        if (promptText) {
+            recordHabit({
+                signal: rating === 'up' ? 'accept' : 'reject',
+                rawText: promptText,
+            });
+        }
+        setFeedbackPendingKey(target.id);
+        setItems((prev) =>
+            prev.map((m) =>
+                m.id === target.id ? { ...m, messageKey, feedback: rating } : m,
+            ),
+        );
+        try {
+            const res = await fetch(
+                `/api/v1/ai/sessions/${encodeURIComponent(sessionId)}/feedback`,
+                {
+                    method: 'POST',
+                    headers: aiHeaders(true),
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        message_key: messageKey,
+                        rating,
+                        prompt_text: promptText,
+                        assistant_text: target.text,
+                        screen_path: pathname,
+                    }),
+                },
+            );
+            if (!res.ok) {
+                setItems((prev) =>
+                    prev.map((m) =>
+                        m.id === target.id
+                            ? { ...m, feedback: previousRating }
+                            : m,
+                    ),
+                );
+            }
+        } catch {
+            setItems((prev) =>
+                prev.map((m) =>
+                    m.id === target.id ? { ...m, feedback: previousRating } : m,
+                ),
+            );
+        } finally {
+            setFeedbackPendingKey(null);
+        }
     }
 
     async function deletePastSession(id: string): Promise<void> {
@@ -1340,7 +1682,7 @@ export function CopilotPane({
 
     return (
         <aside
-            aria-label="Asisten AI"
+            aria-label="CoMetta"
             style={{ width: `${width}px` }}
             className={cn(
                 'relative flex h-full max-w-full shrink-0 flex-col border-l bg-background',
@@ -1351,7 +1693,7 @@ export function CopilotPane({
             <div
                 role="separator"
                 aria-orientation="vertical"
-                aria-label="Ubah lebar panel Asisten AI"
+                aria-label="Ubah lebar panel CoMetta"
                 title="Geser untuk mengubah lebar (klik ganda untuk reset)"
                 onPointerDown={startResize}
                 onDoubleClick={() => setWidth(DEFAULT_WIDTH)}
@@ -1364,19 +1706,17 @@ export function CopilotPane({
             <div className="flex items-center justify-between gap-2 border-b px-3.5 py-2.5">
                 <div className="flex min-w-0 items-center gap-2">
                     <Sparkles className="size-4 shrink-0 text-primary" />
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 text-sm font-medium">
-                            <span>Asisten AI</span>
-                            <Badge variant="secondary" className="text-[10px]">
-                                RnD
-                            </Badge>
-                        </div>
-                        <p className="truncate text-xs text-muted-foreground">
-                            {companyName}
-                        </p>
+                    <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
+                        <span className="truncate">CoMetta</span>
+                        <Badge
+                            variant="secondary"
+                            className="border-0 bg-emerald-500/15 px-1.5 py-0 text-[10px] font-semibold tracking-wider text-emerald-700 dark:text-emerald-300"
+                        >
+                            BETA
+                        </Badge>
                     </div>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-0.5">
                     <Button
                         variant={
                             activeView === 'history' ? 'secondary' : 'ghost'
@@ -1390,65 +1730,90 @@ export function CopilotPane({
                             )
                         }
                     >
-                        <History className="size-3.5" />
+                        <History className="size-4" />
                     </Button>
-                    <Button
-                        variant={
-                            activeView === 'memories' ? 'secondary' : 'ghost'
-                        }
-                        size="icon-sm"
-                        className="relative"
-                        title="Memori & Persetujuan"
-                        aria-label="Memori & Persetujuan"
-                        onClick={() =>
-                            setActiveView((v) =>
-                                v === 'memories' ? 'chat' : 'memories',
-                            )
-                        }
-                    >
-                        <Brain className="size-3.5" />
-                        {pendingMemories.length > 0 && (
-                            <span className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-amber-500 text-[10px] font-semibold text-white">
-                                {pendingMemories.length}
-                            </span>
-                        )}
-                    </Button>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant={
+                                    activeView === 'memories'
+                                        ? 'secondary'
+                                        : 'ghost'
+                                }
+                                size="icon-sm"
+                                className="relative"
+                                title="Opsi lainnya"
+                                aria-label="Opsi lainnya"
+                            >
+                                <MoreVertical className="size-4" />
+                                {pendingMemories.length > 0 && (
+                                    <span className="absolute top-1 right-1 size-2 rounded-full bg-amber-500" />
+                                )}
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                            <DropdownMenuItem onClick={resetChat}>
+                                <RotateCcw className="size-3.5" />
+                                <span>Percakapan baru</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                onClick={() =>
+                                    setActiveView((v) =>
+                                        v === 'memories' ? 'chat' : 'memories',
+                                    )
+                                }
+                            >
+                                <Brain className="size-3.5" />
+                                <span className="flex-1">
+                                    Memori &amp; Persetujuan
+                                </span>
+                                {pendingMemories.length > 0 && (
+                                    <Badge
+                                        variant="secondary"
+                                        className="ml-auto px-1.5 py-0 text-[10px]"
+                                    >
+                                        {pendingMemories.length}
+                                    </Badge>
+                                )}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                                onClick={() => setReadScreen((v) => !v)}
+                            >
+                                {readScreen ? (
+                                    <Eye className="size-3.5 text-primary" />
+                                ) : (
+                                    <EyeOff className="size-3.5" />
+                                )}
+                                <span>
+                                    Baca layar: {readScreen ? 'Aktif' : 'Mati'}
+                                </span>
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                     <Button
                         variant="ghost"
                         size="icon-sm"
                         className="hidden lg:inline-flex"
                         title={
                             isExpanded
-                                ? 'Perkecil panel Asisten AI'
-                                : 'Perbesar panel Asisten AI'
+                                ? 'Perkecil panel CoMetta'
+                                : 'Perbesar panel CoMetta'
                         }
                         aria-label={
                             isExpanded
-                                ? 'Perkecil panel Asisten AI'
-                                : 'Perbesar panel Asisten AI'
+                                ? 'Perkecil panel CoMetta'
+                                : 'Perbesar panel CoMetta'
                         }
                         onClick={toggleExpand}
                     >
-                        {isExpanded ? (
-                            <Minimize2 className="size-3.5" />
-                        ) : (
-                            <Maximize2 className="size-3.5" />
-                        )}
+                        <ChevronsUpDown className="size-4 rotate-45" />
                     </Button>
                     <Button
                         variant="ghost"
                         size="icon-sm"
-                        title="Percakapan baru"
-                        aria-label="Percakapan baru"
-                        onClick={resetChat}
-                    >
-                        <RotateCcw className="size-3.5" />
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        title="Tutup Asisten AI (Ctrl+I)"
-                        aria-label="Tutup Asisten AI"
+                        title="Tutup CoMetta (Ctrl+I)"
+                        aria-label="Tutup CoMetta"
                         onClick={onClose}
                     >
                         <X className="size-4" />
@@ -1461,7 +1826,7 @@ export function CopilotPane({
                     <WifiOff className="mt-0.5 size-4 shrink-0 text-destructive" />
                     <div className="min-w-0 flex-1 space-y-1.5">
                         <p className="font-medium text-foreground">
-                            Asisten AI sedang tidak tersedia
+                            CoMetta sedang tidak tersedia
                         </p>
                         <p className="text-muted-foreground">
                             Layanan tidak merespons saat ini. Coba periksa ulang
@@ -1730,13 +2095,39 @@ export function CopilotPane({
                     className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-3"
                 >
                     {items.length === 0 ? (
-                        <div className="space-y-3 pt-4">
-                            <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
-                                Tanyakan laporan penjualan, ringkasan data, atau
-                                istilah operasional.
+                        <div className="flex min-h-full flex-col justify-between gap-4">
+                            <div className="space-y-5">
+                                {latestSession && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            void openSession(
+                                                latestSession.session_id,
+                                            )
+                                        }
+                                        className="flex w-full items-center gap-3 rounded-xl bg-muted/65 px-3.5 py-2.5 text-left transition-colors hover:bg-muted"
+                                    >
+                                        <History className="size-4 shrink-0 text-primary" />
+                                        <div className="min-w-0 flex-1">
+                                            <p className="text-xs font-medium text-primary">
+                                                Lanjutkan chat terakhir
+                                            </p>
+                                            <p className="truncate text-xs text-foreground/85">
+                                                {latestSession.title}
+                                            </p>
+                                        </div>
+                                    </button>
+                                )}
+                                <div className="space-y-2.5 px-1 pt-2">
+                                    <CoMettaLogo className="size-11" />
+                                    <h2 className="bg-gradient-to-r from-sky-600 to-blue-600 bg-clip-text text-[22px] leading-tight font-medium tracking-tight text-transparent dark:from-sky-400 dark:to-blue-400">
+                                        Hai {greetingName}
+                                    </h2>
+                                </div>
                             </div>
-                            <div className="flex flex-wrap gap-1.5">
-                                {QUICK_PROMPTS.map((q) => (
+
+                            <div className="relative flex flex-col items-end gap-2 pt-2">
+                                {suggestedPrompts.map((q) => (
                                     <button
                                         key={q}
                                         type="button"
@@ -1744,11 +2135,12 @@ export function CopilotPane({
                                             serviceStatus === 'unavailable'
                                         }
                                         onClick={() => void sendMessage(q)}
-                                        className="rounded-full border bg-card px-2.5 py-1 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                                        className="max-w-[88%] rounded-2xl bg-muted/70 px-3.5 py-2 text-left text-xs leading-snug text-foreground/90 transition-colors hover:bg-muted disabled:opacity-50"
                                     >
                                         {q}
                                     </button>
                                 ))}
+                                <div className="pointer-events-none sticky bottom-0 -mx-1 h-4 w-full bg-gradient-to-t from-background to-transparent" />
                             </div>
                         </div>
                     ) : (
@@ -2026,76 +2418,136 @@ export function CopilotPane({
                                         )}
 
                                         {item.status === 'done' && (
-                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                                                <div className="-ml-1.5 flex items-center gap-1">
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
-                                                        onClick={() =>
-                                                            void copyText(
-                                                                item.id,
-                                                                item.text,
-                                                            )
-                                                        }
-                                                    >
-                                                        {copiedId ===
-                                                        item.id ? (
-                                                            <Check className="size-3 text-emerald-600" />
-                                                        ) : (
-                                                            <Copy className="size-3" />
-                                                        )}
-                                                        <span>
-                                                            {copiedId ===
+                                            <div className="flex items-center justify-end gap-0.5 pt-1">
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    aria-label="Jawaban membantu"
+                                                    aria-pressed={
+                                                        item.feedback === 'up'
+                                                    }
+                                                    title="Bagus / membantu"
+                                                    disabled={
+                                                        !sessionId ||
+                                                        feedbackPendingKey ===
                                                             item.id
-                                                                ? 'Tersalin'
-                                                                : 'Salin'}
-                                                        </span>
-                                                    </Button>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
-                                                        disabled={busy}
-                                                        onClick={() =>
-                                                            retryAssistant(idx)
-                                                        }
+                                                    }
+                                                    className={cn(
+                                                        'size-7 rounded-full text-muted-foreground hover:text-foreground',
+                                                        item.feedback ===
+                                                            'up' &&
+                                                            'bg-emerald-500/12 text-emerald-600 hover:bg-emerald-500/20 hover:text-emerald-700 dark:text-emerald-400',
+                                                    )}
+                                                    onClick={() =>
+                                                        void submitFeedback(
+                                                            idx,
+                                                            'up',
+                                                        )
+                                                    }
+                                                >
+                                                    <ThumbsUp className="size-3.5" />
+                                                </Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon-sm"
+                                                    aria-label="Jawaban kurang sesuai"
+                                                    aria-pressed={
+                                                        item.feedback === 'down'
+                                                    }
+                                                    title="Kurang sesuai"
+                                                    disabled={
+                                                        !sessionId ||
+                                                        feedbackPendingKey ===
+                                                            item.id
+                                                    }
+                                                    className={cn(
+                                                        'size-7 rounded-full text-muted-foreground hover:text-foreground',
+                                                        item.feedback ===
+                                                            'down' &&
+                                                            'bg-rose-500/12 text-rose-600 hover:bg-rose-500/20 hover:text-rose-700 dark:text-rose-400',
+                                                    )}
+                                                    onClick={() =>
+                                                        void submitFeedback(
+                                                            idx,
+                                                            'down',
+                                                        )
+                                                    }
+                                                >
+                                                    <ThumbsDown className="size-3.5" />
+                                                </Button>
+                                                <DropdownMenu>
+                                                    <DropdownMenuTrigger
+                                                        asChild
                                                     >
-                                                        <RefreshCw className="size-3" />
-                                                        <span>Coba lagi</span>
-                                                    </Button>
-                                                </div>
-                                                {item.usage && (
-                                                    <div className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
-                                                        <span>
-                                                            {
-                                                                item.usage
-                                                                    .totalTokens
-                                                            }{' '}
-                                                            tok
-                                                        </span>
-                                                        {item.usage
-                                                            .rawCostUsd !==
-                                                            null && (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon-sm"
+                                                            aria-label="Tindakan hasil"
+                                                            title="Tindakan lainnya"
+                                                            className="size-7 rounded-full text-muted-foreground hover:text-foreground"
+                                                        >
+                                                            <MoreVertical className="size-3.5" />
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent
+                                                        align="end"
+                                                        className="w-48"
+                                                    >
+                                                        <DropdownMenuItem
+                                                            onClick={() =>
+                                                                void copyText(
+                                                                    item.id,
+                                                                    item.text,
+                                                                )
+                                                            }
+                                                        >
+                                                            {copiedId ===
+                                                            item.id ? (
+                                                                <Check className="size-3.5 text-success" />
+                                                            ) : (
+                                                                <Copy className="size-3.5" />
+                                                            )}
                                                             <span>
-                                                                ·{' '}
-                                                                {formatUsd(
-                                                                    item.usage
-                                                                        .rawCostUsd,
-                                                                )}
+                                                                {copiedId ===
+                                                                item.id
+                                                                    ? 'Tersalin'
+                                                                    : 'Salin teks'}
                                                             </span>
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuItem
+                                                            disabled={busy}
+                                                            onClick={() =>
+                                                                retryAssistant(
+                                                                    idx,
+                                                                )
+                                                            }
+                                                        >
+                                                            <RefreshCw className="size-3.5" />
+                                                            <span>
+                                                                Coba lagi
+                                                            </span>
+                                                        </DropdownMenuItem>
+                                                        {item.usage && (
+                                                            <>
+                                                                <DropdownMenuSeparator />
+                                                                <DropdownMenuLabel className="font-mono text-[10px] font-normal text-muted-foreground">
+                                                                    {
+                                                                        item
+                                                                            .usage
+                                                                            .totalTokens
+                                                                    }{' '}
+                                                                    tok
+                                                                    {item.usage
+                                                                        .rawCostUsd !==
+                                                                    null
+                                                                        ? ` · ${formatUsd(item.usage.rawCostUsd)}`
+                                                                        : ''}
+                                                                    {` · ${(item.usage.durationMs / 1000).toFixed(1)}s`}
+                                                                </DropdownMenuLabel>
+                                                            </>
                                                         )}
-                                                        <span>
-                                                            ·{' '}
-                                                            {(
-                                                                item.usage
-                                                                    .durationMs /
-                                                                1000
-                                                            ).toFixed(1)}
-                                                            s
-                                                        </span>
-                                                    </div>
-                                                )}
+                                                    </DropdownMenuContent>
+                                                </DropdownMenu>
                                             </div>
                                         )}
                                     </div>
@@ -2108,50 +2560,28 @@ export function CopilotPane({
             )}
 
             {activeView === 'chat' && (
-                <div className="border-t p-2.5">
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setReadScreen((v) => !v)}
-                            className={cn(
-                                'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] transition-colors',
-                                readScreen
-                                    ? 'border-primary/30 bg-primary/5 text-foreground'
-                                    : 'border-border bg-muted/40 text-muted-foreground',
-                            )}
-                        >
-                            {readScreen ? (
-                                <Eye className="size-3 text-primary" />
-                            ) : (
-                                <EyeOff className="size-3" />
-                            )}
-                            <span>
-                                Baca layar: {readScreen ? 'Aktif' : 'Mati'}
-                            </span>
-                        </button>
-                        <span className="text-[10px] text-muted-foreground">
-                            Shift+Enter baris baru
-                        </span>
-                    </div>
+                <div className="px-3.5 pt-1.5 pb-3">
                     <form
                         noValidate
                         onSubmit={onSubmit}
-                        className="flex items-end gap-1.5 rounded-xl border bg-background p-1.5 focus-within:ring-1 focus-within:ring-ring"
+                        className="flex items-center gap-2"
                     >
-                        <textarea
-                            ref={textareaRef}
-                            rows={1}
-                            value={input}
-                            onChange={(e) => setInput(e.target.value)}
-                            onKeyDown={onTextareaKeyDown}
-                            placeholder={
-                                serviceStatus === 'unavailable'
-                                    ? 'Asisten AI tidak tersedia…'
-                                    : 'Tanyakan sesuatu…'
-                            }
-                            disabled={serviceStatus === 'unavailable'}
-                            className="max-h-36 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
-                        />
+                        <div className="flex flex-1 items-center rounded-[24px] border bg-background px-3.5 py-1 transition-shadow focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+                            <textarea
+                                ref={textareaRef}
+                                rows={1}
+                                value={input}
+                                onChange={(e) => setInput(e.target.value)}
+                                onKeyDown={onTextareaKeyDown}
+                                placeholder={
+                                    serviceStatus === 'unavailable'
+                                        ? 'CoMetta tidak tersedia…'
+                                        : 'Tulis pesan…'
+                                }
+                                disabled={serviceStatus === 'unavailable'}
+                                className="max-h-32 min-h-8 w-full resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
+                            />
+                        </div>
                         {busy ? (
                             <Button
                                 type="button"
@@ -2160,7 +2590,7 @@ export function CopilotPane({
                                 aria-label="Hentikan respons"
                                 title="Hentikan (Stop)"
                                 onClick={stopGeneration}
-                                className="size-8 shrink-0 rounded-lg"
+                                className="size-9 shrink-0 rounded-full"
                             >
                                 <Square className="size-3.5 fill-current" />
                             </Button>
@@ -2168,15 +2598,22 @@ export function CopilotPane({
                             <Button
                                 type="submit"
                                 size="icon"
+                                variant="ghost"
                                 disabled={
                                     !input.trim() ||
                                     serviceStatus === 'unavailable'
                                 }
-                                aria-label="Kirim pertanyaan"
+                                aria-label="Kirim pesan"
                                 title="Kirim (Enter)"
-                                className="size-8 shrink-0 rounded-lg"
+                                className={cn(
+                                    'size-9 shrink-0 rounded-full',
+                                    input.trim() &&
+                                        serviceStatus !== 'unavailable'
+                                        ? 'text-primary hover:bg-primary/10'
+                                        : 'text-muted-foreground',
+                                )}
                             >
-                                <Send className="size-3.5" />
+                                <SendHorizontal className="size-4" />
                             </Button>
                         )}
                     </form>

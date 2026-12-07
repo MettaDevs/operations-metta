@@ -27,6 +27,8 @@ export const patientTypeRowSchema = z.object({
     // Jenis bayar yang melunasi tagihan kunjungan begitu selesai, paling banyak satu per legal entity. Hanya untuk tipe
     // yang menyalakan settles_automatically.
     automatic_payment_method_ids: z.array(z.string()),
+    card_number_label: z.string().nullable(),
+    logo_url: z.string().nullable(),
     version: z.number(),
 });
 
@@ -49,5 +51,6 @@ export const patientTypeInputSchema = z.object({
     procedure_tariff_price_group_id: z.string().nullable().optional(),
     payment_method_ids: z.array(z.string()).optional(),
     automatic_payment_method_ids: z.array(z.string()).optional(),
+    card_number_label: z.string().nullable().optional(),
     version: z.number().optional(),
 });

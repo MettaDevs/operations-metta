@@ -14,7 +14,15 @@ import { RadioGroup, RadioGroupItem } from '@operations-metta/ui/radio-group';
 import { Select } from '@operations-metta/ui/select';
 import { Slider } from '@operations-metta/ui/slider';
 import { Textarea } from '@operations-metta/ui/textarea';
-import { Pencil, Redo2, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import {
+    Pencil,
+    Redo2,
+    RefreshCw,
+    Sparkles,
+    Trash2,
+    Undo2,
+    X,
+} from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api, type ApiBody } from '@core/platform/shell/index.ts';
@@ -1224,14 +1232,28 @@ export function MedicalRecordPanels({
     const hasAnamnesis = anamnesis !== undefined;
     const chiefText = anamnesis?.chief_complaint ?? '';
     const additionalText = anamnesis?.additional_complaint ?? '';
+    const [remapNonce, setRemapNonce] = useState<{
+        chief_complaint: number;
+        additional_complaint: number;
+    }>({ chief_complaint: 0, additional_complaint: 0 });
 
-    const useFieldSnomedSync = (field: ComplaintField, fieldText: string) => {
+    const requestFieldRemap = (field: ComplaintField) => {
+        lastMappedTextRef.current[field] = '';
+        setRemapNonce((prev) => ({ ...prev, [field]: prev[field] + 1 }));
+    };
+
+    const useFieldSnomedSync = (
+        field: ComplaintField,
+        fieldText: string,
+        nonce: number,
+    ) => {
         useEffect(() => {
             if (!hasAnamnesis || disabled) return;
             const existingForField = complaintSnomedRef.current.filter(
                 (item) => item.source_field === field,
             );
             if (
+                nonce === 0 &&
                 fieldText === lastMappedTextRef.current[field] &&
                 (existingForField.length > 0 || !fieldText.trim())
             ) {
@@ -1408,11 +1430,19 @@ export function MedicalRecordPanels({
                     window.clearTimeout(aiTimer);
                 }
             };
-        }, [field, fieldText]);
+        }, [field, fieldText, nonce]);
     };
 
-    useFieldSnomedSync('chief_complaint', chiefText);
-    useFieldSnomedSync('additional_complaint', additionalText);
+    useFieldSnomedSync(
+        'chief_complaint',
+        chiefText,
+        remapNonce.chief_complaint,
+    );
+    useFieldSnomedSync(
+        'additional_complaint',
+        additionalText,
+        remapNonce.additional_complaint,
+    );
 
     useEffect(() => {
         const onAiSnomed = (event: Event) => {
@@ -1655,33 +1685,52 @@ export function MedicalRecordPanels({
                                   : 'SNOMED CT · Terpetakan otomatis'}
                         </span>
                     </span>
-                    {meta.source === 'ai' && meta.previous && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                const prevForField = meta.previous ?? [];
-                                setDraft((current) => ({
-                                    ...current,
-                                    complaint_snomed: replaceFieldSnomedRows(
-                                        current.complaint_snomed ?? [],
-                                        field,
-                                        prevForField,
-                                    ),
-                                }));
-                                setSnomedMetaByField((cur) => ({
-                                    ...cur,
-                                    [field]: {
-                                        source: 'auto',
-                                        loading: false,
-                                    },
-                                }));
-                            }}
-                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                        >
-                            <Undo2 className="size-3" />
-                            <span>Undo</span>
-                        </button>
-                    )}
+                    <span className="inline-flex items-center gap-2.5">
+                        {!disabled &&
+                            !meta.loading &&
+                            (field === 'chief_complaint'
+                                ? chiefText
+                                : additionalText
+                            ).trim().length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => requestFieldRemap(field)}
+                                    className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground hover:underline"
+                                    title="Petakan ulang kode SNOMED CT dengan glosarium terbaru"
+                                >
+                                    <RefreshCw className="size-3" />
+                                    <span>Petakan ulang</span>
+                                </button>
+                            )}
+                        {meta.source === 'ai' && meta.previous && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const prevForField = meta.previous ?? [];
+                                    setDraft((current) => ({
+                                        ...current,
+                                        complaint_snomed:
+                                            replaceFieldSnomedRows(
+                                                current.complaint_snomed ?? [],
+                                                field,
+                                                prevForField,
+                                            ),
+                                    }));
+                                    setSnomedMetaByField((cur) => ({
+                                        ...cur,
+                                        [field]: {
+                                            source: 'auto',
+                                            loading: false,
+                                        },
+                                    }));
+                                }}
+                                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                            >
+                                <Undo2 className="size-3" />
+                                <span>Undo</span>
+                            </button>
+                        )}
+                    </span>
                 </div>
                 {rows.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
@@ -2014,6 +2063,14 @@ export function MedicalRecordPanels({
             ...prev,
             [field]: { ...suggestion, status: 'undone' },
         }));
+        window.dispatchEvent(
+            new CustomEvent('metta:ai-behavior-signal', {
+                detail: {
+                    signal: 'reject',
+                    intentId: 'exam_fill_lainnya_icd',
+                },
+            }),
+        );
     };
 
     const redoAiField = (field: OtherTextFieldKey) => {
@@ -2143,14 +2200,14 @@ export function MedicalRecordPanels({
                             {!disabled &&
                                 healthyVisitPrompt.chief_complaint &&
                                 !(anamnesis.chief_complaint ?? '').trim() && (
-                                    <div className="flex flex-wrap items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs text-emerald-900">
+                                    <div className="flex flex-wrap items-center gap-2 rounded-md border border-success/35 bg-success/10 px-2.5 py-1.5 text-xs text-foreground">
                                         <span>
                                             Kunjungan sehat? Isi kolom wajib ini
                                             dengan kode 248264000:
                                         </span>
                                         <button
                                             type="button"
-                                            className="rounded bg-emerald-600 px-2 py-0.5 font-medium text-white hover:bg-emerald-700"
+                                            className="rounded bg-success px-2 py-0.5 font-medium text-success-foreground hover:bg-success/90"
                                             onClick={() => {
                                                 patch('anamnesis', {
                                                     chief_complaint:
@@ -2168,7 +2225,7 @@ export function MedicalRecordPanels({
                                         </button>
                                         <button
                                             type="button"
-                                            className="text-emerald-700 hover:underline"
+                                            className="text-success hover:underline"
                                             onClick={() =>
                                                 setHealthyVisitPrompt(
                                                     (prev) => ({
@@ -2201,14 +2258,14 @@ export function MedicalRecordPanels({
                                 !(
                                     anamnesis.additional_complaint ?? ''
                                 ).trim() && (
-                                    <div className="flex flex-wrap items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs text-emerald-900">
+                                    <div className="flex flex-wrap items-center gap-2 rounded-md border border-success/35 bg-success/10 px-2.5 py-1.5 text-xs text-foreground">
                                         <span>
                                             Kunjungan sehat? Isi kolom wajib ini
                                             dengan kode 248264000:
                                         </span>
                                         <button
                                             type="button"
-                                            className="rounded bg-emerald-600 px-2 py-0.5 font-medium text-white hover:bg-emerald-700"
+                                            className="rounded bg-success px-2 py-0.5 font-medium text-success-foreground hover:bg-success/90"
                                             onClick={() => {
                                                 patch('anamnesis', {
                                                     additional_complaint:
@@ -2226,7 +2283,7 @@ export function MedicalRecordPanels({
                                         </button>
                                         <button
                                             type="button"
-                                            className="text-emerald-700 hover:underline"
+                                            className="text-success hover:underline"
                                             onClick={() =>
                                                 setHealthyVisitPrompt(
                                                     (prev) => ({
@@ -3369,6 +3426,7 @@ export function MedicalRecordPanels({
                                         (i) => i.source_field === 'education',
                                     )}
                                     disabled={disabled}
+                                    hideNarrationOnly
                                     onApplySuggestion={(s) =>
                                         applyCrossFieldSuggestion(
                                             s,

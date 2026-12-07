@@ -4098,6 +4098,42 @@
             }
         }
     },
+    "healthcarePatientTypeLogo": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "GET",
+                "path": "/api/modules/healthcare/v1/patient-types/{id}/logo",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
+    "healthcarePatientTypeLogoUpload": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "POST",
+                "path": "/api/modules/healthcare/v1/patient-types/{id}/logo",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
+    "healthcarePatientTypeLogoDelete": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "DELETE",
+                "path": "/api/modules/healthcare/v1/patient-types/{id}/logo",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
     "healthcareGuarantorList": {
         "~orpc": {
             "errorMap": {},
@@ -4141,6 +4177,42 @@
             "route": {
                 "method": "DELETE",
                 "path": "/api/modules/healthcare/v1/guarantors/{id}",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
+    "healthcareGuarantorLogo": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "GET",
+                "path": "/api/modules/healthcare/v1/guarantors/{id}/logo",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
+    "healthcareGuarantorLogoUpload": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "POST",
+                "path": "/api/modules/healthcare/v1/guarantors/{id}/logo",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
+    "healthcareGuarantorLogoDelete": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "DELETE",
+                "path": "/api/modules/healthcare/v1/guarantors/{id}/logo",
                 "inputStructure": "detailed",
                 "outputStructure": "detailed"
             }
@@ -5305,6 +5377,18 @@
             "route": {
                 "method": "GET",
                 "path": "/api/modules/healthcare/v1/examination/queue",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
+    "healthcareExaminationQueueStream": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "GET",
+                "path": "/api/modules/healthcare/v1/examination/queue/stream",
                 "inputStructure": "detailed",
                 "outputStructure": "detailed"
             }

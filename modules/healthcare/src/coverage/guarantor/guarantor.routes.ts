@@ -14,8 +14,10 @@ import type {
 import { Guarantors } from './guarantor.service.ts';
 
 type Input = z.input<typeof guarantorInputSchema>;
+type LogoUploadBody = { file: Blob };
+const idParams = z.object({ id: z.string() });
 const recordBody = z.object({
-    params: z.object({ id: z.string() }),
+    params: idParams,
     body: z.custom<Input>(),
 });
 
@@ -60,7 +62,7 @@ export function guarantorRoutes() {
         healthcareGuarantorDelete: route('DELETE', '/{id}')
             .input(
                 z.object({
-                    params: z.object({ id: z.string() }),
+                    params: idParams,
                     body: z.custom<{ version: number }>(),
                 }),
             )
@@ -69,6 +71,26 @@ export function guarantorRoutes() {
                     context.request,
                     input.params.id,
                     input.body,
+                ),
+            ),
+        healthcareGuarantorLogo: route('GET', '/{id}/logo')
+            .input(z.object({ params: idParams }))
+            .handler(async ({ context, input }) =>
+                (await guarantors(context)).logo(input.params.id),
+            ),
+        healthcareGuarantorLogoUpload: route('POST', '/{id}/logo')
+            .input(typedBody<LogoUploadBody>().extend({ params: idParams }))
+            .handler(async ({ context, input }) =>
+                (await guarantors(context, input.body)).uploadLogo(
+                    input.params.id,
+                    input.body,
+                ),
+            ),
+        healthcareGuarantorLogoDelete: route('DELETE', '/{id}/logo')
+            .input(z.object({ params: idParams, body: z.unknown().optional() }))
+            .handler(async ({ context, input }) =>
+                (await guarantors(context, input.body)).removeLogo(
+                    input.params.id,
                 ),
             ),
     };

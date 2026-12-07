@@ -29,7 +29,7 @@ function documentHtml(manifest: ClientManifest): string {
     // Tema dipasang sebelum stylesheet dipakai, supaya mode gelap tidak berkedip terang dulu. Pilihannya disimpan
     // layar di localStorage `appearance`, sama dengan CoreERP.
     const theme = `<script>(function(){var a=null;try{a=localStorage.getItem('appearance')}catch(e){}if(a==='dark'||((a===null||a==='system')&&matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark'}})()</script>`;
-    return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title>${theme}<style>html{background-color:hsl(210 30% 96%)}html.dark{background-color:oklch(0.145 0 0)}</style>${styles}<script type="module" src="${clientAssetPrefix}${manifest.script}"></script></head><body class="font-sans antialiased"><div id="app"></div></body></html>`;
+    return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title>${theme}<style>html{background-color:hsl(210 30% 96%)}html.dark{background-color:oklch(0.175 0.014 250)}</style>${styles}<script type="module" src="${clientAssetPrefix}${manifest.script}"></script></head><body class="font-sans antialiased"><div id="app"></div></body></html>`;
 }
 
 type Build = {
