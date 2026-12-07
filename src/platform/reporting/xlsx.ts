@@ -1,3 +1,4 @@
+import { deflateRaw } from 'node:zlib';
 import PizZip from 'pizzip';
 import type { Cell, Locale } from './format.ts';
 import {
@@ -173,30 +174,52 @@ function relativeTarget(from: string, to: string): string {
 }
 
 class Package {
+    private readonly written = new Map<string, string | Uint8Array>();
+    private readonly removed = new Set<string>();
+
     constructor(private readonly zip: PizZip) {}
 
     paths(): string[] {
-        return Object.keys(this.zip.files).filter(
-            (path) => !this.zip.files[path]?.dir,
+        const names = new Set(
+            Object.keys(this.zip.files).filter(
+                (path) => !this.zip.files[path]?.dir && !this.removed.has(path),
+            ),
         );
+        for (const path of this.written.keys()) names.add(path);
+        return [...names];
     }
 
     has(path: string): boolean {
-        return this.zip.file(path) !== null;
+        if (this.removed.has(path)) return false;
+        return this.written.has(path) || this.zip.file(path) !== null;
     }
 
     read(path: string): string {
+        const pending = this.written.get(path);
+        if (pending !== undefined)
+            return typeof pending === 'string'
+                ? pending
+                : new TextDecoder().decode(pending);
+        if (this.removed.has(path))
+            throw new Error(`Bagian ${path} tidak ada di workbook.`);
         const file = this.zip.file(path);
         if (!file) throw new Error(`Bagian ${path} tidak ada di workbook.`);
         return file.asText();
     }
 
     write(path: string, xml: string): void {
-        this.zip.file(path, xml);
+        this.removed.delete(path);
+        this.written.set(path, xml);
+    }
+
+    writeBytes(path: string, bytes: Uint8Array): void {
+        this.removed.delete(path);
+        this.written.set(path, bytes);
     }
 
     remove(path: string): void {
-        this.zip.remove(path);
+        this.written.delete(path);
+        this.removed.add(path);
     }
 
     relationships(part: string): Relationship[] {
@@ -277,11 +300,121 @@ class Package {
     }
 
     bytes(): Uint8Array {
+        for (const path of this.removed) this.zip.remove(path);
+        for (const [path, xml] of this.written) this.zip.file(path, xml);
         return this.zip.generate({
             type: 'uint8array',
             compression: 'DEFLATE',
         });
     }
+
+    async bytesAsync(): Promise<Uint8Array> {
+        const encoder = new TextEncoder();
+        const tasks: Promise<{
+            name: Uint8Array;
+            rawLength: number;
+            crc: number;
+            compressed: Uint8Array;
+        }>[] = [];
+        for (const path of this.paths()) {
+            const pending = this.written.get(path);
+            const raw =
+                pending !== undefined
+                    ? typeof pending === 'string'
+                        ? Buffer.from(pending, 'utf8')
+                        : pending
+                    : (this.zip.file(path)?.asUint8Array() ??
+                      new Uint8Array(0));
+            const name = encoder.encode(path);
+            const crc = Bun.hash.crc32(raw) >>> 0;
+            tasks.push(
+                deflateRawAsync(raw).then((compressed) => ({
+                    name,
+                    rawLength: raw.byteLength,
+                    crc,
+                    compressed,
+                })),
+            );
+            if (raw.byteLength > 1_000_000) await yieldTick();
+        }
+        return buildZip(await Promise.all(tasks));
+    }
+}
+
+const yieldBatch = 1_000;
+const yieldTick = () =>
+    new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+    });
+
+function deflateRawAsync(raw: Uint8Array): Promise<Uint8Array> {
+    return new Promise((resolve, reject) => {
+        deflateRaw(raw, (error, result) => {
+            if (error) reject(error);
+            else resolve(new Uint8Array(result));
+        });
+    });
+}
+
+function buildZip(
+    entries: readonly {
+        name: Uint8Array;
+        rawLength: number;
+        crc: number;
+        compressed: Uint8Array;
+    }[],
+): Uint8Array {
+    let localSize = 0;
+    let centralSize = 0;
+    for (const entry of entries) {
+        localSize += 30 + entry.name.byteLength + entry.compressed.byteLength;
+        centralSize += 46 + entry.name.byteLength;
+    }
+    const output = new Uint8Array(localSize + centralSize + 22);
+    const view = new DataView(output.buffer);
+    let offset = 0;
+    const offsets: number[] = [];
+    for (const entry of entries) {
+        offsets.push(offset);
+        view.setUint32(offset, 0x04034b50, true);
+        view.setUint16(offset + 4, 20, true);
+        view.setUint16(offset + 6, 0x0800, true);
+        view.setUint16(offset + 8, 8, true);
+        view.setUint32(offset + 14, entry.crc, true);
+        view.setUint32(offset + 18, entry.compressed.byteLength, true);
+        view.setUint32(offset + 22, entry.rawLength, true);
+        view.setUint16(offset + 26, entry.name.byteLength, true);
+        offset += 30;
+        output.set(entry.name, offset);
+        offset += entry.name.byteLength;
+        output.set(entry.compressed, offset);
+        offset += entry.compressed.byteLength;
+    }
+    const centralStart = offset;
+    for (let index = 0; index < entries.length; index++) {
+        const entry = entries[index];
+        const localOffset = offsets[index];
+        if (!entry || localOffset === undefined) continue;
+        view.setUint32(offset, 0x02014b50, true);
+        view.setUint16(offset + 4, 20, true);
+        view.setUint16(offset + 6, 20, true);
+        view.setUint16(offset + 8, 0x0800, true);
+        view.setUint16(offset + 10, 8, true);
+        view.setUint32(offset + 16, entry.crc, true);
+        view.setUint32(offset + 20, entry.compressed.byteLength, true);
+        view.setUint32(offset + 24, entry.rawLength, true);
+        view.setUint16(offset + 28, entry.name.byteLength, true);
+        view.setUint32(offset + 42, localOffset, true);
+        offset += 46;
+        output.set(entry.name, offset);
+        offset += entry.name.byteLength;
+    }
+    view.setUint32(offset, 0x06054b50, true);
+    view.setUint16(offset + 8, entries.length, true);
+    view.setUint16(offset + 10, entries.length, true);
+    view.setUint32(offset + 12, centralSize, true);
+    view.setUint32(offset + 16, centralStart, true);
+    return output;
 }
 
 type SheetEntry = {
@@ -521,31 +654,99 @@ function tableRange(table: WorkbookTable, rows: number): string {
     return `A1:${columnName(table.columns.length - 1)}${Math.max(rows, 1) + 1}`;
 }
 
+function rowXml(
+    rowNumber: number,
+    cells: readonly Cell[],
+    columns: readonly string[],
+    styles: EngineStyles,
+): string {
+    let line = `<row r="${rowNumber}">`;
+    for (let col = 0; col < cells.length; col++) {
+        const cell = cells[col];
+        if (!cell || cell.kind === 'empty') continue;
+        line += cellXml(
+            `${columns[col] ?? columnName(col)}${rowNumber}`,
+            cell,
+            styles,
+        );
+    }
+    return `${line}</row>`;
+}
+
 function tableSheetData(
     table: WorkbookTable,
     rows: readonly (readonly Cell[])[],
     styles: EngineStyles,
 ): string {
+    const columns = table.columns.map((_, index) => columnName(index));
     const header = table.columns
         .map((column, index) =>
-            textCell(`${columnName(index)}1`, column.name, styles.general),
+            textCell(
+                `${columns[index] ?? columnName(index)}1`,
+                column.name,
+                styles.general,
+            ),
         )
         .join('');
-    const body = rows
-        .map(
-            (cells, index) =>
-                `<row r="${index + 2}">${cells
-                    .map((cell, column) =>
-                        cellXml(
-                            `${columnName(column)}${index + 2}`,
-                            cell,
-                            styles,
-                        ),
-                    )
-                    .join('')}</row>`,
+    const parts: string[] = [`<sheetData><row r="1">${header}</row>`];
+    for (let index = 0; index < rows.length; index++) {
+        const row = rows[index];
+        if (row) parts.push(rowXml(index + 2, row, columns, styles));
+    }
+    parts.push('</sheetData>');
+    return parts.join('');
+}
+
+async function tableSheetBytesAsync(
+    prefix: string,
+    suffix: string,
+    table: WorkbookTable,
+    rows: readonly (readonly Cell[])[],
+    styles: EngineStyles,
+): Promise<Uint8Array> {
+    const columns = table.columns.map((_, index) => columnName(index));
+    const header = table.columns
+        .map((column, index) =>
+            textCell(
+                `${columns[index] ?? columnName(index)}1`,
+                column.name,
+                styles.general,
+            ),
         )
         .join('');
-    return `<sheetData><row r="1">${header}</row>${body}</sheetData>`;
+    const chunks: Uint8Array[] = [
+        Buffer.from(`${prefix}<sheetData><row r="1">${header}</row>`, 'utf8'),
+    ];
+    for (let start = 0; start < rows.length; start += yieldBatch) {
+        const end = Math.min(start + yieldBatch, rows.length);
+        const batch: string[] = [];
+        for (let index = start; index < end; index++) {
+            const row = rows[index];
+            if (row) batch.push(rowXml(index + 2, row, columns, styles));
+        }
+        chunks.push(Buffer.from(batch.join(''), 'utf8'));
+        if (end < rows.length) await yieldTick();
+    }
+    chunks.push(Buffer.from(`</sheetData>${suffix}`, 'utf8'));
+    return Buffer.concat(chunks);
+}
+
+function splitSheetTemplate(
+    xml: string,
+    range: string,
+): { prefix: string; suffix: string } | null {
+    const sized = /<dimension\b[^>]*\/>/.test(xml)
+        ? xml.replace(/<dimension\b[^>]*\/>/, `<dimension ref="${range}"/>`)
+        : xml;
+    const match =
+        /<sheetData\b[^>]*\/>|<sheetData\b[^>]*>[\s\S]*?<\/sheetData>/.exec(
+            sized,
+        );
+    if (!match) return null;
+    return {
+        prefix: sized.slice(0, match.index),
+        suffix: sized.slice(match.index + match[0].length),
+    };
 }
 
 function tableColumnsXml(
@@ -613,16 +814,9 @@ function tableSheetXml(
 }
 
 function replaceSheetData(xml: string, sheetData: string, range: string) {
-    const withData = xml.replace(
-        /<sheetData\b[^>]*\/>|<sheetData\b[^>]*>[\s\S]*?<\/sheetData>/,
-        sheetData,
-    );
-    return /<dimension\b[^>]*\/>/.test(withData)
-        ? withData.replace(
-              /<dimension\b[^>]*\/>/,
-              `<dimension ref="${range}"/>`,
-          )
-        : withData;
+    const parts = splitSheetTemplate(xml, range);
+    if (!parts) return xml;
+    return `${parts.prefix}${sheetData}${parts.suffix}`;
 }
 
 function addTableSheet(
@@ -868,6 +1062,73 @@ function refreshDerived(
     book.pack.unrelate(book.workbookPath, 'calcChain');
 }
 
+async function writeTablesAsync(
+    book: Book,
+    shape: WorkbookShape,
+    data: WorkbookData,
+    styles: EngineStyles,
+): Promise<Set<string>> {
+    const tables = new Map(
+        book.tables().map((table) => [table.name.toLowerCase(), table]),
+    );
+    const owned = new Set<string>();
+    for (const table of shape.tables) {
+        const rows = data.tables.get(table.name) ?? [];
+        const range = tableRange(table, rows.length);
+        const found = tables.get(table.name.toLowerCase());
+        if (!found) {
+            const tablePath = book.pack.freePath(
+                (index) => `xl/tables/table${index}.xml`,
+            );
+            book.pack.write(
+                tablePath,
+                newTableXml(book.nextTableId(), table, range),
+            );
+            book.pack.declare(tablePath, contentType('table'));
+            const sheet = book.addSheet(table.name, '', true);
+            const relation = book.pack.relate(sheet.path, 'table', tablePath);
+            const parts = splitSheetTemplate(
+                tableSheetXml('<sheetData/>', range, relation),
+                range,
+            );
+            if (parts)
+                book.pack.writeBytes(
+                    sheet.path,
+                    await tableSheetBytesAsync(
+                        parts.prefix,
+                        parts.suffix,
+                        table,
+                        rows,
+                        styles,
+                    ),
+                );
+            owned.add(sheet.path);
+            continue;
+        }
+        owned.add(found.sheet.path);
+        const parts = splitSheetTemplate(
+            book.pack.read(found.sheet.path),
+            range,
+        );
+        if (parts)
+            book.pack.writeBytes(
+                found.sheet.path,
+                await tableSheetBytesAsync(
+                    parts.prefix,
+                    parts.suffix,
+                    table,
+                    rows,
+                    styles,
+                ),
+            );
+        book.pack.write(
+            found.path,
+            rewrittenTableXml(book.pack.read(found.path), table, range),
+        );
+    }
+    return owned;
+}
+
 export function fillWorkbook(
     layout: Uint8Array,
     shape: WorkbookShape,
@@ -884,6 +1145,24 @@ export function fillWorkbook(
     refreshDerived(book, owned, ranges);
     book.pack.write(book.workbookPath, book.workbook);
     return book.pack.bytes();
+}
+
+export async function fillWorkbookAsync(
+    layout: Uint8Array,
+    shape: WorkbookShape,
+    data: WorkbookData,
+    formats: CellFormats,
+): Promise<Uint8Array> {
+    const book = new Book(new Package(new PizZip(layout)));
+    const ranges = tableRanges(book, shape);
+    const styles = engineStyles(book, formats);
+    const owned = await writeTablesAsync(book, shape, data, styles);
+    const info = writeInfoSheet(book, shape, data, styles);
+    owned.add(info.sheet.path);
+    book.workbook = requestRecalculation(writeNames(book.workbook, info.names));
+    refreshDerived(book, owned, ranges);
+    book.pack.write(book.workbookPath, book.workbook);
+    return book.pack.bytesAsync();
 }
 
 export type WorkbookRefusal =

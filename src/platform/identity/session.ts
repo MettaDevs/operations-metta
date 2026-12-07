@@ -59,6 +59,20 @@ const userSchema = z.object({
     preferences: preferencesSchema,
 });
 export type SessionUser = z.infer<typeof userSchema>;
+const sessionRowSchema = z.object({
+    payload: z.string(),
+    last_activity: z.number(),
+    user_id: idSchema.nullable(),
+    user_name: z.string().nullable(),
+    user_email: z.string().nullable(),
+    user_password: z.string().nullable(),
+    user_account_type: z.literal('person').nullable(),
+    user_must_change_password: z.boolean().nullable(),
+    user_two_factor_secret: z.string().nullable(),
+    user_two_factor_confirmed_at: z.string().nullable(),
+    user_sessions_revoked_epoch: z.number().nullable(),
+    user_preferences: z.unknown(),
+});
 // Setiap pembacaan pengguna sesi membawa waktu pencabutan sesinya (back-channel logout) dalam detik epoch.
 const userColumns =
     '*,extract(epoch from sessions_revoked_at)::float8 as sessions_revoked_epoch';
@@ -142,6 +156,7 @@ export class Session {
         private readonly valkey: ValkeySessions | null,
         // Id yang sesinya dimuat dari penyimpanan di request ini, atau null bila sesinya lahir di request ini.
         private readonly storedId: string | null,
+        private readonly storedPayload: string | null,
         public id: string,
         public data: z.infer<typeof sessionSchema>,
         public user: z.infer<typeof userSchema> | null,
@@ -182,18 +197,26 @@ export class Session {
         // id yang sudah dihapus logout tidak pernah dibuat ulang oleh request lain yang masih membawa cookie lamanya.
         let data: z.infer<typeof sessionSchema> = { _token: randomToken() };
         let storedId: string | null = null;
+        let storedPayload: string | null = null;
+        let loadedUser: SessionUser | undefined;
         if (sessionId && /^[A-Za-z0-9]{40}$/.test(sessionId)) {
-            const payload = await this.payload(db, config, valkey, sessionId);
-            if (payload !== null) {
+            const loaded = await this.load(db, config, valkey, sessionId);
+            if (loaded !== null) {
                 try {
                     const parsed = sessionSchema.safeParse(
                         JSON.parse(
-                            Buffer.from(payload, 'base64').toString('utf8'),
+                            Buffer.from(loaded.payload, 'base64').toString(
+                                'utf8',
+                            ),
                         ),
                     );
                     if (parsed.success) {
                         data = parsed.data;
                         storedId = sessionId;
+                        storedPayload = Buffer.from(
+                            JSON.stringify(data),
+                        ).toString('base64');
+                        loadedUser = loaded.user;
                     }
                 } catch {
                     // Payload yang rusak dibaca sebagai sesi baru.
@@ -204,11 +227,14 @@ export class Session {
         const principal = idSchema.safeParse(data[guardKey]);
         let user: z.infer<typeof userSchema> | undefined;
         if (principal.success)
-            user = await db.one(
-                userSchema,
-                `select ${userColumns} from users where id=$1 and account_type='person' limit 1`,
-                [principal.data],
-            );
+            user =
+                loadedUser?.id === principal.data
+                    ? loadedUser
+                    : await db.one(
+                          userSchema,
+                          `select ${userColumns} from users where id=$1 and account_type='person' limit 1`,
+                          [principal.data],
+                      );
         // Sesi yang login sebelum sesi pengguna itu dicabut dibaca sebagai belum login.
         if (user && !Session.loggedInAfterRevocation(data, user)) {
             user = undefined;
@@ -223,6 +249,7 @@ export class Session {
             cipher,
             valkey,
             storedId,
+            storedPayload,
             storedId ?? randomToken(),
             data,
             user ?? null,
@@ -243,23 +270,48 @@ export class Session {
 
     // Payload sesi yang masih hidup, atau null bila tidak ada atau kedaluwarsa. Di Valkey, TTL kunci
     // menggantikan pemeriksaan last_activity.
-    private static async payload(
+    private static async load(
         db: Database,
         config: Config,
         valkey: ValkeySessions | null,
         id: string,
-    ): Promise<string | null> {
-        if (valkey) return valkey.read(id);
+    ): Promise<{ payload: string; user: SessionUser | undefined } | null> {
+        if (valkey) {
+            const payload = await valkey.read(id);
+            return payload === null ? null : { payload, user: undefined };
+        }
         const stored = await db.one(
-            z.object({ payload: z.string(), last_activity: z.number() }),
-            'select payload,last_activity from sessions where id=$1 limit 1',
+            sessionRowSchema,
+            "select s.payload,s.last_activity,u.id as user_id,u.name as user_name,u.email as user_email,u.password as user_password,u.account_type as user_account_type,u.must_change_password as user_must_change_password,u.two_factor_secret as user_two_factor_secret,u.two_factor_confirmed_at as user_two_factor_confirmed_at,extract(epoch from u.sessions_revoked_at)::float8 as user_sessions_revoked_epoch,u.preferences as user_preferences from sessions s left join users u on u.id=s.user_id and u.account_type='person' where s.id=$1 limit 1",
             [id],
         );
-        return stored &&
-            stored.last_activity >=
+        if (
+            !stored ||
+            stored.last_activity <
                 Math.floor(Date.now() / 1000) - config.SESSION_LIFETIME * 60
-            ? stored.payload
-            : null;
+        )
+            return null;
+        const joined =
+            stored.user_id !== null
+                ? userSchema.safeParse({
+                      id: stored.user_id,
+                      name: stored.user_name,
+                      email: stored.user_email,
+                      password: stored.user_password,
+                      account_type: stored.user_account_type,
+                      must_change_password: stored.user_must_change_password,
+                      two_factor_secret: stored.user_two_factor_secret,
+                      two_factor_confirmed_at:
+                          stored.user_two_factor_confirmed_at,
+                      sessions_revoked_epoch:
+                          stored.user_sessions_revoked_epoch,
+                      preferences: stored.user_preferences,
+                  })
+                : null;
+        return {
+            payload: stored.payload,
+            user: joined?.success ? joined.data : undefined,
+        };
     }
 
     requireUser() {
@@ -484,10 +536,16 @@ export class Session {
         payload: string,
         existing: boolean,
     ): Promise<boolean> {
+        const touchOnly =
+            existing &&
+            payload === this.storedPayload &&
+            !this.db.inTransaction;
         const written = await this.db.execute(
-            existing
-                ? 'update sessions set user_id=$2,ip_address=$3,user_agent=$4,payload=$5,last_activity=$6 where id=$1'
-                : 'insert into sessions(id,user_id,ip_address,user_agent,payload,last_activity) values($1,$2,$3,$4,$5,$6)',
+            touchOnly
+                ? "update sessions set user_id=$2,ip_address=$3,user_agent=$4,payload=$5,last_activity=$6 where id=$1 and set_config('synchronous_commit','off',true)='off'"
+                : existing
+                  ? 'update sessions set user_id=$2,ip_address=$3,user_agent=$4,payload=$5,last_activity=$6 where id=$1'
+                  : 'insert into sessions(id,user_id,ip_address,user_agent,payload,last_activity) values($1,$2,$3,$4,$5,$6)',
             [
                 this.id,
                 this.user?.id ?? null,
@@ -502,7 +560,9 @@ export class Session {
             this.config.SESSION_LOTTERY_HITS
         ) {
             await this.db.execute(
-                'delete from sessions where last_activity<$1',
+                this.db.inTransaction
+                    ? 'delete from sessions where last_activity<$1'
+                    : "delete from sessions where last_activity<$1 and set_config('synchronous_commit','off',true)='off'",
                 [
                     Math.floor(Date.now() / 1000) -
                         this.config.SESSION_LIFETIME * 60,

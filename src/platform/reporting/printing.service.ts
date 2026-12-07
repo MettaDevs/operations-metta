@@ -28,11 +28,11 @@ import { convertToPdf, RenderFailure } from './pdf.ts';
 import type { Language, Report, ReportRecord } from './report.ts';
 import { signerFields, signers } from './signers.ts';
 import {
-    workbookData,
+    workbookDataAsync,
     workbookReferences,
     workbookRowCount,
 } from './workbook.ts';
-import { cellFormats, fillWorkbook, xlsxMimeType } from './xlsx.ts';
+import { cellFormats, fillWorkbookAsync, xlsxMimeType } from './xlsx.ts';
 
 export const outputFormats = ['pdf', 'docx', 'xlsx'] as const;
 export type OutputFormat = (typeof outputFormats)[number];
@@ -430,15 +430,17 @@ export class Printing {
                     ),
                 };
                 const docx = fillDocx(layout.document, view);
+                if (output === 'docx')
+                    return attachment(docx, record.fileName, output);
+                await this.context.releaseDb?.();
                 return attachment(
-                    output === 'docx'
-                        ? docx
-                        : await this.pdf(docx, record.fileName),
+                    await this.pdf(docx, record.fileName),
                     record.fileName,
                     output,
                 );
             }
             case 'xlsx': {
+                await this.context.releaseDb?.();
                 const shape = reportShape(report.fields);
                 const values = { ...record.values, ...engineValues(engine) };
                 if (workbookRowCount(shape, values) > maxWorkbookRows)
@@ -448,11 +450,16 @@ export class Printing {
                         `Data laporan ini lebih dari ${formatDecimal(String(maxWorkbookRows), 'id')} baris dan terlalu besar untuk diunduh langsung. Persempit periode atau saringannya.`,
                     );
                 const formats = cellFormats(documentLocale);
+                const data = await workbookDataAsync(
+                    shape,
+                    values,
+                    documentLocale,
+                );
                 return attachment(
-                    fillWorkbook(
+                    await fillWorkbookAsync(
                         layout.workbook(shape, formats),
                         shape,
-                        workbookData(shape, values, documentLocale),
+                        data,
                         formats,
                     ),
                     record.fileName,

@@ -226,38 +226,221 @@ export const router = {
 export type Router = typeof router;
 
 export function createApplication(config: Config) {
-    // Pool database runtime: peta alamat, dan data lingkungan yang memakai database bersama. Lingkungan dengan
-    // database sendiri mendapat pool-nya saat pertama kali dibuka.
+    type PoolEntry = {
+        sql: ReturnType<typeof createPool>;
+        active: number;
+        openSlots: number;
+        draining: boolean;
+    };
     const pool = createPool(config);
-    const environmentPools = new Map<string, ReturnType<typeof createPool>>();
     const defaultRealtime = new RealtimeHub(pool);
-    const environmentRealtime = new Map<string, RealtimeHub>();
-    function poolForDatabase(databaseName: string | null) {
-        if (!databaseName) return pool;
-        let environmentPool = environmentPools.get(databaseName);
-        if (!environmentPool) {
-            environmentPool = createPool({
-                ...config,
-                DB_DATABASE: databaseName,
-            });
-            environmentPools.set(databaseName, environmentPool);
-        }
-        return environmentPool;
-    }
-    const poolFor = (route: EnvironmentRoute | null) =>
-        poolForDatabase(route?.database_name ?? null);
+    const environmentRealtime = new Map<
+        string,
+        { hub: RealtimeHub; sql: ReturnType<typeof createPool> }
+    >();
     function realtimeFor(route: EnvironmentRoute | null): RealtimeHub {
         const databaseName = route?.database_name ?? null;
         if (!databaseName) return defaultRealtime;
-        let hub = environmentRealtime.get(databaseName);
-        if (!hub) {
-            hub = new RealtimeHub(poolForDatabase(databaseName));
-            environmentRealtime.set(databaseName, hub);
+        let entry = environmentRealtime.get(databaseName);
+        if (!entry) {
+            const sql = createPool({
+                ...config,
+                DB_DATABASE: databaseName,
+                DB_POOL_SIZE: 1,
+            });
+            entry = { hub: new RealtimeHub(sql), sql };
+            environmentRealtime.set(databaseName, entry);
         }
-        return hub;
+        return entry.hub;
     }
+    const maxEnvironmentSlots = Math.max(
+        config.DB_POOL_SIZE,
+        config.DB_MAX_CONNECTIONS - config.DB_POOL_SIZE,
+    );
+    let usedEnvironmentSlots = 0;
+    const environmentPools = new Map<string, PoolEntry>();
+    const poolWaiters: (() => void)[] = [];
+    let evicting: Promise<void> | null = null;
+    const wakeWaiters = () => {
+        while (poolWaiters.length) poolWaiters.shift()?.();
+    };
+    const waitForSlot = () =>
+        new Promise<void>((resolve) => {
+            poolWaiters.push(resolve);
+        });
+    const hasIdlePool = (exclude?: string) => {
+        for (const [name, entry] of environmentPools)
+            if (name !== exclude && entry.active === 0) return true;
+        return false;
+    };
+    const markLruDraining = (exclude?: string) => {
+        for (const entry of environmentPools.values())
+            if (entry.draining) return;
+        for (const [name, entry] of environmentPools) {
+            if (name === exclude) continue;
+            entry.draining = true;
+            return;
+        }
+    };
+    async function evictIdleForSlots(needed: number): Promise<void> {
+        if (evicting) {
+            await evicting;
+            return;
+        }
+        const run = async () => {
+            const victims: [string, PoolEntry][] = [];
+            let planned = 0;
+            for (const [name, entry] of environmentPools) {
+                if (
+                    usedEnvironmentSlots - planned + needed <=
+                    maxEnvironmentSlots
+                )
+                    break;
+                if (entry.active > 0) continue;
+                environmentPools.delete(name);
+                victims.push([name, entry]);
+                planned += entry.openSlots;
+            }
+            if (!victims.length) return;
+            await Promise.all(
+                victims.map(([, entry]) =>
+                    entry.sql.end({ timeout: 2 }).catch(() => undefined),
+                ),
+            );
+            usedEnvironmentSlots -= planned;
+            wakeWaiters();
+        };
+        evicting = run().finally(() => {
+            evicting = null;
+        });
+        await evicting;
+    }
+    function closeEnvironmentPoolIfIdle(databaseName: string | null): void {
+        if (!databaseName) return;
+        const entry = environmentPools.get(databaseName);
+        if (!entry || entry.active > 0) return;
+        environmentPools.delete(databaseName);
+        void entry.sql
+            .end({ timeout: 2 })
+            .catch(() => undefined)
+            .finally(() => {
+                usedEnvironmentSlots -= entry.openSlots;
+                wakeWaiters();
+            });
+    }
+    async function acquireEnvironmentEntry(
+        databaseName: string,
+    ): Promise<PoolEntry> {
+        for (;;) {
+            const existing = environmentPools.get(databaseName);
+            if (existing && !existing.draining) {
+                if (existing.active < existing.openSlots) {
+                    environmentPools.delete(databaseName);
+                    environmentPools.set(databaseName, existing);
+                    existing.active++;
+                    return existing;
+                }
+                if (existing.openSlots < config.DB_POOL_SIZE) {
+                    if (usedEnvironmentSlots + 1 <= maxEnvironmentSlots) {
+                        environmentPools.delete(databaseName);
+                        environmentPools.set(databaseName, existing);
+                        existing.openSlots++;
+                        usedEnvironmentSlots++;
+                        existing.active++;
+                        return existing;
+                    }
+                    if (hasIdlePool(databaseName)) {
+                        await evictIdleForSlots(1);
+                        continue;
+                    }
+                    markLruDraining(databaseName);
+                    await waitForSlot();
+                    continue;
+                }
+                await waitForSlot();
+                continue;
+            }
+            if (!existing) {
+                if (usedEnvironmentSlots + 1 <= maxEnvironmentSlots) {
+                    const entry: PoolEntry = {
+                        sql: createPool({
+                            ...config,
+                            DB_DATABASE: databaseName,
+                        }),
+                        active: 1,
+                        openSlots: 1,
+                        draining: false,
+                    };
+                    usedEnvironmentSlots++;
+                    environmentPools.set(databaseName, entry);
+                    return entry;
+                }
+                if (hasIdlePool()) {
+                    await evictIdleForSlots(1);
+                    continue;
+                }
+                markLruDraining();
+                await waitForSlot();
+                continue;
+            }
+            await waitForSlot();
+        }
+    }
+    function releaseEnvironmentEntry(name: string, entry: PoolEntry): void {
+        entry.active--;
+        if (
+            entry.active === 0 &&
+            entry.draining &&
+            environmentPools.get(name) === entry
+        ) {
+            environmentPools.delete(name);
+            void entry.sql
+                .end({ timeout: 2 })
+                .catch(() => undefined)
+                .finally(() => {
+                    usedEnvironmentSlots -= entry.openSlots;
+                    wakeWaiters();
+                });
+            return;
+        }
+        wakeWaiters();
+    }
+    async function withEnvironmentPool<T>(
+        databaseName: string | null,
+        work: (sql: ReturnType<typeof createPool>) => Promise<T>,
+    ): Promise<T> {
+        if (!databaseName) return work(pool);
+        const entry = await acquireEnvironmentEntry(databaseName);
+        try {
+            return await work(entry.sql);
+        } finally {
+            releaseEnvironmentEntry(databaseName, entry);
+        }
+    }
+    async function reserveDatabase(databaseName: string | null) {
+        if (!databaseName) {
+            const connection = await pool.reserve();
+            return { connection, done: () => connection.release() };
+        }
+        const entry = await acquireEnvironmentEntry(databaseName);
+        try {
+            const connection = await entry.sql.reserve();
+            return {
+                connection,
+                done: () => {
+                    connection.release();
+                    releaseEnvironmentEntry(databaseName, entry);
+                },
+            };
+        } catch (error) {
+            releaseEnvironmentEntry(databaseName, entry);
+            throw error;
+        }
+    }
+    const reserveFor = (route: EnvironmentRoute | null) =>
+        reserveDatabase(route?.database_name ?? null);
     const sso = config.sso
-        ? new Sso(config.sso, config, pool, poolForDatabase)
+        ? new Sso(config.sso, config, pool, withEnvironmentPool)
         : null;
     const json = (status: number, body: object) =>
         Response.json(body, {
@@ -287,6 +470,11 @@ export function createApplication(config: Config) {
     }
     // Alamat di bawah domain dasar yang tidak menunjuk lingkungan tercatat dijawab 404, begitu pula alamat lain saat
     // domain dasar diisi, supaya tidak ada request yang jatuh ke database runtime tanpa tenant.
+    const routeCacheTtlMs = 5_000;
+    const routeCache = new Map<
+        string,
+        { route: EnvironmentRoute; expiresAt: number }
+    >();
     async function resolve(
         request: Request,
         pathname: string,
@@ -308,14 +496,46 @@ export function createApplication(config: Config) {
                 return 'not-found';
             case 'unknown':
                 return 'not-found';
-            case 'environment':
-                return (
-                    (await findRoute(
-                        pool,
-                        address.tenantSlug,
-                        address.environment,
-                    )) ?? 'not-found'
+            case 'environment': {
+                const key = `${address.tenantSlug}:${address.environment}`;
+                const now = Date.now();
+                const cached = routeCache.get(key);
+                if (cached && cached.expiresAt > now) return cached.route;
+                const found = await findRoute(
+                    pool,
+                    address.tenantSlug,
+                    address.environment,
                 );
+                if (found) {
+                    const previous = cached?.route.database_name ?? null;
+                    routeCache.set(key, {
+                        route: found,
+                        expiresAt: now + routeCacheTtlMs,
+                    });
+                    if (previous && previous !== found.database_name) {
+                        const stillReferenced = [...routeCache.values()].some(
+                            (entry) =>
+                                entry.expiresAt > now &&
+                                entry.route.database_name === previous,
+                        );
+                        if (!stillReferenced)
+                            closeEnvironmentPoolIfIdle(previous);
+                    }
+                    return found;
+                }
+                routeCache.delete(key);
+                if (cached) {
+                    const stillReferenced = [...routeCache.values()].some(
+                        (entry) =>
+                            entry.expiresAt > now &&
+                            entry.route.database_name ===
+                                cached.route.database_name,
+                    );
+                    if (!stillReferenced)
+                        closeEnvironmentPoolIfIdle(cached.route.database_name);
+                }
+                return 'not-found';
+            }
             default: {
                 const unknown: never = address;
                 throw new Error(`Alamat tidak dikenal: ${String(unknown)}`);
@@ -382,7 +602,8 @@ export function createApplication(config: Config) {
                     },
                 );
             }
-            const connection = await poolFor(environment).reserve();
+            const lease = await reserveFor(environment);
+            const { connection } = lease;
             const db = new Database(
                 connection,
                 config.TRACE_FILE,
@@ -393,19 +614,35 @@ export function createApplication(config: Config) {
             const useSeparateReferenceDb =
                 Boolean(config.REFERENCE_DB_DATABASE) &&
                 config.REFERENCE_DB_DATABASE !== activeDatabaseName;
-            const referenceConnection = useSeparateReferenceDb
-                ? await poolForDatabase(
-                      config.REFERENCE_DB_DATABASE ?? null,
-                  ).reserve()
+            const referenceLease = useSeparateReferenceDb
+                ? await reserveDatabase(config.REFERENCE_DB_DATABASE ?? null)
                 : null;
-            const referenceDb = referenceConnection
+            const referenceDb = referenceLease
                 ? new Database(
-                      referenceConnection,
+                      referenceLease.connection,
                       config.TRACE_FILE,
                       requestCorrelationId(request),
                   )
                 : db;
             let session: Session | undefined;
+            let released = false;
+            let savedCookies: string[] | undefined;
+            const releaseConnection = async (saveSession: boolean) => {
+                if (released) return;
+                released = true;
+                try {
+                    if (saveSession && session)
+                        savedCookies = await session.save();
+                } finally {
+                    try {
+                        await db.actor(null);
+                    } finally {
+                        lease.done();
+                        referenceLease?.done();
+                    }
+                }
+            };
+            const releaseDb = () => releaseConnection(true);
             let response: Response;
             try {
                 if (pathname === '/api/v1/mcp') {
@@ -444,6 +681,7 @@ export function createApplication(config: Config) {
                             session,
                             sso,
                             renderer: config.renderer,
+                            releaseDb,
                             urlToken: createUrlTokenCodec(config.key),
                             realtime: realtimeFor(environment),
                             request,
@@ -471,7 +709,8 @@ export function createApplication(config: Config) {
                             ...context.errorHeaders,
                         }))
                             response.headers.set(name, value);
-                        for (const cookie of await session.save())
+                        for (const cookie of savedCookies ??
+                            (await session.save()))
                             response.headers.append('Set-Cookie', cookie);
                     }
                 }
@@ -507,9 +746,7 @@ export function createApplication(config: Config) {
                     );
                 }
             } finally {
-                await db.actor(null);
-                connection.release();
-                referenceConnection?.release();
+                await releaseConnection(false);
             }
             if (!response.headers.has('Cache-Control')) {
                 response.headers.set('Cache-Control', 'no-cache, private');
@@ -521,12 +758,15 @@ export function createApplication(config: Config) {
             valkey?.close();
             await Promise.all([
                 defaultRealtime.close(),
-                ...[...environmentRealtime.values()].map((hub) => hub.close()),
+                ...[...environmentRealtime.values()].map(async (entry) => {
+                    await entry.hub.close();
+                    await entry.sql.end({ timeout: 2 });
+                }),
             ]);
             await Promise.all([
                 pool.end(),
-                ...[...environmentPools.values()].map((environmentPool) =>
-                    environmentPool.end(),
+                ...[...environmentPools.values()].map((entry) =>
+                    entry.sql.end(),
                 ),
             ]);
         },

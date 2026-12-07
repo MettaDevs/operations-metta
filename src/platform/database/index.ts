@@ -43,6 +43,7 @@ export class Database {
     private depth = 0;
     private savepoint = 0;
     private queryNumber = 0;
+    private actorDirty = false;
     private readonly transactionListeners = new Set<() => void>();
 
     constructor(
@@ -155,9 +156,17 @@ export class Database {
     }
 
     async actor(userId: string | null): Promise<void> {
-        await this.execute("select set_config('coreerp.user_id', $1, false)", [
-            userId ?? '',
-        ]);
+        if (userId === null && !this.actorDirty) return;
+        this.actorDirty = userId !== null;
+        try {
+            await this.execute(
+                "select set_config('coreerp.user_id', $1, false)",
+                [userId ?? ''],
+            );
+        } catch (error) {
+            if (userId === null) this.actorDirty = true;
+            throw error;
+        }
     }
 }
 

@@ -34,6 +34,7 @@ const environmentSchema = z.object({
     SESSION_LOTTERY_HITS: z.coerce.number().int().min(0).default(2),
     SESSION_LOTTERY_OUT_OF: z.coerce.number().int().positive().default(100),
     DB_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
+    DB_MAX_CONNECTIONS: z.coerce.number().int().min(1).max(1000).default(80),
     // Database referensi read-only bersama (SNOMED CT, ICD-10, SDKI, KFA, glosarium) untuk deployment SaaS multi-tenant.
     // Kosong berarti memakai database tenant/runtime masing-masing (mode on-prem atau single-DB).
     REFERENCE_DB_DATABASE: z.preprocess(

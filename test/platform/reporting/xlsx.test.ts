@@ -7,12 +7,14 @@ import {
 } from '../../../src/platform/reporting/index.ts';
 import {
     workbookData,
+    workbookDataAsync,
     workbookShape,
 } from '../../../src/platform/reporting/workbook.ts';
 import {
     cellFormats,
     excelWorkbook,
     fillWorkbook,
+    fillWorkbookAsync,
     inspectWorkbook,
     type ExcelWorkbook,
 } from '../../../src/platform/reporting/xlsx.ts';
@@ -612,5 +614,46 @@ describe('excel layout uploads', () => {
             reason: 'sheet-reference',
             sheets: ['Layanan'],
         });
+    });
+
+    test('fillWorkbookAsync matches fillWorkbook values, passes inspectWorkbook, creates hidden tables, and is idempotent', async () => {
+        const formats = cellFormats(wita);
+        const layout = excelWorkbook(shape, formats, spec);
+        const syncBook = readWorkbook(
+            fillWorkbook(
+                layout,
+                shape,
+                workbookData(shape, values, wita),
+                formats,
+            ),
+        );
+        const asyncBytes = await fillWorkbookAsync(
+            layout,
+            shape,
+            await workbookDataAsync(shape, values, wita),
+            formats,
+        );
+        expect(inspectWorkbook(asyncBytes, shape)).toBeNull();
+        const asyncBook = readWorkbook(asyncBytes);
+        expect(asyncBook.value('Report.number')).toEqual(
+            syncBook.value('Report.number'),
+        );
+        expect(asyncBook.value('Report.total')).toEqual(
+            syncBook.value('Report.total'),
+        );
+        expect(asyncBook.table('services')).toEqual(syncBook.table('services'));
+        expect(asyncBook.table('components')).toEqual(
+            syncBook.table('components'),
+        );
+        const secondPass = await fillWorkbookAsync(
+            asyncBytes,
+            shape,
+            await workbookDataAsync(shape, values, wita),
+            formats,
+        );
+        expect(inspectWorkbook(secondPass, shape)).toBeNull();
+        expect(readWorkbook(secondPass).table('services')).toEqual(
+            asyncBook.table('services'),
+        );
     });
 });
