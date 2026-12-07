@@ -2,6 +2,7 @@ import { Command as CommandPrimitive } from 'cmdk';
 import { SearchIcon } from 'lucide-react';
 import * as React from 'react';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import {
     Dialog,
@@ -32,8 +33,8 @@ function Command({
 }
 
 function CommandDialog({
-    title = 'Command Palette',
-    description = 'Search for a command to run...',
+    title,
+    description,
     children,
     className,
     showCloseButton = true,
@@ -44,11 +45,16 @@ function CommandDialog({
     className?: string;
     showCloseButton?: boolean;
 }) {
+    const t = useT();
+    const resolvedTitle = title ?? t('Command Palette');
+    const resolvedDescription =
+        description ?? t('Search for a command to run...');
+
     return (
         <Dialog {...props}>
             <DialogHeader className="sr-only">
-                <DialogTitle>{title}</DialogTitle>
-                <DialogDescription>{description}</DialogDescription>
+                <DialogTitle>{resolvedTitle}</DialogTitle>
+                <DialogDescription>{resolvedDescription}</DialogDescription>
             </DialogHeader>
             <DialogContent
                 size="compact"

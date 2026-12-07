@@ -3,6 +3,7 @@ import type { JsonifiedClient } from '@orpc/openapi-client';
 import { OpenAPILink } from '@orpc/openapi-client/fetch';
 import type { RouterClient } from '@orpc/server';
 import { createTanstackQueryUtils } from '@orpc/tanstack-query';
+import { defaultTranslator, type TranslateFn } from '@operations-metta/ui/i18n';
 import { z } from 'zod';
 import type { Router } from '../../main.ts';
 import { errorActionSchema, type ErrorAction } from '../error-action/index.ts';
@@ -125,12 +126,21 @@ export function isSessionExpired(caught: unknown): boolean {
     );
 }
 
-export function errorText(caught: unknown, fallback: string): string {
+export function errorText(
+    caught: unknown,
+    fallback: string,
+    t: TranslateFn = defaultTranslator,
+): string {
     if (isSessionExpired(caught))
-        return 'Sesi login sudah berakhir. Masuk lagi untuk melanjutkan; isian di layar ini belum hilang.';
+        return t(
+            'Sesi login sudah berakhir. Masuk lagi untuk melanjutkan; isian di layar ini belum hilang.',
+        );
     if (caught instanceof ApiError)
         return caught.status >= 500
-            ? `${fallback} Terjadi gangguan sistem. Hubungi pengelola aplikasi.`
+            ? t(
+                  '{fallback} Terjadi gangguan sistem. Hubungi pengelola aplikasi.',
+                  { fallback },
+              )
             : caught.message || fallback;
     // eslint-disable-next-line no-console -- satu-satunya jejak kesalahan di luar API yang bisa dibaca dari peramban.
     console.error(`[errorText] ${fallback}`, caught);

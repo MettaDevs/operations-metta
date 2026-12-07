@@ -7,6 +7,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@operations-metta/ui/dropdown-menu';
+import { useI18n } from '@operations-metta/ui/i18n';
 import { useQuery } from '@tanstack/react-query';
 import {
     ChevronDown,
@@ -87,13 +88,15 @@ export function PrintAction({
     report,
     recordId,
     parameters = {},
-    label = 'Cetak',
+    label,
 }: {
     report: string;
     recordId: string;
     parameters?: Record<string, string>;
     label?: string;
 }): ReactNode {
+    const { t, formatRegion } = useI18n();
+    const resolvedLabel = label ?? t('Cetak', undefined, 'action');
     const [pending, setPending] = useState(false);
     const layouts = useQuery({
         ...orpc.reportLayouts.queryOptions({
@@ -114,10 +117,10 @@ export function PrintAction({
             const rendererDown =
                 caught instanceof ApiError &&
                 caught.errorCode === 'renderer_unavailable';
-            toast.error(errorText(caught, failure), {
+            toast.error(errorText(caught, failure, t), {
                 action: rendererDown
                     ? {
-                          label: 'Unduh Word',
+                          label: t('Unduh Word'),
                           onClick: () => void saveWord(null),
                       }
                     : undefined,
@@ -132,21 +135,21 @@ export function PrintAction({
             if (chosen?.format === 'xlsx')
                 download(await fetchFile(url(null, null)));
             else await openOrDownload(url(null, null));
-        }, 'Laporan belum bisa dibuat.');
+        }, t('Laporan belum bisa dibuat.'));
     const openPdf = (layout: string) =>
         run(
             () => openOrDownload(url('pdf', layout)),
-            'Dokumen belum bisa dicetak.',
+            t('Dokumen belum bisa dicetak.'),
         );
     const saveExcel = (layout: string) =>
         run(
             async () => download(await fetchFile(url('xlsx', layout))),
-            'Laporan belum bisa diunduh.',
+            t('Laporan belum bisa diunduh.'),
         );
     const saveWord = (layout: string | null) =>
         run(
             async () => download(await fetchFile(url('docx', layout))),
-            'Dokumen belum bisa diunduh.',
+            t('Dokumen belum bisa diunduh.'),
         );
 
     return (
@@ -165,7 +168,7 @@ export function PrintAction({
                 ) : (
                     <Printer aria-hidden="true" />
                 )}
-                {label}
+                {resolvedLabel}
             </Button>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -173,24 +176,29 @@ export function PrintAction({
                         type="button"
                         variant="ghost"
                         size="command"
-                        aria-label={`Pilihan ${label.toLowerCase()}`}
+                        aria-label={t('Pilihan {label}', {
+                            label: resolvedLabel.toLocaleLowerCase(
+                                formatRegion,
+                            ),
+                        })}
                         disabled={pending}
                     >
                         <ChevronDown aria-hidden="true" />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-60">
-                    <DropdownMenuLabel>Layout</DropdownMenuLabel>
+                    <DropdownMenuLabel>{t('Layout')}</DropdownMenuLabel>
                     {layouts.isPending && (
                         <DropdownMenuItem disabled>
-                            Memuat layout…
+                            {t('Memuat layout…')}
                         </DropdownMenuItem>
                     )}
                     {layouts.isError && (
                         <DropdownMenuItem disabled>
                             {errorText(
                                 layouts.error,
-                                'Layout belum bisa dimuat.',
+                                t('Layout belum bisa dimuat.'),
+                                t,
                             )}
                         </DropdownMenuItem>
                     )}
@@ -201,7 +209,7 @@ export function PrintAction({
                                 onSelect={() => void saveExcel(layout.ref)}
                             >
                                 <FileSpreadsheet aria-hidden="true" />
-                                {layout.name} · Excel
+                                {layout.name} {t('· Excel')}
                             </DropdownMenuItem>
                         ) : (
                             <DropdownMenuItem
@@ -222,7 +230,7 @@ export function PrintAction({
                                 onSelect={() => void saveWord(null)}
                             >
                                 <FileText aria-hidden="true" />
-                                Unduh Word
+                                {t('Unduh Word')}
                             </DropdownMenuItem>
                         </>
                     )}

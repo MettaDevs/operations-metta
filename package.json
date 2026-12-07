@@ -20,6 +20,7 @@
         "format:check": "prettier --check src modules packages scripts test .github package.json tsconfig.json .oxlintrc.json",
         "check:boundaries": "bun scripts/check-boundaries.ts",
         "check:ui": "bun scripts/check-ui.ts",
+        "check:i18n": "bun scripts/check-i18n.ts",
         "migrate": "bun src/migrate.ts",
         "dev:setup": "bun scripts/dev-setup.ts",
         "worktrees:prune": "bun scripts/prune-worktrees.ts",

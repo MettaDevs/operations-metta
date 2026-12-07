@@ -6,7 +6,9 @@ import {
 import * as React from 'react';
 import { DayPicker, getDefaultClassNames } from 'react-day-picker';
 import type { CustomComponents, DayButton } from 'react-day-picker';
+import { enGB, enUS, id as indonesian } from 'react-day-picker/locale';
 
+import { useI18n } from '../i18n';
 import { cn } from '../utils';
 import { Button, buttonVariants } from './button';
 
@@ -75,6 +77,7 @@ function Calendar({
     endMonth,
     formatters,
     components,
+    locale,
     ...props
 }: React.ComponentProps<typeof DayPicker> & {
     buttonVariant?: React.ComponentProps<typeof Button>['variant'];
@@ -87,10 +90,19 @@ function Calendar({
     const resolvedEndMonth =
         endMonth ??
         (usesDropdown ? new Date(currentYear + 25, 11, 31) : undefined);
-    const localeCode = props.locale?.code ?? 'id-ID';
+    const { language, formatRegion } = useI18n();
+    const defaultLocale =
+        language === 'en'
+            ? formatRegion === 'en-GB'
+                ? enGB
+                : enUS
+            : indonesian;
+    const resolvedLocale = locale ?? defaultLocale;
+    const localeCode = resolvedLocale.code ?? formatRegion;
 
     return (
         <DayPicker
+            locale={resolvedLocale}
             showOutsideDays={showOutsideDays}
             className={cn(
                 'group/calendar bg-background p-3 [--cell-size:--spacing(8)] [[data-slot=card-content]_&]:bg-transparent [[data-slot=popover-content]_&]:bg-transparent',

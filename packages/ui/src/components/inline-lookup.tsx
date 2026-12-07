@@ -1,6 +1,7 @@
 import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox';
 import { CircleAlert, Search } from 'lucide-react';
 import * as React from 'react';
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { ActionButton } from './action-button';
 import { Button } from './button';
@@ -78,8 +79,8 @@ export function InlineLookup<T>({
     label,
     required = false,
     hint,
-    placeholder = 'Cari pilihan…',
-    emptyMessage = 'Pilihan tidak ditemukan.',
+    placeholder,
+    emptyMessage,
     disabled = false,
     inputRef: providedInputRef,
     portalContainer,
@@ -91,6 +92,9 @@ export function InlineLookup<T>({
     onDetails,
     onFullList,
 }: InlineLookupProps<T>) {
+    const t = useT();
+    const resolvedPlaceholder = placeholder ?? t('Cari pilihan…');
+    const resolvedEmptyMessage = emptyMessage ?? t('Pilihan tidak ditemukan.');
     const inputId = React.useId();
     const localInputRef = React.useRef<HTMLInputElement>(null);
     const inputRef = providedInputRef ?? localInputRef;
@@ -231,7 +235,7 @@ export function InlineLookup<T>({
                                     required={required}
                                     id={inputId}
                                     ref={inputRef}
-                                    placeholder={placeholder}
+                                    placeholder={resolvedPlaceholder}
                                     disabled={disabled}
                                     showTrigger={false}
                                     onBlur={() => {
@@ -269,7 +273,10 @@ export function InlineLookup<T>({
                                     }}
                                 >
                                     <ComboboxTrigger
-                                        aria-label={`Tampilkan pilihan ${label.toLowerCase()}`}
+                                        aria-label={t(
+                                            'Tampilkan pilihan {label}',
+                                            { label: label.toLowerCase() },
+                                        )}
                                         render={
                                             <InputGroupButton
                                                 variant="ghost"
@@ -282,7 +289,10 @@ export function InlineLookup<T>({
                                         <InputGroupButton
                                             variant="ghost"
                                             size="icon-xs"
-                                            aria-label={`Daftar lengkap ${label.toLowerCase()}`}
+                                            aria-label={t(
+                                                'Daftar lengkap {label}',
+                                                { label: label.toLowerCase() },
+                                            )}
                                             disabled={disabled}
                                             onClick={openFullList}
                                         >
@@ -299,7 +309,10 @@ export function InlineLookup<T>({
                                 >
                                     <button
                                         type="button"
-                                        aria-label={`Lihat penjelasan ${label.toLowerCase()}`}
+                                        aria-label={t(
+                                            'Lihat penjelasan {label}',
+                                            { label: label.toLowerCase() },
+                                        )}
                                         className="text-muted-foreground hover:text-foreground"
                                     >
                                         <CircleAlert className="size-4" />
@@ -355,7 +368,7 @@ export function InlineLookup<T>({
                                 />
                                 {!data.loading && !data.error && (
                                     <ComboboxEmpty>
-                                        {emptyMessage}
+                                        {resolvedEmptyMessage}
                                     </ComboboxEmpty>
                                 )}
                             </ComboboxPrimitive.List>
@@ -364,7 +377,7 @@ export function InlineLookup<T>({
                                     role="status"
                                     className="px-3 py-2 text-sm text-muted-foreground"
                                 >
-                                    Memuat pilihan…
+                                    {t('Memuat pilihan…')}
                                 </p>
                             )}
                             {data.error && (
@@ -378,7 +391,7 @@ export function InlineLookup<T>({
                                         variant="ghost"
                                         onClick={data.retry}
                                     >
-                                        Coba lagi
+                                        {t('Coba lagi')}
                                     </Button>
                                 </div>
                             )}
@@ -411,7 +424,7 @@ export function InlineLookup<T>({
                                                     }
                                                 }}
                                             >
-                                                Detail
+                                                {t('Detail')}
                                             </Button>
                                         )}
                                         {showFullList && (
@@ -420,7 +433,7 @@ export function InlineLookup<T>({
                                                 size="sm"
                                                 onClick={openFullList}
                                             >
-                                                Daftar lengkap
+                                                {t('Daftar lengkap')}
                                             </Button>
                                         )}
                                     </div>
@@ -444,7 +457,7 @@ export function InlineLookup<T>({
                     onSortChange={setSort}
                     value={value}
                     label={label}
-                    emptyMessage={emptyMessage}
+                    emptyMessage={resolvedEmptyMessage}
                     getItemValue={getItemValue}
                     onDetails={showDetails ? openDetails : undefined}
                     onClose={() => {

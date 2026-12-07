@@ -1,3 +1,4 @@
+import { useT } from '../i18n';
 import type { DataTableColumn } from './data-table';
 import { FormControl } from './form-control';
 import { InlineLookup } from './inline-lookup';
@@ -49,7 +50,7 @@ export function MasterLookup<Row extends Reference>({
     columns,
     display = (reference) => reference.name,
     noun,
-    placeholder = 'Cari kode atau nama…',
+    placeholder,
 }: MasterLookupProps<Row> & {
     load: (request: LookupRequest) => Promise<{
         items: Row[];
@@ -61,6 +62,8 @@ export function MasterLookup<Row extends Reference>({
     noun: string;
     placeholder?: string;
 }): ReactNode {
+    const t = useT();
+    const resolvedPlaceholder = placeholder ?? t('Cari kode atau nama…');
     const rows = useRef(new Map<string, Row>());
     const [canCreate, setCanCreate] = useState(false);
     const loadItems = useCallback<LookupLoader<Reference>>(
@@ -96,11 +99,14 @@ export function MasterLookup<Row extends Reference>({
                 loadItems={loadItems}
                 getItemValue={(item) => item.id}
                 getItemLabel={display}
-                placeholder={placeholder}
+                placeholder={resolvedPlaceholder}
                 emptyMessage={
                     create
-                        ? `${noun} tidak ditemukan. Pilih Baru untuk menambahkan.`
-                        : `${noun} tidak ditemukan.`
+                        ? t(
+                              '{noun} tidak ditemukan. Pilih Baru untuk menambahkan.',
+                              { noun },
+                          )
+                        : t('{noun} tidak ditemukan.', { noun })
                 }
                 showDetails={false}
                 portalContainer={portalContainer}

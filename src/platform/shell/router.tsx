@@ -1,4 +1,5 @@
 import { Button } from '@operations-metta/ui/button';
+import { useT } from '@operations-metta/ui/i18n';
 import { Toaster } from '@operations-metta/ui/sonner';
 import { Spinner } from '@operations-metta/ui/spinner';
 import { TooltipProvider } from '@operations-metta/ui/tooltip';
@@ -60,14 +61,17 @@ const queryClient = new QueryClient({
 export type RouterContext = { queryClient: QueryClient };
 
 function NotFound(): ReactNode {
+    const t = useT();
     return (
         <div className="flex flex-col items-start gap-3 p-6">
-            <h1 className="text-sm font-semibold">Halaman tidak ditemukan</h1>
+            <h1 className="text-sm font-semibold">
+                {t('Halaman tidak ditemukan')}
+            </h1>
             <p className="text-sm text-muted-foreground">
-                Alamat ini tidak menunjuk halaman mana pun.
+                {t('Alamat ini tidak menunjuk halaman mana pun.')}
             </p>
             <Button asChild variant="outline" size="sm">
-                <Link to="/">Ke beranda</Link>
+                <Link to="/">{t('Ke beranda')}</Link>
             </Button>
         </div>
     );
@@ -76,15 +80,16 @@ function NotFound(): ReactNode {
 // Data Shell gagal dimuat: gangguan server, atau akun yang wajib mengganti kata sandi lebih dulu (layar keamanan
 // CoreERP belum dipindah). Pesannya tetap terlihat sampai pengguna mencoba lagi atau keluar.
 function ShellError({ error }: ErrorComponentProps): ReactNode {
+    const t = useT();
     const router = useRouter();
     return (
         <main className="flex min-h-svh items-center justify-center bg-background p-6">
             <div className="flex max-w-md flex-col gap-4 rounded-xl border bg-card p-6">
                 <h1 className="text-sm font-semibold">
-                    Ruang kerja belum dapat dibuka
+                    {t('Ruang kerja belum dapat dibuka')}
                 </h1>
                 <p className="text-sm" role="alert">
-                    {errorText(error, 'Ruang kerja belum dapat dimuat.')}
+                    {errorText(error, t('Ruang kerja belum dapat dimuat.'), t)}
                 </p>
                 <div className="flex gap-2">
                     <Button
@@ -94,7 +99,7 @@ function ShellError({ error }: ErrorComponentProps): ReactNode {
                             void router.invalidate();
                         }}
                     >
-                        Coba lagi
+                        {t('Coba lagi')}
                     </Button>
                     <Button
                         size="sm"
@@ -110,7 +115,7 @@ function ShellError({ error }: ErrorComponentProps): ReactNode {
                                 });
                         }}
                     >
-                        Keluar
+                        {t('Keluar')}
                     </Button>
                 </div>
             </div>
@@ -177,12 +182,13 @@ export function previousPathRoute<const TFrom extends `/${string}`>(
 // Data halaman gagal dimuat: pesannya tetap terlihat di tempat halaman, dengan jalan untuk mencoba lagi. Bingkai Shell
 // tetap ada, jadi pengguna masih bisa berpindah ke halaman lain.
 function PageError({ error, reset }: ErrorComponentProps): ReactNode {
+    const t = useT();
     const router = useRouter();
     const queries = useQueryErrorResetBoundary();
     return (
         <div className="flex flex-col items-start gap-3 p-6">
             <p role="alert" className="text-sm">
-                {errorText(error, 'Halaman ini belum dapat dimuat.')}
+                {errorText(error, t('Halaman ini belum dapat dimuat.'), t)}
             </p>
             <Button
                 size="sm"
@@ -193,16 +199,17 @@ function PageError({ error, reset }: ErrorComponentProps): ReactNode {
                     void router.invalidate();
                 }}
             >
-                Coba lagi
+                {t('Coba lagi')}
             </Button>
         </div>
     );
 }
 
 function PagePending(): ReactNode {
+    const t = useT();
     return (
         <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-            <Spinner /> Memuat…
+            <Spinner /> {t('Memuat…')}
         </div>
     );
 }

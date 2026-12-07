@@ -1,6 +1,7 @@
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import * as React from 'react';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Button } from './button';
 
@@ -10,8 +11,8 @@ const copiedDuration = 1500;
 // "Disalin" selama 1,5 detik. Gagal menyalin diserahkan ke pemanggil lewat onError.
 function CopyButton({
     text,
-    children = 'Salin',
-    copiedLabel = 'Disalin',
+    children,
+    copiedLabel,
     onError,
     className,
     ...props
@@ -21,6 +22,9 @@ function CopyButton({
     copiedLabel?: React.ReactNode;
     onError?: () => void;
 }) {
+    const t = useT();
+    const resolvedChildren = children ?? t('Salin');
+    const resolvedCopiedLabel = copiedLabel ?? t('Disalin');
     const [copied, setCopied] = React.useState(false);
     const [used, setUsed] = React.useState(false);
 
@@ -69,7 +73,7 @@ function CopyButton({
                             data-slot="copy-button-check"
                             className="size-3.5"
                         />
-                        {copiedLabel}
+                        {resolvedCopiedLabel}
                     </>
                 ) : (
                     <>
@@ -78,7 +82,7 @@ function CopyButton({
                             data-slot="copy-button-icon"
                             className="size-3.5"
                         />
-                        {children}
+                        {resolvedChildren}
                     </>
                 )}
             </span>

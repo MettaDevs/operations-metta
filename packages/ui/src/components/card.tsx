@@ -1,6 +1,7 @@
 import { CircleAlert } from 'lucide-react';
 import * as React from 'react';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
@@ -46,13 +47,15 @@ function CardDescription({
     children,
     ...props
 }: React.ComponentProps<'button'>) {
+    const t = useT();
+
     return (
         <Tooltip clickToPin>
             <TooltipTrigger asChild>
                 <button
                     type="button"
                     data-slot="card-description"
-                    aria-label="Lihat deskripsi"
+                    aria-label={t('Lihat deskripsi')}
                     className={cn(
                         'shrink-0 text-muted-foreground hover:text-foreground',
                         className,

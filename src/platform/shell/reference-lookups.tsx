@@ -1,3 +1,4 @@
+import { useI18n, useT } from '@operations-metta/ui/i18n';
 import { InlineLookup } from '@operations-metta/ui/inline-lookup';
 import type { RefObject } from 'react';
 
@@ -20,6 +21,7 @@ export function CountryLookup({
     required = false,
     portalContainer,
 }: ReferenceLookupProps) {
+    const t = useT();
     return (
         <InlineLookup
             label={label}
@@ -30,18 +32,18 @@ export function CountryLookup({
             getItemValue={(item) => item.code}
             getItemLabel={(item) => item.name}
             getSearchText={(item) => `${item.code} ${item.name}`}
-            placeholder="Cari kode atau nama negara…"
-            emptyMessage="Negara tidak ditemukan."
+            placeholder={t('Cari kode atau nama negara…')}
+            emptyMessage={t('Negara tidak ditemukan.')}
             columns={[
                 {
                     id: 'code',
-                    header: 'Kode',
+                    header: t('Kode'),
                     width: 80,
                     cell: (item) => item.code,
                 },
                 {
                     id: 'name',
-                    header: 'Negara',
+                    header: t('Negara'),
                     width: 240,
                     cell: (item) => item.name,
                 },
@@ -59,9 +61,10 @@ export function ReferenceValueLookup({
     required = false,
     portalContainer,
 }: ReferenceLookupProps) {
+    const { t, formatRegion } = useI18n();
     const choices = required
         ? items
-        : [{ code: '', name: 'Belum diisi' }, ...items];
+        : [{ code: '', name: t('Belum diisi') }, ...items];
     return (
         <InlineLookup
             label={label}
@@ -71,7 +74,9 @@ export function ReferenceValueLookup({
             onValueChange={(item) => onChange(item.code)}
             getItemValue={(item) => item.code}
             getItemLabel={(item) => item.name}
-            placeholder={`Cari ${label.toLocaleLowerCase()}…`}
+            placeholder={t('Cari {label}…', {
+                label: label.toLocaleLowerCase(formatRegion),
+            })}
             columns={[
                 {
                     id: 'name',

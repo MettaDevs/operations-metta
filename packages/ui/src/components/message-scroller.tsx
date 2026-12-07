@@ -7,6 +7,7 @@ import {
 import { ArrowDownIcon } from 'lucide-react';
 import * as React from 'react';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Button } from './button';
 
@@ -89,6 +90,8 @@ function MessageScrollerButton({
     ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Button> &
     Pick<React.ComponentProps<typeof Button>, 'variant' | 'size'>) {
+    const t = useT();
+
     return (
         <MessageScrollerPrimitive.Button
             data-slot="message-scroller-button"
@@ -108,8 +111,8 @@ function MessageScrollerButton({
                     <ArrowDownIcon />
                     <span className="sr-only">
                         {direction === 'end'
-                            ? 'Scroll to end'
-                            : 'Scroll to start'}
+                            ? t('Scroll to end')
+                            : t('Scroll to start')}
                     </span>
                 </>
             )}

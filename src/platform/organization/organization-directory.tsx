@@ -13,6 +13,7 @@ import {
 } from '@operations-metta/ui/empty';
 import { FieldDescription } from '@operations-metta/ui/field';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
+import { useI18n, useT } from '@operations-metta/ui/i18n';
 import { Input } from '@operations-metta/ui/input';
 import { ListPageLayout } from '@operations-metta/ui/list-page-layout';
 import { MasterDetailLayout } from '@operations-metta/ui/master-detail-layout';
@@ -103,6 +104,8 @@ type OrganizationForm = {
     company_code: string;
     country_code: string;
     timezone: string;
+    language: string;
+    format_region: string;
     operating_unit_type: string;
     operating_unit_number: string;
 };
@@ -113,6 +116,8 @@ function organizationFields(data: OrganizationForm, legalEntity: boolean) {
               company_code: data.company_code,
               country_code: data.country_code,
               timezone: data.timezone,
+              language: data.language,
+              format_region: data.format_region,
           }
         : {
               operating_unit_type: data.operating_unit_type,
@@ -137,6 +142,7 @@ function LegalEntityTimezoneField({
     editing?: boolean;
     portalContainer?: RefObject<HTMLElement | null>;
 }) {
+    const t = useT();
     const label =
         timezones.find((zone) => zone.value === value)?.label ?? value;
 
@@ -144,20 +150,106 @@ function LegalEntityTimezoneField({
         <FormControl data-error-field="timezone">
             {editing ? (
                 <Select
-                    label="Zona waktu"
+                    label={t('Zona waktu')}
                     portalContainer={portalContainer}
                     items={timezones}
                     value={value || null}
                     onValueChange={(next) => next && onChange(next)}
-                    searchPlaceholder="Cari zona waktu..."
-                    emptyMessage="Zona waktu tidak ditemukan."
+                    searchPlaceholder={t('Cari zona waktu...')}
+                    emptyMessage={t('Zona waktu tidak ditemukan.')}
                 />
             ) : (
-                <Input label="Zona waktu" value={label} readOnly />
+                <Input label={t('Zona waktu')} value={label} readOnly />
             )}
             <FieldDescription>
-                Dipakai pengguna yang belum memilih zona waktunya sendiri di
-                profil.
+                {t(
+                    'Dipakai pengguna yang belum memilih zona waktunya sendiri di profil.',
+                )}
+            </FieldDescription>
+        </FormControl>
+    );
+}
+
+function LegalEntityLanguageField({
+    value,
+    onChange,
+    editing = true,
+    portalContainer,
+}: {
+    value: string;
+    onChange: (value: string) => void;
+    editing?: boolean;
+    portalContainer?: RefObject<HTMLElement | null>;
+}) {
+    const t = useT();
+    const options = [
+        { value: 'id', label: t('Bahasa Indonesia') },
+        { value: 'en', label: t('English') },
+    ];
+    const label = options.find((item) => item.value === value)?.label ?? value;
+
+    return (
+        <FormControl data-error-field="language">
+            {editing ? (
+                <Select
+                    label={t('Bahasa bawaan')}
+                    portalContainer={portalContainer}
+                    items={options}
+                    value={value || 'id'}
+                    onValueChange={(next) => next && onChange(next)}
+                />
+            ) : (
+                <Input label={t('Bahasa bawaan')} value={label} readOnly />
+            )}
+            <FieldDescription>
+                {t(
+                    'Dipakai pengguna yang setelan bahasanya mengikuti legal entity.',
+                )}
+            </FieldDescription>
+        </FormControl>
+    );
+}
+
+function LegalEntityFormatRegionField({
+    value,
+    onChange,
+    editing = true,
+    portalContainer,
+}: {
+    value: string;
+    onChange: (value: string) => void;
+    editing?: boolean;
+    portalContainer?: RefObject<HTMLElement | null>;
+}) {
+    const t = useT();
+    const options = [
+        { value: 'id-ID', label: t('Indonesia (1.234,56)') },
+        { value: 'en-US', label: t('English US (1,234.56)') },
+        { value: 'en-GB', label: t('English UK (1,234.56)') },
+    ];
+    const label = options.find((item) => item.value === value)?.label ?? value;
+
+    return (
+        <FormControl data-error-field="format_region">
+            {editing ? (
+                <Select
+                    label={t('Format angka & tanggal bawaan')}
+                    portalContainer={portalContainer}
+                    items={options}
+                    value={value || 'id-ID'}
+                    onValueChange={(next) => next && onChange(next)}
+                />
+            ) : (
+                <Input
+                    label={t('Format angka & tanggal bawaan')}
+                    value={label}
+                    readOnly
+                />
+            )}
+            <FieldDescription>
+                {t(
+                    'Dipakai pengguna yang format angka dan kalendernya mengikuti legal entity.',
+                )}
             </FieldDescription>
         </FormControl>
     );
@@ -178,6 +270,7 @@ function OrganizationFields({
     props: DirectoryProps;
     portalContainer?: RefObject<HTMLElement | null>;
 }) {
+    const t = useT();
     const unitTypes: Record<string, string> = props.operatingUnitTypes;
     const numbered = ['business_unit', 'department'].includes(
         data.operating_unit_type,
@@ -187,22 +280,24 @@ function OrganizationFields({
         <>
             <FormControl data-error-field="company_code">
                 <Input
-                    label="Kode legal entity"
+                    label={t('Kode legal entity')}
                     required
                     value={data.company_code}
                     readOnly={!editing}
                     onChange={(event) =>
                         setData('company_code', event.target.value)
                     }
-                    placeholder="Contoh: PT-ERS"
+                    placeholder={t('Contoh: PT-ERS')}
                 />
                 {editing && (
-                    <FieldDescription>2–16 karakter unik.</FieldDescription>
+                    <FieldDescription>
+                        {t('2–16 karakter unik.')}
+                    </FieldDescription>
                 )}
             </FormControl>
             <FormControl data-error-field="country_code">
                 <Input
-                    label="Kode Negara (ISO)"
+                    label={t('Kode Negara (ISO)')}
                     required
                     value={data.country_code}
                     readOnly={!editing}
@@ -210,7 +305,7 @@ function OrganizationFields({
                         setData('country_code', event.target.value)
                     }
                     maxLength={2}
-                    placeholder="ID"
+                    placeholder={t('ID')}
                 />
             </FormControl>
             <LegalEntityTimezoneField
@@ -220,13 +315,25 @@ function OrganizationFields({
                 onChange={(value) => setData('timezone', value)}
                 editing={editing}
             />
+            <LegalEntityLanguageField
+                portalContainer={portalContainer}
+                value={data.language}
+                onChange={(value) => setData('language', value)}
+                editing={editing}
+            />
+            <LegalEntityFormatRegionField
+                portalContainer={portalContainer}
+                value={data.format_region}
+                onChange={(value) => setData('format_region', value)}
+                editing={editing}
+            />
         </>
     ) : (
         <>
             <FormControl data-error-field="operating_unit_type">
                 {editing ? (
                     <Select
-                        label="Tipe operating unit"
+                        label={t('Tipe operating unit')}
                         required
                         items={Object.entries(unitTypes).map(
                             ([value, label]) => ({ value, label }),
@@ -239,7 +346,7 @@ function OrganizationFields({
                     />
                 ) : (
                     <Input
-                        label="Tipe operating unit"
+                        label={t('Tipe operating unit')}
                         value={
                             unitTypes[data.operating_unit_type] ??
                             data.operating_unit_type
@@ -250,7 +357,7 @@ function OrganizationFields({
             </FormControl>
             <FormControl data-error-field="operating_unit_number">
                 <Input
-                    label="Kode unit"
+                    label={t('Kode unit')}
                     required={editing && numbered}
                     value={data.operating_unit_number}
                     readOnly={!editing}
@@ -261,12 +368,14 @@ function OrganizationFields({
                         )
                     }
                     maxLength={30}
-                    placeholder={editing ? 'Contoh: KLN-A' : 'Belum diisi'}
+                    placeholder={
+                        editing ? t('Contoh: KLN-A') : t('Belum diisi')
+                    }
                 />
                 <FieldDescription>
-                    Kode unik untuk membedakan unit yang namanya sama. Gunakan
-                    huruf besar, angka, atau tanda hubung. Kode ini juga dikirim
-                    ke Finance.
+                    {t(
+                        'Kode unik untuk membedakan unit yang namanya sama. Gunakan huruf besar, angka, atau tanda hubung. Kode ini juga dikirim ke Finance.',
+                    )}
                 </FieldDescription>
             </FormControl>
         </>
@@ -282,6 +391,7 @@ function CreateOrganizationDialog({
     props: DirectoryProps;
     onCreated: (organization: Organization) => void;
 }) {
+    const t = useT();
     const legalEntity = classification === 'legal_entity';
     // Tanpa pilihan zona waktu, bawaan kolom di server yang berlaku. CoreERP mengisinya dengan zona pengguna dari
     // jam server; data itu belum dikirim `/api/v1/shell`.
@@ -290,6 +400,8 @@ function CreateOrganizationDialog({
         company_code: '',
         country_code: 'ID',
         timezone: '',
+        language: 'id',
+        format_region: 'id-ID',
         operating_unit_type: 'department',
         operating_unit_number: '',
     };
@@ -335,12 +447,12 @@ function CreateOrganizationDialog({
                     record_id: body.data.id,
                 })
             ).data;
-            toast.success('Organisasi dibuat.');
+            toast.success(t('Organisasi dibuat.'));
             reset();
             setOpen(false);
             if (saved) onCreated(saved);
         } catch (caught) {
-            const failure = saveFailure(caught, 'Organisasi belum dibuat.');
+            const failure = saveFailure(caught, t('Organisasi belum dibuat.'));
             setErrors(failure.errors);
             setMessage(failure.message);
         } finally {
@@ -366,7 +478,7 @@ function CreateOrganizationDialog({
             </PageDialogTrigger>
             <PageDialogContent
                 ref={contentRef}
-                title={legalEntity ? 'Legal entity' : 'Operating unit'}
+                title={legalEntity ? t('Legal entity') : t('Operating unit')}
                 recordTitle={
                     [
                         legalEntity
@@ -376,7 +488,9 @@ function CreateOrganizationDialog({
                     ]
                         .filter(Boolean)
                         .join(' · ') ||
-                    (legalEntity ? 'Legal entity baru' : 'Operating unit baru')
+                    (legalEntity
+                        ? t('Legal entity baru')
+                        : t('Operating unit baru'))
                 }
                 editing
                 busy={processing}
@@ -409,7 +523,7 @@ function CreateOrganizationDialog({
                     <FormErrorHeader
                         errors={errors}
                         message={message}
-                        operation="Organisasi belum dibuat"
+                        operation={t('Organisasi belum dibuat')}
                     />
                     <div
                         data-page-dialog-body=""
@@ -418,7 +532,7 @@ function CreateOrganizationDialog({
                         <FormGrid>
                             <FormControl data-error-field="name">
                                 <Input
-                                    label="Nama Organisasi"
+                                    label={t('Nama Organisasi')}
                                     required
                                     value={data.name}
                                     onChange={(event) =>
@@ -426,8 +540,8 @@ function CreateOrganizationDialog({
                                     }
                                     placeholder={
                                         legalEntity
-                                            ? 'Nama legal entity'
-                                            : 'Nama operating unit'
+                                            ? t('Nama legal entity')
+                                            : t('Nama operating unit')
                                     }
                                 />
                             </FormControl>
@@ -447,8 +561,10 @@ function CreateOrganizationDialog({
                             >
                                 <CollapsibleSection
                                     value="addresses"
-                                    title="Alamat"
-                                    summary={`${details.locations.length} alamat`}
+                                    title={t('Alamat')}
+                                    summary={t('{count} alamat', {
+                                        count: details.locations.length,
+                                    })}
                                 >
                                     <PartyAddressesSection
                                         owner={null}
@@ -462,8 +578,10 @@ function CreateOrganizationDialog({
                                 </CollapsibleSection>
                                 <CollapsibleSection
                                     value="contacts"
-                                    title="Informasi kontak"
-                                    summary={`${details.contacts.length} kontak`}
+                                    title={t('Informasi kontak')}
+                                    summary={t('{count} kontak', {
+                                        count: details.contacts.length,
+                                    })}
                                 >
                                     <PartyContactsSection
                                         owner={null}
@@ -490,6 +608,8 @@ function formOf(organization: Organization): OrganizationForm {
         company_code: organization.legal_entity?.company_code ?? '',
         country_code: organization.legal_entity?.country_code ?? 'ID',
         timezone: organization.legal_entity?.timezone ?? '',
+        language: organization.legal_entity?.language ?? 'id',
+        format_region: organization.legal_entity?.format_region ?? 'id-ID',
         operating_unit_type: organization.operating_unit?.type ?? 'department',
         operating_unit_number: organization.operating_unit?.number ?? '',
     };
@@ -504,6 +624,7 @@ function OrganizationDetail({
     props: DirectoryProps;
     onUpdated: (organization: Organization) => void;
 }) {
+    const t = useT();
     const legalEntity = organization.classification === 'legal_entity';
     const canManage = props.canManage;
     // Organisasi tersimpan langsung terbuka untuk diubah bila pengguna berhak mengubahnya.
@@ -529,10 +650,10 @@ function OrganizationDetail({
                     version: organization.version,
                 },
             });
-            toast.success('Organisasi diperbarui.');
+            toast.success(t('Organisasi diperbarui.'));
             onUpdated(body.data);
         } catch (caught) {
-            const failure = saveFailure(caught, 'Perubahan belum disimpan.');
+            const failure = saveFailure(caught, t('Perubahan belum disimpan.'));
             setErrors(failure.errors);
             setMessage(failure.message);
         } finally {
@@ -547,8 +668,8 @@ function OrganizationDetail({
                 trailing={
                     <Badge variant="outline">
                         {organization.status === 'active'
-                            ? 'Aktif'
-                            : 'Nonaktif'}
+                            ? t('Aktif')
+                            : t('Nonaktif')}
                     </Badge>
                 }
             >
@@ -584,7 +705,7 @@ function OrganizationDetail({
                     <FormErrorHeader
                         errors={errors}
                         message={message}
-                        operation="Perubahan belum disimpan"
+                        operation={t('Perubahan belum disimpan')}
                     />
                     <CollapsibleSectionGroup
                         defaultValue={['general']}
@@ -592,13 +713,13 @@ function OrganizationDetail({
                     >
                         <CollapsibleSection
                             value="general"
-                            title="Umum"
+                            title={t('Umum')}
                             summary={`${(legalEntity ? organization.legal_entity?.company_code : organization.operating_unit?.number) ?? '-'} - ${organization.name}`}
                         >
                             <FormGrid>
                                 <FormControl data-error-field="name">
                                     <Input
-                                        label="Nama Organisasi"
+                                        label={t('Nama Organisasi')}
                                         required
                                         value={data.name}
                                         readOnly={!editing}
@@ -618,8 +739,8 @@ function OrganizationDetail({
                         </CollapsibleSection>
                         <CollapsibleSection
                             value="addresses"
-                            title="Alamat"
-                            summary="Alamat organisasi"
+                            title={t('Alamat')}
+                            summary={t('Alamat organisasi')}
                         >
                             <PartyAddressesSection
                                 owner={{
@@ -631,8 +752,8 @@ function OrganizationDetail({
                         </CollapsibleSection>
                         <CollapsibleSection
                             value="contacts"
-                            title="Informasi kontak"
-                            summary="Telepon, email, dan kontak lain"
+                            title={t('Informasi kontak')}
+                            summary={t('Telepon, email, dan kontak lain')}
                         >
                             <PartyContactsSection
                                 owner={{
@@ -662,6 +783,7 @@ export function OrganizationDirectory({
     search: string;
     onSearchChange: (search: string) => void;
 }): ReactNode {
+    const { t, formatRegion } = useI18n();
     const [selected, setSelected] = useState<Organization | null>(null);
     const [showDetail, setShowDetail] = useState(false);
     const loader = useCallback<ListLoader<Organization>>(
@@ -702,8 +824,10 @@ export function OrganizationDirectory({
                     search={{
                         value: search,
                         onValueChange: onSearchChange,
-                        label: `Cari ${title.toLocaleLowerCase()}`,
-                        placeholder: 'Cari nama atau kode...',
+                        label: t('Cari {target}', {
+                            target: title.toLocaleLowerCase(formatRegion),
+                        }),
+                        placeholder: t('Cari nama atau kode...'),
                     }}
                 >
                     {props.canManage && (
@@ -730,10 +854,10 @@ export function OrganizationDirectory({
                             columns={[
                                 {
                                     id: 'code',
-                                    header: 'Kode',
+                                    header: t('Kode'),
                                     cell: (item) => (
                                         <DataTableText>
-                                            {code(item) || 'Belum ada nomor'}
+                                            {code(item) || t('Belum ada nomor')}
                                         </DataTableText>
                                     ),
                                     sortValue: code,
@@ -741,7 +865,7 @@ export function OrganizationDirectory({
                                 },
                                 {
                                     id: 'name',
-                                    header: 'Nama',
+                                    header: t('Nama'),
                                     cell: (item) => (
                                         <DataTableText>
                                             {item.name}
@@ -761,7 +885,7 @@ export function OrganizationDirectory({
                             onSortChange={list.onSortChange}
                             serverSort
                             incremental={list}
-                            emptyMessage="Belum ada organisasi yang cocok."
+                            emptyMessage={t('Belum ada organisasi yang cocok.')}
                         />
                     </aside>
                 }
@@ -778,11 +902,16 @@ export function OrganizationDirectory({
                         <Empty>
                             <EmptyHeader>
                                 <EmptyTitle>
-                                    Pilih {title.toLocaleLowerCase()}
+                                    {t('Pilih {target}', {
+                                        target: title.toLocaleLowerCase(
+                                            formatRegion,
+                                        ),
+                                    })}
                                 </EmptyTitle>
                                 <EmptyDescription>
-                                    Pilih organisasi dari daftar untuk melihat
-                                    atau mengubah rinciannya.
+                                    {t(
+                                        'Pilih organisasi dari daftar untuk melihat atau mengubah rinciannya.',
+                                    )}
                                 </EmptyDescription>
                             </EmptyHeader>
                         </Empty>

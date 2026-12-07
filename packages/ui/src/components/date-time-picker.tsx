@@ -1,7 +1,7 @@
 import { CalendarIcon, ClockIcon } from 'lucide-react';
 import * as React from 'react';
-import { id as indonesian } from 'react-day-picker/locale';
 
+import { useT } from '../i18n';
 import { Button } from './button';
 import { Calendar } from './calendar';
 import {
@@ -95,6 +95,7 @@ export function DateTimePicker({
     portalContainer?: PortalContainer;
     className?: string;
 }) {
+    const t = useT();
     const separator = value.indexOf('T');
     const date = separator < 0 ? value : value.slice(0, separator);
     const time = separator < 0 ? '' : value.slice(separator + 1);
@@ -119,7 +120,7 @@ export function DateTimePicker({
     );
     const timeError =
         parsedTime === undefined && draft.left
-            ? 'Masukkan jam dalam format 24 jam, misalnya 13:45.'
+            ? t('Masukkan jam dalam format 24 jam, misalnya 13:45.')
             : undefined;
 
     function commit(nextDate: string, nextTime: string) {
@@ -176,7 +177,6 @@ export function DateTimePicker({
                     <Calendar
                         mode="single"
                         captionLayout="dropdown"
-                        locale={indonesian}
                         className="p-2.5"
                         selected={selected}
                         defaultMonth={selected}
@@ -201,16 +201,16 @@ export function DateTimePicker({
                     <div className="flex flex-col gap-4 p-4 sm:max-w-70">
                         <div className="flex flex-col gap-2">
                             <p className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-                                Jam
+                                {t('Jam')}
                             </p>
                             <InputGroup>
                                 <InputGroupAddon>
                                     <ClockIcon aria-hidden="true" />
                                 </InputGroupAddon>
                                 <InputGroupInput
-                                    aria-label="Jam"
+                                    aria-label={t('Jam')}
                                     inputMode="numeric"
-                                    placeholder="hh:mm"
+                                    placeholder={t('hh:mm')}
                                     autoComplete="off"
                                     value={timeText}
                                     aria-invalid={timeError ? true : undefined}
@@ -245,7 +245,7 @@ export function DateTimePicker({
                         </div>
                         <div className="flex flex-col gap-2">
                             <p className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-                                Pilihan cepat
+                                {t('Pilihan cepat')}
                             </p>
                             <div className="grid grid-cols-2 gap-2">
                                 {presets.map((preset) => {
@@ -273,7 +273,7 @@ export function DateTimePicker({
                                                 )
                                             }
                                         >
-                                            {preset.label}
+                                            {t(preset.label)}
                                         </Button>
                                     );
                                 })}
@@ -285,7 +285,7 @@ export function DateTimePicker({
                                         disabled={!value}
                                         onClick={() => commit('', '')}
                                     >
-                                        Kosongkan
+                                        {t('Kosongkan')}
                                     </Button>
                                 )}
                             </div>

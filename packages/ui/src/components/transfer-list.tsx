@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import * as React from 'react';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Button } from './button';
 import { IncrementalListStatus } from './incremental-list-status';
@@ -47,6 +48,8 @@ function TransferListPane({
     searchValue?: string;
     onSearchChange?: (value: string) => void;
 }) {
+    const t = useT();
+
     return (
         <div className="flex min-w-0 flex-1 flex-col gap-2">
             <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -54,8 +57,8 @@ function TransferListPane({
             </p>
             {onSearchChange && (
                 <Input
-                    aria-label={`Cari ${title}`}
-                    placeholder="Cari"
+                    aria-label={t('Cari {title}', { title })}
+                    placeholder={t('Cari')}
                     value={searchValue ?? ''}
                     onChange={(event) => onSearchChange(event.target.value)}
                 />
@@ -141,8 +144,8 @@ function TransferList({
     remainingTitle,
     selectedTitle,
     disabled,
-    remainingEmptyLabel = 'Tidak ada data.',
-    selectedEmptyLabel = 'Belum ada yang dipilih.',
+    remainingEmptyLabel,
+    selectedEmptyLabel,
     className,
     incremental,
     searchValue,
@@ -169,6 +172,11 @@ function TransferList({
     searchValue?: string;
     onSearchChange?: (value: string) => void;
 }) {
+    const t = useT();
+    const resolvedRemainingEmptyLabel =
+        remainingEmptyLabel ?? t('Tidak ada data.');
+    const resolvedSelectedEmptyLabel =
+        selectedEmptyLabel ?? t('Belum ada yang dipilih.');
     const [highlightedRemaining, setHighlightedRemaining] = React.useState<
         string | null
     >(null);
@@ -246,7 +254,7 @@ function TransferList({
                 }}
                 onActivate={moveToSelected}
                 disabled={disabled}
-                emptyLabel={remainingEmptyLabel}
+                emptyLabel={resolvedRemainingEmptyLabel}
             />
             <div className="flex flex-col justify-center gap-2">
                 <Button
@@ -258,7 +266,7 @@ function TransferList({
                         highlightedRemaining &&
                         moveToSelected(highlightedRemaining)
                     }
-                    aria-label="Pindahkan yang dipilih ke sisi kanan"
+                    aria-label={t('Pindahkan yang dipilih ke sisi kanan')}
                 >
                     <ChevronRight />
                 </Button>
@@ -271,7 +279,7 @@ function TransferList({
                         highlightedSelected &&
                         moveToRemaining(highlightedSelected)
                     }
-                    aria-label="Pindahkan yang dipilih ke sisi kiri"
+                    aria-label={t('Pindahkan yang dipilih ke sisi kiri')}
                 >
                     <ChevronLeft />
                 </Button>
@@ -283,8 +291,10 @@ function TransferList({
                     onClick={moveAllToSelected}
                     aria-label={
                         incremental
-                            ? 'Pindahkan data yang sudah tampil ke sisi kanan'
-                            : 'Pindahkan semua ke sisi kanan'
+                            ? t(
+                                  'Pindahkan data yang sudah tampil ke sisi kanan',
+                              )
+                            : t('Pindahkan semua ke sisi kanan')
                     }
                 >
                     <ChevronsRight />
@@ -295,7 +305,7 @@ function TransferList({
                     size="icon"
                     disabled={disabled || selected.length === 0}
                     onClick={moveAllToRemaining}
-                    aria-label="Pindahkan semua ke sisi kiri"
+                    aria-label={t('Pindahkan semua ke sisi kiri')}
                 >
                     <ChevronsLeft />
                 </Button>
@@ -317,7 +327,7 @@ function TransferList({
                 }}
                 onActivate={moveToRemaining}
                 disabled={disabled}
-                emptyLabel={selectedEmptyLabel}
+                emptyLabel={resolvedSelectedEmptyLabel}
             />
         </div>
     );

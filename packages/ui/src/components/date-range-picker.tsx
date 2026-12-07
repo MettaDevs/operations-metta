@@ -1,7 +1,7 @@
 import { CalendarIcon } from 'lucide-react';
 import * as React from 'react';
-import { id as indonesian } from 'react-day-picker/locale';
 
+import { useT } from '../i18n';
 import { Calendar } from './calendar';
 import {
     displayDate,
@@ -32,6 +32,7 @@ export function DateRangePicker({
     portalContainer?: PortalContainer;
     className?: string;
 }) {
+    const t = useT();
     const from = parseDate(value.from);
     const to = parseDate(value.to);
     const [open, setOpen] = React.useState(false);
@@ -84,7 +85,6 @@ export function DateRangePicker({
                         mode="range"
                         numberOfMonths={1}
                         captionLayout="dropdown"
-                        locale={indonesian}
                         defaultMonth={from ?? to}
                         selected={(from ?? to) ? { from, to } : undefined}
                         month={month}
@@ -104,7 +104,9 @@ export function DateRangePicker({
                             role="alert"
                             className="px-3 pb-3 text-xs text-destructive"
                         >
-                            Tanggal akhir tidak boleh sebelum tanggal awal.
+                            {t(
+                                'Tanggal akhir tidak boleh sebelum tanggal awal.',
+                            )}
                         </p>
                     )}
                 </PopoverContent>

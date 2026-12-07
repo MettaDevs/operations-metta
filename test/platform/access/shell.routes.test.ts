@@ -53,6 +53,7 @@ type Shell = {
     }[];
     uninstalled_apps: { id: string; label: string; icon: string | null }[];
     environment: null;
+    locale: { language: string; format_region: string };
 };
 
 // Pengganti shared props HandleInertiaRequests CoreERP: satu endpoint untuk data yang dipakai Shell di setiap layar.
@@ -116,11 +117,16 @@ describe.skipIf(!process.env.DB_HOST)('shell data', () => {
         const data = await shell(owner);
         expect(Object.keys(data)).toEqual([
             'auth',
+            'locale',
             'workspace',
             'navigation',
             'uninstalled_apps',
             'environment',
         ]);
+        expect(data.locale).toEqual({
+            language: 'id',
+            format_region: 'id-ID',
+        });
         expect(data.auth).toEqual({
             user: {
                 id: member.userId,
@@ -452,5 +458,76 @@ describe.skipIf(!process.env.DB_HOST)('shell data', () => {
                 href: '/purchasing/dashboard',
             },
         ]);
+    });
+
+    test('shell resolves locale from legal entity then user preference, and translates navigation & errors for en', async () => {
+        const tenant = await createTenant(pool, 'Klinik Uji Locale');
+        const admin = await createMember(pool, tenant, [
+            'core.organization.manage',
+            'core.billing-setup.manage',
+        ]);
+        await grantAllOrganizations(pool, tenant, admin.membershipId);
+        const client = browser();
+        await client.login(admin.email, admin.password);
+
+        const entityRes = await client.post('/api/v1/organizations', {
+            classification: 'legal_entity',
+            name: 'PT English Clinic',
+            company_code: 'EN-CLN',
+            country_code: 'ID',
+            language: 'en',
+            format_region: 'en-GB',
+        });
+        expect(entityRes.status).toBe(201);
+
+        const fromEntity = await shell(client);
+        expect(fromEntity.locale).toEqual({
+            language: 'en',
+            format_region: 'en-GB',
+        });
+        expect(
+            fromEntity.navigation.map((area) => ({
+                id: area.id,
+                label: area.label,
+            })),
+        ).toEqual([
+            { id: 'sysadmin', label: 'Sys Admin' },
+            { id: 'billing', label: 'Cashier' },
+        ]);
+        const sysadminGroups = fromEntity.navigation[0]?.groups ?? [];
+        expect(sysadminGroups.find((g) => g.id === 'organization')?.label).toBe(
+            'Organization',
+        );
+
+        // Error 422 dari HTTP boundary ikut bahasa pengguna aktif ('en').
+        const invalidRes = await client.post('/api/v1/organizations', {
+            classification: 'legal_entity',
+            name: '',
+            company_code: '',
+            country_code: 'ID',
+        });
+        expect(invalidRes.status).toBe(422);
+        const invalidBody = (await invalidRes.json()) as {
+            message: string;
+            errors: Record<string, string[]>;
+        };
+        expect(invalidBody.errors.name).toEqual([
+            'Enter an organization name.',
+        ]);
+        expect(invalidBody.message).toContain('more error');
+
+        // Preferensi user ('id') menimpa bahasa legal entity ('en'), sementara format wilayah tetap mengikuti legal entity ('en-GB').
+        const prefRes = await client.put('/api/v1/preferences/language', {
+            value: 'id',
+        });
+        expect(prefRes.status).toBe(200);
+        const overridden = await shell(client);
+        expect(overridden.locale).toEqual({
+            language: 'id',
+            format_region: 'en-GB',
+        });
+        expect(
+            overridden.navigation.find((area) => area.id === 'billing')?.label,
+        ).toBe('Kasir');
     });
 });

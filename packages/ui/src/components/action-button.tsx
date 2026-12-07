@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import * as React from 'react';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Button } from './button';
 
@@ -87,6 +88,7 @@ function ActionButton({
     className,
     ...props
 }: ActionButtonProps) {
+    const t = useT();
     const intent = ACTION_INTENTS[action];
     const Icon = pending ? LoaderCircleIcon : intent.icon;
 
@@ -113,7 +115,7 @@ function ActionButton({
                 aria-hidden="true"
                 className={pending ? 'animate-spin' : undefined}
             />
-            {pending ? intent.pendingLabel : intent.label}
+            {pending ? t(intent.pendingLabel) : t(intent.label)}
         </Button>
     );
 }

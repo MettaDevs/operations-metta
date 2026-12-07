@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { defaultTranslator, useT } from '../i18n';
+import type { TranslateFn } from '../i18n';
 import type { DataTableSort } from './data-table';
 import { SEARCH_DEBOUNCE_MS } from './record-search.js';
 
@@ -14,6 +16,7 @@ const EMPTY: never[] = [];
 
 export function assertListBatch<T>(
     value: unknown,
+    t: TranslateFn = defaultTranslator,
 ): asserts value is ListBatch<T> {
     if (
         !value ||
@@ -26,7 +29,7 @@ export function assertListBatch<T>(
                 value.nextCursor === '' ||
                 value.items.length === 0))
     ) {
-        throw new Error('Data belum dapat dimuat. Coba muat ulang daftar.');
+        throw new Error(t('Data belum dapat dimuat. Coba muat ulang daftar.'));
     }
 }
 
@@ -79,6 +82,7 @@ export function useIncrementalList<T>({
     active?: boolean;
     getKey: (item: T) => React.Key;
 }) {
+    const t = useT();
     const [sort, setSort] = React.useState<DataTableSort | null>(null);
     const [revision, setRevision] = React.useState(0);
     const [state, setState] = React.useState<{
@@ -124,14 +128,16 @@ export function useIncrementalList<T>({
                     return;
                 }
 
-                assertListBatch<T>(batch);
+                assertListBatch<T>(batch, t);
 
                 if (
                     batch.nextCursor !== null &&
                     cursors.current.has(batch.nextCursor)
                 ) {
                     throw new Error(
-                        'Data berikutnya belum dapat dimuat. Coba muat ulang daftar.',
+                        t(
+                            'Data berikutnya belum dapat dimuat. Coba muat ulang daftar.',
+                        ),
                     );
                 }
 
@@ -167,7 +173,7 @@ export function useIncrementalList<T>({
                         error:
                             error instanceof Error
                                 ? error.message
-                                : 'Data belum dapat dimuat.',
+                                : t('Data belum dapat dimuat.'),
                     }));
                 }
             } finally {
@@ -176,7 +182,7 @@ export function useIncrementalList<T>({
                 }
             }
         },
-        [loadItems, query, sort, key],
+        [loadItems, query, sort, key, t],
     );
     React.useEffect(() => {
         cursors.current.clear();

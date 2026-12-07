@@ -1,4 +1,5 @@
 import { Button } from '@operations-metta/ui/button';
+import { useT } from '@operations-metta/ui/i18n';
 import { Sidebar, useSidebar } from '@operations-metta/ui/sidebar';
 import { cn } from '@operations-metta/ui/utils';
 import { useLocation } from '@tanstack/react-router';
@@ -33,6 +34,7 @@ export function AppSidebar({
     // lebarnya harus ikut sampai ke sana; tanpa itu rail melebar mengikuti labelnya dan submenu terpotong.
     style: CSSProperties;
 }) {
+    const t = useT();
     const { open, setOpen, isMobile, setOpenMobile } = useSidebar();
     const location = useLocation();
     const url = location.href;
@@ -124,8 +126,10 @@ export function AppSidebar({
                     <nav
                         aria-label={
                             activeProduct
-                                ? `Menu ${activeProduct.label}`
-                                : 'Menu utama'
+                                ? t('Menu {label}', {
+                                      label: activeProduct.label,
+                                  })
+                                : t('Menu utama')
                         }
                         className="flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto px-0.5 py-2 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-2 [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-sidebar-foreground/40 [&::-webkit-scrollbar-thumb]:bg-clip-content"
                     >
@@ -176,7 +180,9 @@ export function AppSidebar({
                                 !open &&
                                 'absolute inset-y-0 left-(--sidebar-width-icon) border-r border-sidebar-border shadow-lg',
                         )}
-                        aria-label={`Menu ${displayedGroup.label}`}
+                        aria-label={t('Menu {label}', {
+                            label: displayedGroup.label,
+                        })}
                     >
                         <div className="flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border px-3 py-2">
                             <h2 className="min-w-0 text-[13px] font-semibold break-words">
@@ -187,10 +193,10 @@ export function AppSidebar({
                                 size="icon-xs"
                                 aria-label={
                                     isMobile
-                                        ? 'Tutup menu'
+                                        ? t('Tutup menu')
                                         : open
-                                          ? 'Ciutkan menu'
-                                          : 'Sematkan menu'
+                                          ? t('Ciutkan menu')
+                                          : t('Sematkan menu')
                                 }
                                 aria-expanded={isMobile || open}
                                 onClick={() => {

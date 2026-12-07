@@ -4,6 +4,7 @@ import {
     useFormValidation,
 } from '@operations-metta/ui/form-feedback';
 import type { FormFeedback } from '@operations-metta/ui/form-feedback';
+import { useT } from '@operations-metta/ui/i18n';
 import { cn } from '@operations-metta/ui/utils';
 import { useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
@@ -22,7 +23,7 @@ export function FormErrorHeader({
     errorActions,
     errors,
     message,
-    operation = 'Perubahan belum disimpan',
+    operation,
     scopeRef,
 }: {
     actions?: FormFeedback['actions'];
@@ -33,6 +34,8 @@ export function FormErrorHeader({
     operation?: string;
     scopeRef?: RefObject<HTMLElement | null>;
 }) {
+    const t = useT();
+    const resolvedOperation = operation ?? t('Perubahan belum disimpan');
     const ownScope = useRef<HTMLElement>(null);
     const openRecord = useOpenRecord();
     const feedback = useMemo(() => {
@@ -55,17 +58,26 @@ export function FormErrorHeader({
         return message ||
             Object.values(errors ?? {}).some((value) => value.length)
             ? createSaveFeedback({
-                  operation,
+                  operation: resolvedOperation,
                   message:
                       message ||
                       generalMessage ||
-                      'Periksa isian yang ditandai sebelum melanjutkan.',
+                      t('Periksa isian yang ditandai sebelum melanjutkan.'),
                   errors: fieldErrors,
                   code: errors?.version ? 'stale_version' : null,
                   actions: shownActions.length ? shownActions : undefined,
+                  t,
               })
             : null;
-    }, [actions, errorActions, errors, message, openRecord, operation]);
+    }, [
+        actions,
+        errorActions,
+        errors,
+        message,
+        openRecord,
+        resolvedOperation,
+        t,
+    ]);
 
     const clientFeedback = useFormValidation(scopeRef ?? ownScope);
     const messages = useMemo(

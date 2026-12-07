@@ -2,6 +2,7 @@ import { Maximize2 } from 'lucide-react';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import type { DocumentLinePortal } from '../document-line-context';
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { ActionButton } from './action-button';
 import { Button } from './button';
@@ -103,6 +104,7 @@ export function DocumentLines<T, U = never>({
     getRowKey,
     ...tableProps
 }: DocumentLinesProps<T, U>) {
+    const t = useT();
     const [focused, setFocused] = React.useState(false);
     const [selecting, setSelecting] = React.useState(false);
     const addManyRef = React.useRef<HTMLButtonElement>(null);
@@ -299,7 +301,12 @@ export function DocumentLines<T, U = never>({
                         ref={addManyRef}
                         action="add-many"
                         disabled={disabled}
-                        title={`Pilih beberapa ${selectRecords.noun} sekaligus dari daftar`}
+                        title={t(
+                            'Pilih beberapa {noun} sekaligus dari daftar',
+                            {
+                                noun: selectRecords.noun,
+                            },
+                        )}
                         onClick={() => setSelecting(true)}
                     />
                 )}
@@ -321,8 +328,8 @@ export function DocumentLines<T, U = never>({
                         size="icon-sm"
                         className="ms-auto"
                         data-document-focus-trigger
-                        aria-label={`Buka mode fokus ${title}`}
-                        title="Mode fokus"
+                        aria-label={t('Buka mode fokus {title}', { title })}
+                        title={t('Mode fokus')}
                         onClick={() => changeFocused(true)}
                     >
                         <Maximize2 aria-hidden="true" />

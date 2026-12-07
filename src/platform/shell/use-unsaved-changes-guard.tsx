@@ -1,3 +1,4 @@
+import { useT } from '@operations-metta/ui/i18n';
 import { useConfirmation } from '@operations-metta/ui/use-confirmation';
 import { discardChangesConfirmation } from '@operations-metta/ui/use-record-transition';
 import { useBlocker } from '@tanstack/react-router';
@@ -12,10 +13,16 @@ export function useUnsavedChangesGuard(
     dirty: boolean,
     onDiscardInPlace: () => void,
 ): ReactNode {
+    const t = useT();
     const { confirm, confirmation } = useConfirmation();
     useBlocker({
         shouldBlockFn: async ({ current, next }) => {
-            const discard = await confirm(discardChangesConfirmation);
+            const discard = await confirm({
+                ...discardChangesConfirmation,
+                title: t(discardChangesConfirmation.title),
+                description: t(discardChangesConfirmation.description),
+                confirmLabel: t(discardChangesConfirmation.confirmLabel),
+            });
             if (discard && current.pathname === next.pathname)
                 onDiscardInPlace();
             return !discard;

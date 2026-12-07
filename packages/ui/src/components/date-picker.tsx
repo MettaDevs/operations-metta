@@ -1,7 +1,7 @@
 import { CalendarIcon, ChevronDownIcon } from 'lucide-react';
 import * as React from 'react';
-import { id as indonesian } from 'react-day-picker/locale';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Button } from './button';
 import { Calendar } from './calendar';
@@ -203,6 +203,7 @@ export function DatePicker({
     onKeyDown,
     ...props
 }: DatePickerProps) {
+    const t = useT();
     const [internalValue, setInternalValue] = React.useState(defaultValue);
     const committed = value ?? internalValue;
     const [draft, setDraft] = React.useState({
@@ -231,10 +232,12 @@ export function DatePicker({
     React.useLayoutEffect(() => {
         inputRef.current?.setCustomValidity(
             invalid
-                ? 'Masukkan tanggal yang valid (dd/mm/yyyy) dalam rentang yang diizinkan.'
+                ? t(
+                      'Masukkan tanggal yang valid (dd/mm/yyyy) dalam rentang yang diizinkan.',
+                  )
                 : '',
         );
-    }, [invalid]);
+    }, [invalid, t]);
 
     return (
         <Popover open={open && !disabled && !readOnly} onOpenChange={setOpen}>
@@ -249,8 +252,8 @@ export function DatePicker({
                         ref={inputRef}
                         type="text"
                         inputMode="numeric"
-                        placeholder="dd/mm/yyyy"
-                        focusedPlaceholder="dd/mm/yyyy"
+                        placeholder={t('dd/mm/yyyy')}
+                        focusedPlaceholder={t('dd/mm/yyyy')}
                         autoComplete="off"
                         disabled={disabled}
                         readOnly={readOnly}
@@ -349,7 +352,13 @@ export function DatePicker({
                             size="icon-sm"
                             className="absolute end-1 top-1/2 -translate-y-1/2"
                             disabled={disabled || readOnly}
-                            aria-label={`Pilih tanggal${props.label ? `: ${props.label}` : ''}`}
+                            aria-label={
+                                props.label
+                                    ? t('Pilih tanggal: {label}', {
+                                          label: props.label,
+                                      })
+                                    : t('Pilih tanggal')
+                            }
                         >
                             <CalendarIcon aria-hidden="true" />
                         </Button>
@@ -364,7 +373,6 @@ export function DatePicker({
                 <Calendar
                     mode="single"
                     captionLayout="dropdown"
-                    locale={indonesian}
                     selected={selected}
                     defaultMonth={selected}
                     autoFocus

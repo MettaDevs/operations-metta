@@ -26,8 +26,13 @@ export async function updatePreference(
         validation({ value: 'Pilih salah satu pilihan yang tersedia.' });
     const row = await db.one(
         z.object({ preferences: preferencesSchema }),
-        `update users set preferences = preferences || jsonb_build_object($2::text, $3::text)
-         where id = $1 returning preferences`,
+        preference.data === 'language'
+            ? `update users
+               set preferences = preferences || jsonb_build_object($2::text, $3::text),
+                   language = nullif($3::text, 'inherit')
+               where id = $1 returning preferences`
+            : `update users set preferences = preferences || jsonb_build_object($2::text, $3::text)
+               where id = $1 returning preferences`,
         [user.id, preference.data, body.data.value],
     );
     if (!row) abort(404, 'Akun ini tidak ditemukan.');

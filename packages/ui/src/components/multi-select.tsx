@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import {
     Combobox,
@@ -62,9 +63,9 @@ function MultiSelect({
     onValueChange,
     label,
     ariaLabel,
-    placeholder = 'Select items',
-    searchPlaceholder = 'Search...',
-    emptyMessage = 'No items found.',
+    placeholder,
+    searchPlaceholder,
+    emptyMessage,
     className,
     portalContainer,
     incremental,
@@ -73,6 +74,10 @@ function MultiSelect({
     onSearchChange,
     searchValue,
 }: MultiSelectProps) {
+    const t = useT();
+    const resolvedPlaceholder = placeholder ?? t('Select items');
+    const resolvedSearchPlaceholder = searchPlaceholder ?? t('Search...');
+    const resolvedEmptyMessage = emptyMessage ?? t('No items found.');
     const normalized = React.useMemo<NormalizedItem[]>(
         () =>
             items.map((item) =>
@@ -148,7 +153,9 @@ function MultiSelect({
                         className,
                     )}
                 >
-                    <ComboboxValue placeholder={label ? '' : placeholder}>
+                    <ComboboxValue
+                        placeholder={label ? '' : resolvedPlaceholder}
+                    >
                         {(values: NormalizedItem[] | null) => (
                             <span className="min-w-0 flex-1 truncate">
                                 {[
@@ -156,11 +163,14 @@ function MultiSelect({
                                         ?.map((item) => item.label)
                                         .join(', '),
                                     unknownSelected.length
-                                        ? `${unknownSelected.length} pilihan tersimpan`
+                                        ? t('{count} pilihan tersimpan', {
+                                              count: unknownSelected.length,
+                                          })
                                         : '',
                                 ]
                                     .filter(Boolean)
-                                    .join(', ') || (label ? '' : placeholder)}
+                                    .join(', ') ||
+                                    (label ? '' : resolvedPlaceholder)}
                             </span>
                         )}
                     </ComboboxValue>
@@ -182,14 +192,14 @@ function MultiSelect({
             </div>
             <ComboboxContent container={portalContainer}>
                 <ComboboxInput
-                    placeholder={searchPlaceholder}
+                    placeholder={resolvedSearchPlaceholder}
                     showSearchIcon
                     showTrigger={false}
                 />
                 <ComboboxEmpty>
                     {incremental?.loading
-                        ? 'Memuat pilihan…'
-                        : incremental?.error || emptyMessage}
+                        ? t('Memuat pilihan…')
+                        : incremental?.error || resolvedEmptyMessage}
                 </ComboboxEmpty>
                 <ComboboxList>
                     <ComboboxCollection>

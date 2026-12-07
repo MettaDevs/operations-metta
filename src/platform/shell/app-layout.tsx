@@ -1,8 +1,10 @@
+import { I18nProvider } from '@operations-metta/ui/i18n';
 import { SidebarInset, SidebarProvider } from '@operations-metta/ui/sidebar';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Outlet, useLocation, useMatches } from '@tanstack/react-router';
 import { Fragment, useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { coreLocaleCatalogs } from '../i18n/index.ts';
 import { shellQuery } from './api.ts';
 import { AppSidebar } from './app-sidebar.tsx';
 import { AppSidebarHeader } from './app-sidebar-header.tsx';
@@ -99,6 +101,7 @@ function ShellAppLayout(): ReactNode {
     const preferences = shell.auth.user.preferences;
     useEffect(() => {
         const root = document.documentElement;
+        root.lang = shell.locale.language;
         const entries = Object.entries(preferences);
         const attribute = (key: string) => `data-${key.replaceAll('_', '-')}`;
         for (const [key, value] of entries)
@@ -106,7 +109,7 @@ function ShellAppLayout(): ReactNode {
         return () => {
             for (const [key] of entries) root.removeAttribute(attribute(key));
         };
-    }, [preferences]);
+    }, [preferences, shell.locale.language]);
     // Data dan draft konteks lama tidak boleh tertinggal ketika workspace berganti.
     const scope = JSON.stringify([
         shell.auth.user.id,
@@ -116,65 +119,72 @@ function ShellAppLayout(): ReactNode {
     ]);
 
     return (
-        <PageOverlaysProvider resetKey={`${scope}:${pathname}`}>
-            <SidebarProvider
-                defaultOpen={defaultOpen}
-                className="h-svh min-h-0 min-w-[320px] overflow-hidden"
-                style={sidebarStyle}
-            >
-                <AppSidebar
-                    navigation={shell.navigation}
-                    uninstalledApps={shell.uninstalled_apps}
-                    activeAreaId={areaId}
+        <I18nProvider
+            language={shell.locale.language}
+            formatRegion={shell.locale.format_region}
+            catalogs={coreLocaleCatalogs}
+        >
+            <PageOverlaysProvider resetKey={`${scope}:${pathname}`}>
+                <SidebarProvider
+                    defaultOpen={defaultOpen}
+                    className="h-svh min-h-0 min-w-[320px] overflow-hidden"
                     style={sidebarStyle}
-                />
-                <SidebarInset className="h-svh min-w-0 overflow-hidden bg-surface-shell p-2">
-                    <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-2xl border bg-background shadow-sm">
-                        <AppSidebarHeader
-                            shell={shell}
-                            isScrolled={isScrolled}
-                            copilotOpen={copilotOpen}
-                            onToggleCopilot={() =>
-                                setCopilotOpen((open) => !open)
-                            }
-                        />
-                        <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-                            <div
-                                data-shell-content=""
-                                className="@container/shell-content relative isolate min-h-0 min-w-0 flex-1 overflow-hidden"
-                            >
+                >
+                    <AppSidebar
+                        navigation={shell.navigation}
+                        uninstalledApps={shell.uninstalled_apps}
+                        activeAreaId={areaId}
+                        style={sidebarStyle}
+                    />
+                    <SidebarInset className="h-svh min-w-0 overflow-hidden bg-surface-shell p-2">
+                        <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-2xl border bg-background shadow-sm">
+                            <AppSidebarHeader
+                                shell={shell}
+                                isScrolled={isScrolled}
+                                copilotOpen={copilotOpen}
+                                onToggleCopilot={() =>
+                                    setCopilotOpen((open) => !open)
+                                }
+                            />
+                            <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
                                 <div
-                                    data-shell-page-content=""
-                                    scroll-region=""
-                                    className="relative isolate z-0 h-full min-h-0 min-w-0 overflow-auto bg-surface-shell has-[[data-layout=full-height]]:overflow-hidden"
-                                    onScroll={(event) =>
-                                        setIsScrolled(
-                                            event.currentTarget.scrollTop > 8,
-                                        )
-                                    }
+                                    data-shell-content=""
+                                    className="@container/shell-content relative isolate min-h-0 min-w-0 flex-1 overflow-hidden"
                                 >
-                                    <Fragment key={scope}>
-                                        <RecordDialogs>
-                                            <Outlet />
-                                        </RecordDialogs>
-                                        <PageOverlayDialogs />
-                                    </Fragment>
+                                    <div
+                                        data-shell-page-content=""
+                                        scroll-region=""
+                                        className="relative isolate z-0 h-full min-h-0 min-w-0 overflow-auto bg-surface-shell has-[[data-layout=full-height]]:overflow-hidden"
+                                        onScroll={(event) =>
+                                            setIsScrolled(
+                                                event.currentTarget.scrollTop >
+                                                    8,
+                                            )
+                                        }
+                                    >
+                                        <Fragment key={scope}>
+                                            <RecordDialogs>
+                                                <Outlet />
+                                            </RecordDialogs>
+                                            <PageOverlayDialogs />
+                                        </Fragment>
+                                    </div>
+                                    <div
+                                        data-shell-overlay-host=""
+                                        className="pointer-events-none absolute inset-0 z-10"
+                                    />
                                 </div>
-                                <div
-                                    data-shell-overlay-host=""
-                                    className="pointer-events-none absolute inset-0 z-10"
+                                <CopilotPane
+                                    shell={shell}
+                                    pathname={pathname}
+                                    open={copilotOpen}
+                                    onClose={() => setCopilotOpen(false)}
                                 />
                             </div>
-                            <CopilotPane
-                                shell={shell}
-                                pathname={pathname}
-                                open={copilotOpen}
-                                onClose={() => setCopilotOpen(false)}
-                            />
                         </div>
-                    </div>
-                </SidebarInset>
-            </SidebarProvider>
-        </PageOverlaysProvider>
+                    </SidebarInset>
+                </SidebarProvider>
+            </PageOverlaysProvider>
+        </I18nProvider>
     );
 }

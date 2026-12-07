@@ -4,6 +4,7 @@ import {
     useDocumentLineCell,
 } from '../document-line-context';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import {
     Combobox,
@@ -61,11 +62,11 @@ function Select({
     onValueChange,
     label: providedLabel,
     required = false,
-    placeholder = 'Select an item',
-    searchPlaceholder = 'Search...',
+    placeholder,
+    searchPlaceholder,
     onSearchChange,
     searchValue,
-    emptyMessage = 'No items found.',
+    emptyMessage,
     ariaLabel,
     className,
     portalContainer,
@@ -74,6 +75,10 @@ function Select({
     visibleValues,
     knownValues,
 }: SelectProps) {
+    const t = useT();
+    const resolvedPlaceholder = placeholder ?? t('Select an item');
+    const resolvedSearchPlaceholder = searchPlaceholder ?? t('Search...');
+    const resolvedEmptyMessage = emptyMessage ?? t('No items found.');
     const cell = useDocumentLineCell();
     const label = cell && cell.compact !== false ? undefined : providedLabel;
     const normalizedItems = items.map((item) =>
@@ -151,7 +156,9 @@ function Select({
                         className="min-w-0 flex-1 truncate"
                         title={selectedItem?.label}
                     >
-                        <ComboboxValue placeholder={label ? '' : placeholder} />
+                        <ComboboxValue
+                            placeholder={label ? '' : resolvedPlaceholder}
+                        />
                     </span>
                 </ComboboxTrigger>
                 {label && (
@@ -174,14 +181,14 @@ function Select({
             </div>
             <ComboboxContent container={portalContainer}>
                 <ComboboxInput
-                    placeholder={searchPlaceholder}
+                    placeholder={resolvedSearchPlaceholder}
                     showSearchIcon
                     showTrigger={false}
                 />
                 <ComboboxEmpty>
                     {incremental?.loading
-                        ? 'Memuat pilihan…'
-                        : incremental?.error || emptyMessage}
+                        ? t('Memuat pilihan…')
+                        : incremental?.error || resolvedEmptyMessage}
                 </ComboboxEmpty>
                 <ComboboxList>
                     <ComboboxCollection>

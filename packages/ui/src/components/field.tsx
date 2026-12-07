@@ -3,6 +3,7 @@ import type { VariantProps } from 'class-variance-authority';
 import { CircleAlert } from 'lucide-react';
 import { useMemo } from 'react';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Label } from './label';
 import { Separator } from './separator';
@@ -90,6 +91,8 @@ function FieldLegend({
     variant?: 'legend' | 'label';
     hint?: React.ReactNode;
 }) {
+    const t = useT();
+
     return (
         <legend
             data-slot="field-legend"
@@ -111,7 +114,7 @@ function FieldLegend({
                 `DynamicField`. Tetap tombol sungguhan supaya Tab dapat menjangkaunya. */}
                         <button
                             type="button"
-                            aria-label="Lihat penjelasan"
+                            aria-label={t('Lihat penjelasan')}
                             className="shrink-0 text-muted-foreground hover:text-foreground"
                         >
                             <CircleAlert className="size-4" />

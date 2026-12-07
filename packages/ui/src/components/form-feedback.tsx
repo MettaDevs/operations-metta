@@ -1,6 +1,8 @@
 import { ChevronDown, ChevronUp, CircleAlert, X } from 'lucide-react';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
+import { defaultTranslator, useI18n, useT } from '../i18n';
+import type { FormatRegion, TranslateFn } from '../i18n';
 
 import { Alert, AlertDescription, AlertTitle } from './alert';
 import { Button } from './button';
@@ -27,10 +29,15 @@ export type SaveFeedbackInput = {
     actions?: FormFeedback['actions'];
 };
 
+type FormFeedbackI18n = { t?: TranslateFn; region?: FormatRegion };
+
 /** Membaca validity tanpa menyalakan popup browser; pemanggil menampilkan hasil di header dan field. */
 export function getFormValidationErrors(
     scope: HTMLElement,
+    i18n: FormFeedbackI18n = {},
 ): Record<string, string[]> {
+    const t = i18n.t ?? defaultTranslator;
+    const region = i18n.region ?? 'id-ID';
     const errors: Record<string, string[]> = {};
     const controls = scope.querySelectorAll<
         HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
@@ -54,31 +61,47 @@ export function getFormValidationErrors(
         const label = (
             control.labels?.[0]?.textContent ||
             control.getAttribute('aria-label') ||
-            'Isian ini'
+            t('Isian ini')
         )
             .replace(/\*/g, '')
             .trim();
-        let message = `${label}: periksa nilai dan format isian.`;
+        let message = t('{label}: periksa nilai dan format isian.', { label });
 
         if (control.validity.customError) {
             message = control.validationMessage;
         } else if (control.validity.valueMissing) {
-            message = `Isi ${label.toLocaleLowerCase('id-ID')} sebelum melanjutkan.`;
+            message = t('Isi {field} sebelum melanjutkan.', {
+                field: label.toLocaleLowerCase(region),
+            });
         } else if (
             control.validity.typeMismatch &&
             control.getAttribute('type') === 'email'
         ) {
-            message = 'Isi alamat email yang lengkap, termasuk @ dan domain.';
+            message = t(
+                'Isi alamat email yang lengkap, termasuk @ dan domain.',
+            );
         } else if (control.validity.badInput) {
-            message = `${label}: gunakan angka yang valid.`;
+            message = t('{label}: gunakan angka yang valid.', { label });
         } else if (control.validity.rangeUnderflow) {
-            message = `${label}: isi nilai minimal ${control.getAttribute('min')}.`;
+            message = t('{label}: isi nilai minimal {min}.', {
+                label,
+                min: control.getAttribute('min') ?? '',
+            });
         } else if (control.validity.rangeOverflow) {
-            message = `${label}: isi nilai maksimal ${control.getAttribute('max')}.`;
+            message = t('{label}: isi nilai maksimal {max}.', {
+                label,
+                max: control.getAttribute('max') ?? '',
+            });
         } else if (control.validity.stepMismatch) {
-            message = `${label}: gunakan kelipatan ${control.getAttribute('step') || 'yang diizinkan'}.`;
+            message = t('{label}: gunakan kelipatan {step}.', {
+                label,
+                step: control.getAttribute('step') || t('yang diizinkan'),
+            });
         } else if (control.validity.tooLong) {
-            message = `${label}: gunakan paling banyak ${control.getAttribute('maxlength')} karakter.`;
+            message = t('{label}: gunakan paling banyak {max} karakter.', {
+                label,
+                max: control.getAttribute('maxlength') ?? '',
+            });
         }
 
         errors[field] = [...(errors[field] ?? []), message];
@@ -90,8 +113,9 @@ export function getFormValidationErrors(
 export function validateFormSubmission(
     scope: HTMLElement,
     event: Pick<Event, 'preventDefault' | 'stopImmediatePropagation'>,
+    i18n: FormFeedbackI18n = {},
 ) {
-    const errors = getFormValidationErrors(scope);
+    const errors = getFormValidationErrors(scope, i18n);
 
     if (Object.keys(errors).length) {
         event.preventDefault();
@@ -105,6 +129,7 @@ export function useFormValidation(
     scopeRef: React.RefObject<HTMLElement | null>,
     scopeKey: string | number | null = null,
 ) {
+    const { t, formatRegion } = useI18n();
     const [state, setState] = React.useState<{
         key: string | number | null;
         signature: string;
@@ -147,10 +172,12 @@ export function useFormValidation(
                           signature,
                           feedback: {
                               ...createSaveFeedback({
-                                  operation:
+                                  operation: t(
                                       'Periksa isian sebelum melanjutkan',
-                                  message: 'Perbaiki isian yang ditandai.',
+                                  ),
+                                  message: t('Perbaiki isian yang ditandai.'),
                                   errors,
+                                  t,
                               }),
                               focusSummary: focus,
                           },
@@ -158,7 +185,13 @@ export function useFormValidation(
             );
         };
         const submit = (event: Event) =>
-            show(validateFormSubmission(form, event), true);
+            show(
+                validateFormSubmission(form, event, {
+                    t,
+                    region: formatRegion,
+                }),
+                true,
+            );
         const revalidate = () => {
             if (!active) {
                 return;
@@ -166,7 +199,10 @@ export function useFormValidation(
 
             cancelAnimationFrame(frame);
             frame = requestAnimationFrame(() =>
-                show(getFormValidationErrors(form), false),
+                show(
+                    getFormValidationErrors(form, { t, region: formatRegion }),
+                    false,
+                ),
             );
         };
         form.addEventListener('submit', submit, true);
@@ -200,7 +236,10 @@ export function useFormValidation(
 }
 
 /** Pemanggil menyediakan fakta dan tindakan domain; SDK hanya menyeragamkan penyajiannya. */
-export function createSaveFeedback(input: SaveFeedbackInput): FormFeedback {
+export function createSaveFeedback(
+    input: SaveFeedbackInput & { t?: TranslateFn },
+): FormFeedback {
+    const t = input.t ?? defaultTranslator;
     const issues = Object.entries(input.errors ?? {}).flatMap(
         ([field, value]) =>
             (Array.isArray(value) ? value : [value])
@@ -220,49 +259,54 @@ export function createSaveFeedback(input: SaveFeedbackInput): FormFeedback {
                 input.details?.trim() ||
                 [
                     input.operation,
-                    `Status HTTP: ${input.status}`,
-                    input.code ? `Kode: ${input.code}` : '',
+                    t('Status HTTP: {status}', { status: input.status }),
+                    input.code ? t('Kode: {code}', { code: input.code }) : '',
                 ]
                     .filter(Boolean)
                     .join('\n'),
-            message:
+            message: t(
                 'Terjadi gangguan sistem. Isian masih tersedia di form. Salin detail bantuan untuk pengelola aplikasi agar penyebabnya dapat diperiksa.',
+            ),
         };
     }
 
     if (input.code === 'stale_version') {
         return {
             ...common,
-            title: 'Data sudah berubah sejak dibuka',
-            message:
+            title: t('Data sudah berubah sejak dibuka'),
+            message: t(
                 'Perubahan kamu belum tersimpan. Tinjau data terbaru sebelum menyimpan lagi. Isianmu tetap tersedia; jangan muat ulang sebelum mengamankan perubahanmu.',
+            ),
         };
     }
 
     if (input.status === 401 || input.status === 419) {
         return {
             ...common,
-            title: 'Sesi login sudah berakhir',
-            message:
+            title: t('Sesi login sudah berakhir'),
+            message: t(
                 'Masuk kembali sebelum melanjutkan. Isian masih ada selama form terbuka. Amankan isian sebelum berpindah atau memuat ulang halaman.',
+            ),
         };
     }
 
     if (input.status === 403) {
         return {
             ...common,
-            title: 'Kamu belum memiliki akses untuk tindakan ini',
-            message:
+            title: t('Kamu belum memiliki akses untuk tindakan ini'),
+            message: t(
                 'Minta pengelola akun memeriksa aksesmu. Mengulang tindakan yang sama tidak mengubah hak akses. Isian tetap tersedia di form.',
+            ),
         };
     }
 
     if (input.status === 413) {
         return {
             ...common,
-            title: 'Berkas melebihi batas upload',
-            message:
+            title: t('Berkas melebihi batas upload'),
+            message: t(
                 'Pilih berkas yang lebih kecil sesuai batas upload pada form, lalu upload kembali.',
+            ),
             issues,
         };
     }
@@ -270,9 +314,10 @@ export function createSaveFeedback(input: SaveFeedbackInput): FormFeedback {
     if (input.status === 415) {
         return {
             ...common,
-            title: 'Format berkas belum didukung',
-            message:
+            title: t('Format berkas belum didukung'),
+            message: t(
                 'Pilih berkas dengan format yang diizinkan pada form, lalu upload kembali.',
+            ),
             issues,
         };
     }
@@ -280,10 +325,14 @@ export function createSaveFeedback(input: SaveFeedbackInput): FormFeedback {
     return {
         ...common,
         title: issues.length
-            ? `Periksa ${new Set(issues.map((issue) => issue.field)).size} isian yang perlu diperbaiki`
+            ? t('Periksa {count} isian yang perlu diperbaiki', {
+                  count: new Set(issues.map((issue) => issue.field)).size,
+              })
             : input.operation.replace(/[.!?]+$/, ''),
         message: issues.length
-            ? 'Periksa isian yang ditandai, lalu ulangi tindakan ini setelah diperbaiki.'
+            ? t(
+                  'Periksa isian yang ditandai, lalu ulangi tindakan ini setelah diperbaiki.',
+              )
             : input.message || input.operation,
         issues,
     };
@@ -691,6 +740,7 @@ function FormErrorNotice({
     feedback: FormFeedback;
     onFocusField?: (field: string) => void;
 }) {
+    const t = useT();
     const bodyId = React.useId();
     const [display, setDisplay] = React.useState<{
         feedback: FormFeedback;
@@ -710,7 +760,7 @@ function FormErrorNotice({
                 className="self-start text-muted-foreground"
                 onClick={() => setDisplay({ feedback, mode: 'expanded' })}
             >
-                Tampilkan pesan: {feedback.title}
+                {t('Tampilkan pesan: {title}', { title: feedback.title })}
             </Button>
         );
     }
@@ -726,13 +776,13 @@ function FormErrorNotice({
                     size="icon-sm"
                     aria-label={
                         mode === 'expanded'
-                            ? 'Ringkas pesan'
-                            : 'Tampilkan rincian pesan'
+                            ? t('Ringkas pesan')
+                            : t('Tampilkan rincian pesan')
                     }
                     title={
                         mode === 'expanded'
-                            ? 'Ringkas pesan'
-                            : 'Tampilkan rincian pesan'
+                            ? t('Ringkas pesan')
+                            : t('Tampilkan rincian pesan')
                     }
                     aria-expanded={mode === 'expanded'}
                     aria-controls={bodyId}
@@ -754,8 +804,8 @@ function FormErrorNotice({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Sembunyikan pesan"
-                    title="Sembunyikan pesan"
+                    aria-label={t('Sembunyikan pesan')}
+                    title={t('Sembunyikan pesan')}
                     onClick={() => setDisplay({ feedback, mode: 'dismissed' })}
                 >
                     <X aria-hidden="true" />
@@ -808,7 +858,7 @@ function FormErrorNotice({
                                 text={feedback.details}
                                 onError={() => setManualCopy(feedback)}
                             >
-                                Salin detail bantuan
+                                {t('Salin detail bantuan')}
                             </CopyButton>
                         )}
                     </div>
@@ -816,11 +866,12 @@ function FormErrorNotice({
                 {manualCopy === feedback && (
                     <div className="flex w-full flex-col gap-2">
                         <p role="status">
-                            Belum dapat disalin otomatis. Pilih teks berikut dan
-                            salin secara manual.
+                            {t(
+                                'Belum dapat disalin otomatis. Pilih teks berikut dan salin secara manual.',
+                            )}
                         </p>
                         <Textarea
-                            label="Detail bantuan untuk disalin"
+                            label={t('Detail bantuan untuk disalin')}
                             readOnly
                             value={feedback.details}
                             rows={4}

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useT } from '../i18n';
 import { DataTable } from './data-table';
 import type { DataTableColumn } from './data-table';
 import {
@@ -54,6 +55,7 @@ export function SelectRecordsDialog<T>({
     onConfirm,
     onClose,
 }: SelectRecordsDialogProps<T>) {
+    const t = useT();
     const [search, setSearch] = React.useState('');
     // Urutan Map adalah urutan dicentang. Record yang tersembunyi karena pencarian berganti tetap terpilih.
     const [chosen, setChosen] = React.useState<ReadonlyMap<string, T>>(
@@ -197,9 +199,12 @@ export function SelectRecordsDialog<T>({
                 }}
             >
                 <DialogHeader>
-                    <DialogTitle>{`Pilih ${noun}`}</DialogTitle>
+                    <DialogTitle>{t('Pilih {noun}', { noun })}</DialogTitle>
                     <DialogDescription>
-                        {`Centang beberapa ${noun}, lalu pilih Tambah. Setiap ${noun} menjadi satu baris baru.`}
+                        {t(
+                            'Centang beberapa {noun}, lalu pilih Tambah. Setiap {noun} menjadi satu baris baru.',
+                            { noun },
+                        )}
                     </DialogDescription>
                 </DialogHeader>
                 <DialogBody className="flex min-h-0 flex-col">
@@ -209,7 +214,7 @@ export function SelectRecordsDialog<T>({
                     >
                         <Input
                             ref={searchRef}
-                            label={`Cari ${noun}`}
+                            label={t('Cari {noun}', { noun })}
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
                         />
@@ -231,7 +236,9 @@ export function SelectRecordsDialog<T>({
                                 activeRowKey={activeKey}
                                 incremental={list}
                                 scrollMode="viewport"
-                                emptyMessage={`${noun[0]?.toUpperCase() ?? ''}${noun.slice(1)} tidak ditemukan.`}
+                                emptyMessage={t('{noun} tidak ditemukan.', {
+                                    noun: `${noun[0]?.toUpperCase() ?? ''}${noun.slice(1)}`,
+                                })}
                             />
                         </div>
                     </div>
@@ -242,16 +249,22 @@ export function SelectRecordsDialog<T>({
                         className="me-auto text-sm text-muted-foreground"
                     >
                         {chosen.size > 0
-                            ? `${chosen.size} ${noun} dipilih`
-                            : `Belum ada ${noun} yang dipilih`}
+                            ? t('{count} {noun} dipilih', {
+                                  count: chosen.size,
+                                  noun,
+                              })
+                            : t('Belum ada {noun} yang dipilih', { noun })}
                     </p>
                     <DialogAction
                         disabled={chosen.size === 0}
                         onClick={() => confirm()}
                     >
                         {chosen.size > 0
-                            ? `Tambah ${chosen.size} ${noun}`
-                            : 'Tambah'}
+                            ? t('Tambah {count} {noun}', {
+                                  count: chosen.size,
+                                  noun,
+                              })
+                            : t('Tambah')}
                     </DialogAction>
                     <DialogCancel />
                 </DialogFooter>
