@@ -84,7 +84,7 @@ function GroupCard({
     usePageDialogRecord({
         recordTitle: group
             ? `${group.code} ${group.name}`
-            : 'Kelompok tindakan baru',
+            : 'Kelompok jasa baru',
         editing,
         dirty,
     });
@@ -106,18 +106,13 @@ function GroupCard({
                   })
                 : await api.healthcareProcedureGroupCreate({ body });
             toast.success(
-                group
-                    ? 'Kelompok tindakan diperbarui.'
-                    : 'Kelompok tindakan dibuat.',
+                group ? 'Kelompok jasa diperbarui.' : 'Kelompok jasa dibuat.',
             );
             onSaved(saved.data);
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
-            else
-                setMessage(
-                    errorText(caught, 'Kelompok tindakan belum disimpan.'),
-                );
+            else setMessage(errorText(caught, 'Kelompok jasa belum disimpan.'));
         } finally {
             setBusy(false);
         }
@@ -128,7 +123,7 @@ function GroupCard({
             !(await confirm({
                 title: `Delete kelompok ${group.name}?`,
                 description:
-                    'Kelompok ini tidak bisa dipilih lagi untuk tindakan dan kategori tindakan.',
+                    'Kelompok ini tidak bisa dipilih lagi untuk jasa dan kategori jasa.',
                 confirmLabel: 'Delete',
                 destructive: true,
             }))
@@ -143,15 +138,12 @@ function GroupCard({
                 params: { id: group.id },
                 body: { version: group.version },
             });
-            toast.success('Kelompok tindakan dihapus.');
+            toast.success('Kelompok jasa dihapus.');
             onClose();
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
-            else
-                setMessage(
-                    errorText(caught, 'Kelompok tindakan belum dihapus.'),
-                );
+            else setMessage(errorText(caught, 'Kelompok jasa belum dihapus.'));
         } finally {
             setBusy(false);
         }
@@ -206,8 +198,8 @@ function GroupCard({
                 message={message}
                 operation={
                     lastAction === 'delete'
-                        ? 'Kelompok tindakan belum dihapus'
-                        : 'Kelompok tindakan belum disimpan'
+                        ? 'Kelompok jasa belum dihapus'
+                        : 'Kelompok jasa belum disimpan'
                 }
             />
             <PageDialogBody className="py-3">
@@ -368,12 +360,12 @@ function ProcedureGroupsPage(): ReactNode {
             <ListPageLayout
                 header={
                     <RecordActionBar
-                        title="Kelompok tindakan"
+                        title="Kelompok jasa"
                         search={{
                             value: search.q ?? '',
                             onValueChange: (q) =>
                                 changeSearch({ q: q || undefined }),
-                            label: 'Cari kelompok tindakan',
+                            label: 'Cari kelompok jasa',
                             placeholder: 'Cari kode atau nama...',
                         }}
                         filter={{
@@ -457,8 +449,8 @@ function ProcedureGroupsPage(): ReactNode {
                     incremental={list}
                     emptyMessage={
                         canManage
-                            ? 'Belum ada kelompok tindakan yang cocok. Pilih Baru untuk menambahkan.'
-                            : 'Belum ada kelompok tindakan yang cocok.'
+                            ? 'Belum ada kelompok jasa yang cocok. Pilih Baru untuk menambahkan.'
+                            : 'Belum ada kelompok jasa yang cocok.'
                     }
                     columns={[
                         {
@@ -527,7 +519,7 @@ function ProcedureGroupsPage(): ReactNode {
                         if (!next) setOpen(null);
                     }}
                 >
-                    <PageDialogContent title="Kelompok tindakan">
+                    <PageDialogContent title="Kelompok jasa">
                         <GroupCard
                             key={
                                 open === 'new'
@@ -555,7 +547,7 @@ function ProcedureGroupsPage(): ReactNode {
 export const page = definePage({
     path: '/healthcare/clinical/procedure-groups',
     layout: 'app',
-    title: 'Kelompok tindakan',
+    title: 'Kelompok jasa',
     validateSearch: searchSchema,
     component: ProcedureGroupsPage,
 });

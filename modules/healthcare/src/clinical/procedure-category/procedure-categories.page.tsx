@@ -74,7 +74,7 @@ function CategoryCard({
     usePageDialogRecord({
         recordTitle: category
             ? `${category.code} ${category.name}`
-            : 'Kategori tindakan baru',
+            : 'Kategori jasa baru',
         editing,
         dirty,
     });
@@ -98,17 +98,14 @@ function CategoryCard({
                 : await api.healthcareProcedureCategoryCreate({ body: form });
             toast.success(
                 category
-                    ? 'Kategori tindakan diperbarui.'
-                    : 'Kategori tindakan dibuat.',
+                    ? 'Kategori jasa diperbarui.'
+                    : 'Kategori jasa dibuat.',
             );
             onSaved(body.data);
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
-            else
-                setMessage(
-                    errorText(caught, 'Kategori tindakan belum disimpan.'),
-                );
+            else setMessage(errorText(caught, 'Kategori jasa belum disimpan.'));
         } finally {
             setBusy(false);
         }
@@ -118,8 +115,7 @@ function CategoryCard({
         if (
             !(await confirm({
                 title: `Delete kategori ${category.name}?`,
-                description:
-                    'Kategori ini tidak bisa dipilih lagi untuk tindakan.',
+                description: 'Kategori ini tidak bisa dipilih lagi untuk jasa.',
                 confirmLabel: 'Delete',
                 destructive: true,
             }))
@@ -134,15 +130,12 @@ function CategoryCard({
                 params: { id: category.id },
                 body: { version: category.version },
             });
-            toast.success('Kategori tindakan dihapus.');
+            toast.success('Kategori jasa dihapus.');
             onClose();
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
-            else
-                setMessage(
-                    errorText(caught, 'Kategori tindakan belum dihapus.'),
-                );
+            else setMessage(errorText(caught, 'Kategori jasa belum dihapus.'));
         } finally {
             setBusy(false);
         }
@@ -197,8 +190,8 @@ function CategoryCard({
                 message={message}
                 operation={
                     lastAction === 'delete'
-                        ? 'Kategori tindakan belum dihapus'
-                        : 'Kategori tindakan belum disimpan'
+                        ? 'Kategori jasa belum dihapus'
+                        : 'Kategori jasa belum disimpan'
                 }
             />
             <PageDialogBody className="py-3">
@@ -266,7 +259,7 @@ function CategoryCard({
                                 `${item.code} ${item.name}`
                             }
                             placeholder="Cari kelompok…"
-                            emptyMessage="Kelompok tidak ditemukan. Tambahkan di layar Kelompok tindakan."
+                            emptyMessage="Kelompok tidak ditemukan. Tambahkan di layar Kelompok jasa."
                             showDetails={false}
                             showFullList={false}
                             portalContainer={portalContainer}
@@ -343,7 +336,7 @@ function ProcedureCategoriesPage(): ReactNode {
             <ListPageLayout
                 header={
                     <RecordActionBar
-                        title="Kategori tindakan"
+                        title="Kategori jasa"
                         search={{
                             value: search.q ?? '',
                             onValueChange: (q) =>
@@ -351,7 +344,7 @@ function ProcedureCategoriesPage(): ReactNode {
                                     search: { q: q || undefined },
                                     replace: true,
                                 }),
-                            label: 'Cari kategori tindakan',
+                            label: 'Cari kategori jasa',
                             placeholder: 'Cari kode, nama, atau kelompok...',
                         }}
                     >
@@ -386,8 +379,8 @@ function ProcedureCategoriesPage(): ReactNode {
                     incremental={list}
                     emptyMessage={
                         canManage
-                            ? 'Belum ada kategori tindakan yang cocok. Pilih Baru untuk menambahkan.'
-                            : 'Belum ada kategori tindakan yang cocok.'
+                            ? 'Belum ada kategori jasa yang cocok. Pilih Baru untuk menambahkan.'
+                            : 'Belum ada kategori jasa yang cocok.'
                     }
                     columns={[
                         {
@@ -444,7 +437,7 @@ function ProcedureCategoriesPage(): ReactNode {
                         if (!next) setOpen(null);
                     }}
                 >
-                    <PageDialogContent title="Kategori tindakan">
+                    <PageDialogContent title="Kategori jasa">
                         <CategoryCard
                             key={
                                 open === 'new'
@@ -472,7 +465,7 @@ function ProcedureCategoriesPage(): ReactNode {
 export const page = definePage({
     path: '/healthcare/clinical/procedure-categories',
     layout: 'app',
-    title: 'Kategori tindakan',
+    title: 'Kategori jasa',
     validateSearch: searchSchema,
     component: ProcedureCategoriesPage,
 });

@@ -18,7 +18,7 @@ const registeredCatalogs: Catalog[] = [];
 
 /** Daftarkan kamus Inggris tambahan (mis. menu & error module) dari berkas proses `src/main.ts`. */
 export function registerLocaleCatalog(catalog: Catalog): void {
-    registeredCatalogs.push(catalog);
+    if (!registeredCatalogs.includes(catalog)) registeredCatalogs.push(catalog);
 }
 
 /** Daftar kamus bawaan Core + terregistrasi untuk dipasok ke `<I18nProvider>` di layar. */

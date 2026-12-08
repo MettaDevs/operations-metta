@@ -1,13 +1,7 @@
 import { ActionButton } from '@operations-metta/ui/action-button';
 import { Alert, AlertDescription } from '@operations-metta/ui/alert';
 import { Button } from '@operations-metta/ui/button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@operations-metta/ui/card';
-import { displayDate } from '@operations-metta/ui/date-picker';
+import { useT } from '@operations-metta/ui/i18n';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
 import { Select } from '@operations-metta/ui/select';
 import {
@@ -18,9 +12,10 @@ import {
 import { getRouteApi } from '@tanstack/react-router';
 import {
     CheckCircle2,
-    ChevronDown,
+    History,
     ListOrdered,
     Save,
+    ShieldCheck,
     Stethoscope,
     Volume2,
 } from 'lucide-react';
@@ -43,6 +38,10 @@ import {
     type ApiBody,
 } from '@core/platform/shell/index.ts';
 import {
+    LabOrderPanel,
+    LabToolbarButton,
+} from '../../laboratory/order/lab-order-panel.tsx';
+import {
     MedicalRecordPanels,
     type MedicalRecordDraft,
     type MedicalRecordMetadata,
@@ -55,18 +54,9 @@ import {
 } from '../medical-record/medical-record-sync.ts';
 import { DiagnosisPanels } from '../medical-record/diagnosis-panels.tsx';
 import { OrderPanels } from '../medical-record/order-panels.tsx';
-import { CpptPanel } from '../cppt/cppt-panel.tsx';
-import {
-    DischargePanel,
-    type ReferralRequest,
-} from '../discharge/discharge-panel.tsx';
-import {
-    ageText,
-    DestinationStatusText,
-    examinationNotFound,
-    Loading,
-    timeText,
-} from './queue-display.tsx';
+import type { ReferralRequest } from '../discharge/discharge-panel.tsx';
+import { ExaminationSidebar } from '../sidebar/examination-sidebar.tsx';
+import { examinationNotFound, Loading } from './queue-display.tsx';
 import { placeRoom, readPlace, rememberPlace } from './queue-place.ts';
 import {
     isDestinationStatus,
@@ -105,25 +95,6 @@ function readSidebarWidth(): number {
 
 type Entry = ApiBody<'healthcareExaminationShow'>['data'];
 type Errors = Record<string, string[]>;
-
-function Fact({
-    label,
-    children,
-}: {
-    label: string;
-    children: ReactNode;
-}): ReactNode {
-    return (
-        <div className="min-w-0">
-            <dt className="text-[11px] font-medium text-muted-foreground">
-                {label}
-            </dt>
-            <dd className="truncate text-xs text-foreground">
-                {children || '—'}
-            </dd>
-        </div>
-    );
-}
 
 function ExaminationPage(): ReactNode {
     const { token } = route.useParams();
@@ -235,13 +206,11 @@ function ExaminationRecord({
     carried: MedicalRecordDraft | null;
     setCarried: (draft: MedicalRecordDraft | null) => void;
 }): ReactNode {
+    const t = useT();
     const navigate = route.useNavigate();
     const queryClient = useQueryClient();
-    const patientMetadata = useQuery(
-        orpc.healthcarePatientMetadata.queryOptions({
-            select: (response) => response.body,
-        }),
-    );
+    const [cpptOpen, setCpptOpen] = useState(false);
+    const [labOpen, setLabOpen] = useState(false);
     const [draft, setDraft] = useState<MedicalRecordDraft>(
         carried ?? shown.data,
     );
@@ -640,11 +609,6 @@ function ExaminationRecord({
         }
     };
 
-    const gender = entry.gender
-        ? (patientMetadata.data?.reference_values.gender?.find(
-              (value) => value.code === entry.gender,
-          )?.name ?? entry.gender)
-        : null;
     const notice =
         recordLockedMessage(shown.context.status) ??
         (canManage
@@ -664,6 +628,34 @@ function ExaminationRecord({
                     <ListOrdered aria-hidden="true" />
                     Antrean poli
                 </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="command"
+                    onClick={() => setCpptOpen(true)}
+                >
+                    <History aria-hidden="true" />
+                    {t('Riwayat')}
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="command"
+                    onClick={() =>
+                        toast.info(
+                            t(
+                                'Integrasi BPJS i-Care belum dikonfigurasi untuk klinik ini.',
+                            ),
+                        )
+                    }
+                >
+                    <ShieldCheck aria-hidden="true" />
+                    {t('Icare')}
+                </Button>
+                <LabToolbarButton
+                    visitId={entry.visit_id}
+                    onClick={() => setLabOpen(true)}
+                />
                 {canCall && (
                     <Button
                         type="button"
@@ -780,124 +772,20 @@ function ExaminationRecord({
                         ref={splitContainerRef}
                         className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-0"
                     >
-                        <div className="min-w-0 space-y-3 lg:w-[var(--exam-sidebar-w,336px)] lg:shrink-0">
-                            <Card>
-                                <CardHeader className="pb-3">
-                                    <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-                                        <span className="rounded-md bg-muted px-2 py-0.5 text-sm font-bold text-foreground tabular-nums">
-                                            {entry.queue_code}
-                                        </span>
-                                        <span className="min-w-0 flex-1 truncate font-semibold">
-                                            {entry.patient_name}
-                                        </span>
-                                        <span className="text-xs">
-                                            <DestinationStatusText
-                                                status={entry.status}
-                                            />
-                                        </span>
-                                    </CardTitle>
-                                    <p className="text-xs text-muted-foreground">
-                                        {[
-                                            `NRM ${entry.patient_nrm}`,
-                                            gender,
-                                            ageText(entry),
-                                        ]
-                                            .filter(Boolean)
-                                            .join(' · ')}
-                                    </p>
-                                </CardHeader>
-                                <CardContent className="space-y-3 pt-0">
-                                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
-                                        <Fact label="Tipe pasien">
-                                            {entry.guarantor_name
-                                                ? `${entry.patient_type_name} · ${entry.guarantor_name}`
-                                                : entry.patient_type_name}
-                                        </Fact>
-                                        <Fact label="Poli">
-                                            {entry.room_name
-                                                ? `${entry.section_name} · ${entry.room_name}`
-                                                : entry.section_name}
-                                        </Fact>
-                                        <Fact label="Nakes">
-                                            {entry.practitioner_name}
-                                        </Fact>
-                                        <Fact label="Tanggal lahir">
-                                            {entry.birth_date &&
-                                                displayDate(entry.birth_date)}
-                                        </Fact>
-                                    </dl>
-                                    <details className="group border-t pt-2">
-                                        <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-muted-foreground hover:text-foreground">
-                                            <span>Detail kunjungan</span>
-                                            <ChevronDown
-                                                aria-hidden="true"
-                                                className="size-3.5 transition-transform group-open:rotate-180"
-                                            />
-                                        </summary>
-                                        <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
-                                            <Fact label="NoReg">
-                                                {entry.registration_number}
-                                            </Fact>
-                                            <Fact label="NoBukti">
-                                                {entry.examination_number}
-                                            </Fact>
-                                            <Fact label="Tanggal kunjungan">
-                                                {displayDate(entry.date)}{' '}
-                                                {timeText(entry.registered_at)}
-                                            </Fact>
-                                            <Fact label="Kunjungan">
-                                                {entry.visit_kind === 'lama'
-                                                    ? 'Lama'
-                                                    : 'Baru'}
-                                            </Fact>
-                                            {entry.cluster_code && (
-                                                <Fact label="Klaster / siklus hidup">
-                                                    {`${entry.cluster_code} ${entry.cluster_name ?? ''} · ${entry.life_cycle_name ?? ''}`}
-                                                </Fact>
-                                            )}
-                                            {entry.screening_category_name && (
-                                                <Fact label="Skrining">
-                                                    {
-                                                        entry.screening_category_name
-                                                    }
-                                                </Fact>
-                                            )}
-                                            {entry.referrer_section_name && (
-                                                <Fact label="Rujukan dari">
-                                                    {
-                                                        entry.referrer_section_name
-                                                    }
-                                                </Fact>
-                                            )}
-                                        </dl>
-                                    </details>
-                                </CardContent>
-                            </Card>
-                            {shown.data.discharge && (
-                                <DischargePanel
-                                    destinationId={entry.id}
-                                    visitDate={entry.date}
-                                    startedAt={entry.started_at}
-                                    finishedAt={entry.finished_at}
-                                    discharge={
-                                        draft.discharge ?? shown.data.discharge
-                                    }
-                                    setDischarge={(discharge) =>
-                                        setDraft((current) => ({
-                                            ...current,
-                                            discharge,
-                                        }))
-                                    }
-                                    metadata={recordMetadata}
-                                    errors={errors}
-                                    disabled={!editable || busy}
-                                    onRefer={editable ? refer : null}
-                                />
-                            )}
-                            {shown.context.panels.includes('cppt') && (
-                                <CpptPanel destinationId={entry.id} />
-                            )}
-                        </div>
+                        <ExaminationSidebar
+                            destinationId={entry.id}
+                            entry={entry}
+                            shown={shown}
+                            recordMetadata={recordMetadata}
+                            draft={draft}
+                            setDraft={setDraft}
+                            errors={errors}
+                            editable={editable}
+                            busy={busy}
+                            onRefer={editable ? refer : null}
+                            cpptOpen={cpptOpen}
+                            onCpptOpenChange={setCpptOpen}
+                        />
                         <div
                             role="separator"
                             tabIndex={0}
@@ -958,6 +846,17 @@ function ExaminationRecord({
                                     onSend={() => void send()}
                                 />
                             </fieldset>
+                            <LabOrderPanel
+                                visitId={entry.visit_id}
+                                sourceDestinationId={entry.id}
+                                requesterPractitionerId={
+                                    draft.anamnesis?.doctor_id ??
+                                    entry.practitioner_id
+                                }
+                                canOrder={editable && !busy}
+                                open={labOpen}
+                                onOpenChange={setLabOpen}
+                            />
                             {editable && (
                                 <Button
                                     type="button"

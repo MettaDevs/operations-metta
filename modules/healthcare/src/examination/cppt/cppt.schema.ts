@@ -91,3 +91,64 @@ export const visitHistoryRowSchema = z.object({
     doctor_name: text,
     diagnoses: text,
 });
+
+export const cpptEntriesQuerySchema = z.object({
+    q: z.string().max(200).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    per_page: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+export const cpptPopupEntrySchema = z.object({
+    id: z.string(),
+    destination_id: text,
+    examination_id: text,
+    source: z.string(),
+    source_kind: z.enum(['simpus', 'external']),
+    unit_name: z.string(),
+    registration_number: z.string(),
+    examination_number: text,
+    date_time: z.string(),
+    ppa_name: text,
+    doctor_name: text,
+    subjective: z.object({
+        chief_complaint: text,
+        additional_complaint: text,
+        history_none: z.boolean().nullable(),
+        present_history: text,
+        past_history: text,
+        family_history: text,
+    }),
+    objective: z.object({
+        consciousness: text,
+        systolic: number,
+        diastolic: number,
+        height: number,
+        weight: number,
+        waist_circumference: number,
+        pulse_rate: number,
+        respiratory_rate: number,
+        oxygen_saturation: number,
+        temperature: number,
+        pain_scale: number,
+    }),
+    assessment: z.object({
+        text: text,
+        diagnoses: cpptSchema.shape.assessment,
+    }),
+    plan: z.object({
+        drug_therapy: text,
+        non_drug_therapy: text,
+        procedures: cpptSchema.shape.plan.shape.procedures,
+        prescriptions: cpptSchema.shape.plan.shape.prescriptions,
+    }),
+});
+export type CpptPopupEntry = z.infer<typeof cpptPopupEntrySchema>;
+
+export const cpptPopupResponseSchema = z.object({
+    data: z.array(cpptPopupEntrySchema),
+    total: z.number().int(),
+    page: z.number().int(),
+    per_page: z.number().int(),
+    total_pages: z.number().int(),
+});
+export type CpptPopupResponse = z.infer<typeof cpptPopupResponseSchema>;

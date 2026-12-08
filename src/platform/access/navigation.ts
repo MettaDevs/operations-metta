@@ -37,6 +37,7 @@ export const navigationGroupSchema = z.object({
             href: z.string(),
             section: z.string().optional(),
             permission: z.string().optional(),
+            keywords: z.array(z.string()).optional(),
         }),
     ),
 });
@@ -732,6 +733,7 @@ export type NavigationItem = {
     label: string;
     href: string;
     section: string | null;
+    keywords?: string[];
 };
 export type NavigationGroup = {
     id: string;
@@ -739,7 +741,7 @@ export type NavigationGroup = {
     icon: string | null;
     items: NavigationItem[];
 };
-export type NavigationArea = Omit<NavigationItem, 'section'> & {
+export type NavigationArea = Omit<NavigationItem, 'section' | 'keywords'> & {
     icon: string | null;
     groups: NavigationGroup[];
 };
@@ -766,11 +768,12 @@ export function visibleNavigation(
                         item.permission === undefined ||
                         permissions.has(item.permission),
                 )
-                .map(({ id, label, href, section }) => ({
+                .map(({ id, label, href, section, keywords }) => ({
                     id,
                     label,
                     href,
                     section: section ?? null,
+                    ...(keywords?.length ? { keywords } : {}),
                 }));
             const sectionOrder = [
                 ...new Set(items.map((item) => item.section)),

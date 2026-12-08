@@ -61,6 +61,7 @@ import {
     PatientCard,
     PatientTypeLookup,
 } from '../../patient/patient/patient-card.tsx';
+import { LabPicker } from '../../laboratory/order/lab-picker.tsx';
 import {
     isSectionKind,
     sectionKinds,
@@ -1067,8 +1068,14 @@ function DestinationPanel({
             cluster_ids: [],
             schedules: [],
         });
+    const installationOf = (sectionKind: string) =>
+        sectionKind === 'laboratorium' ? 'penunjang' : sectionKind;
     const kinds = [
-        ...new Set(sections.map((section) => section.kind).filter(Boolean)),
+        ...new Set(
+            sections
+                .map((section) => installationOf(section.kind))
+                .filter(Boolean),
+        ),
     ].sort(
         (a, b) =>
             Object.keys(sectionKinds).indexOf(a) -
@@ -1079,11 +1086,11 @@ function DestinationPanel({
     );
     const kind =
         draft.kind ??
-        selectedSection?.kind ??
+        (selectedSection ? installationOf(selectedSection.kind) : undefined) ??
         (kinds.includes('rawat_jalan') ? 'rawat_jalan' : (kinds[0] ?? ''));
     const shown = sections.filter(
         (section) =>
-            section.kind === kind ||
+            installationOf(section.kind) === kind ||
             (section.id === draft.sectionId && !section.kind),
     );
     const units = new Set(shown.map((section) => section.operating_unit_id));
@@ -1529,6 +1536,8 @@ export function VisitRegistration({
     const [errors, setErrors] = useState<Errors>({});
     const [message, setMessage] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [labProcedureIds, setLabProcedureIds] = useState<string[]>([]);
+    const [labClinicalNote, setLabClinicalNote] = useState('');
     const [creatingPatient, setCreatingPatient] = useState(false);
     const [cancelling, setCancelling] = useState(false);
     const [patientBusy, setPatientBusy] = useState(false);
@@ -1640,6 +1649,10 @@ export function VisitRegistration({
             missing.practice_schedule_id = [
                 'Pilih dokter dari jadwal hari ini.',
             ];
+        if (section?.kind === 'laboratorium' && labProcedureIds.length === 0)
+            missing.lab_procedure_ids = [
+                'Pilih minimal satu pemeriksaan laboratorium.',
+            ];
         if (Object.keys(missing).length || shownPatientId === null) {
             setErrors(missing);
             setMessage(null);
@@ -1667,6 +1680,12 @@ export function VisitRegistration({
                     section_id: section?.id ?? '',
                     practice_schedule_id: draft.scheduleId,
                     pregnant: asksPregnancy && draft.pregnant,
+                    ...(section?.kind === 'laboratorium'
+                        ? {
+                              lab_procedure_ids: labProcedureIds,
+                              lab_clinical_note: labClinicalNote.trim() || null,
+                          }
+                        : {}),
                 },
                 headers: { 'idempotency-key': idempotencyKey },
             });
@@ -1930,11 +1949,18 @@ export function VisitRegistration({
                                                 ...current,
                                                 ...next,
                                             }));
+                                            if (
+                                                next.sectionId !==
+                                                draft.sectionId
+                                            ) {
+                                                setLabProcedureIds([]);
+                                            }
                                             setErrors(
                                                 ({
                                                     section_id: _section,
                                                     practice_schedule_id:
                                                         _schedule,
+                                                    lab_procedure_ids: _lab,
                                                     ...rest
                                                 }) => rest,
                                             );
@@ -1942,6 +1968,54 @@ export function VisitRegistration({
                                     />
                                 </CardContent>
                             </Card>
+                            {!locked &&
+                                metadata.sections.find(
+                                    (s) => s.id === draft.sectionId,
+                                )?.kind === 'laboratorium' && (
+                                    <Card>
+                                        <CardHeader>
+                                            <CardTitle>
+                                                Pemeriksaan Laboratorium
+                                            </CardTitle>
+                                        </CardHeader>
+                                        <CardContent className="space-y-4">
+                                            {error('lab_procedure_ids') && (
+                                                <p className="text-sm text-destructive">
+                                                    {error('lab_procedure_ids')}
+                                                </p>
+                                            )}
+                                            <LabPicker
+                                                sectionId={
+                                                    draft.sectionId ?? undefined
+                                                }
+                                                patientTypeId={
+                                                    payer.patientType?.id
+                                                }
+                                                selectedIds={labProcedureIds}
+                                                onChange={(next) => {
+                                                    setLabProcedureIds(next);
+                                                    setErrors(
+                                                        ({
+                                                            lab_procedure_ids:
+                                                                _lab,
+                                                            ...rest
+                                                        }) => rest,
+                                                    );
+                                                }}
+                                            />
+                                            <Input
+                                                label="Catatan klinis / indikasi lab"
+                                                placeholder="Opsional"
+                                                value={labClinicalNote}
+                                                onChange={(e) =>
+                                                    setLabClinicalNote(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </CardContent>
+                                    </Card>
+                                )}
                             {!locked && metadata.permissions.create && (
                                 <Button
                                     type="button"

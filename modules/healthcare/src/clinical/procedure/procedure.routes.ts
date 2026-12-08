@@ -8,6 +8,7 @@ import {
     type Context,
 } from '@core/platform/http/index.ts';
 import { moduleId, moduleWorkspace } from '../../module.ts';
+import type { procedureLabParameterInputSchema } from './procedure-lab.schema.ts';
 import type { procedurePriceInputSchema } from './procedure-price.schema.ts';
 import type {
     procedureInputSchema,
@@ -15,8 +16,12 @@ import type {
 } from './procedure.schema.ts';
 import { Procedures } from './procedure.service.ts';
 
-type Input = Omit<z.input<typeof procedureInputSchema>, 'prices'> & {
+type Input = Omit<
+    z.input<typeof procedureInputSchema>,
+    'prices' | 'lab_parameters'
+> & {
     prices?: z.input<typeof procedurePriceInputSchema>[];
+    lab_parameters?: z.input<typeof procedureLabParameterInputSchema>[];
 };
 
 async function procedures(context: Context, body?: unknown) {

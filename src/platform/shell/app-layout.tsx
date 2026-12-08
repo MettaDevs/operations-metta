@@ -4,7 +4,7 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { Outlet, useLocation, useMatches } from '@tanstack/react-router';
 import { Fragment, useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { coreLocaleCatalogs } from '../i18n/index.ts';
+import { allLocaleCatalogs } from '../i18n/index.ts';
 import { shellQuery } from './api.ts';
 import { AppSidebar } from './app-sidebar.tsx';
 import { AppSidebarHeader } from './app-sidebar-header.tsx';
@@ -122,7 +122,7 @@ function ShellAppLayout(): ReactNode {
         <I18nProvider
             language={shell.locale.language}
             formatRegion={shell.locale.format_region}
-            catalogs={coreLocaleCatalogs}
+            catalogs={allLocaleCatalogs()}
         >
             <PageOverlaysProvider resetKey={`${scope}:${pathname}`}>
                 <SidebarProvider
