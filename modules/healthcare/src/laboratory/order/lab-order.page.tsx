@@ -492,56 +492,53 @@ function LabOrderDetailPage(): ReactNode {
                         ],
                     },
                 ]}
-                trailing={
-                    <>
-                        {editable && order.status === 'menunggu' && (
-                            <Button
-                                type="button"
-                                size="command"
-                                variant="ghost"
-                                disabled={busy}
-                                onClick={() => void startOrder()}
-                            >
-                                <Play aria-hidden="true" />
-                                {t('Mulai Periksa')}
-                            </Button>
-                        )}
-                        {editable && (
-                            <ActionButton
-                                action="save"
-                                type="button"
-                                disabled={busy}
-                                pending={busy}
-                                onClick={() => void saveOrder(false)}
-                            />
-                        )}
-                        {editable && order.status !== 'selesai' && (
-                            <Button
-                                type="button"
-                                size="command"
-                                variant="ghost"
-                                disabled={busy}
-                                onClick={() => void saveOrder(true)}
-                            >
-                                <CheckCircle2 aria-hidden="true" />
-                                {t('Selesai')}
-                            </Button>
-                        )}
-                        {editable && order.status !== 'selesai' && (
-                            <Button
-                                type="button"
-                                size="command"
-                                variant="ghost"
-                                disabled={busy}
-                                onClick={() => void cancelWholeOrder()}
-                            >
-                                <XCircle aria-hidden="true" />
-                                {t('Batalkan Order')}
-                            </Button>
-                        )}
-                    </>
-                }
-            />
+            >
+                {editable && order.status === 'menunggu' && (
+                    <Button
+                        type="button"
+                        size="command"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => void startOrder()}
+                    >
+                        <Play aria-hidden="true" />
+                        {t('Mulai Periksa')}
+                    </Button>
+                )}
+                {editable && (
+                    <ActionButton
+                        action="save"
+                        type="button"
+                        disabled={busy}
+                        pending={busy}
+                        onClick={() => void saveOrder(false)}
+                    />
+                )}
+                {editable && order.status !== 'selesai' && (
+                    <Button
+                        type="button"
+                        size="command"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => void saveOrder(true)}
+                    >
+                        <CheckCircle2 aria-hidden="true" />
+                        {t('Selesai')}
+                    </Button>
+                )}
+                {editable && order.status !== 'selesai' && (
+                    <Button
+                        type="button"
+                        size="command"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => void cancelWholeOrder()}
+                    >
+                        <XCircle aria-hidden="true" />
+                        {t('Batalkan Order')}
+                    </Button>
+                )}
+            </RecordActionBar>
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">
                 <div className="space-y-6">

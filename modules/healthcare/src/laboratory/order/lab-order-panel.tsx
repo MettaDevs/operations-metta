@@ -152,15 +152,6 @@ export function LabOrderPanel({
                             {busy ? t('Mengirim...') : t('Kirim Order Lab')}
                         </Button>
                     )}
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => setOpen(false)}
-                    >
-                        {t('Tutup')}
-                    </Button>
                 </PageDialogToolbar>
                 <PageDialogBody className="space-y-6 py-3">
                     {orders && orders.length > 0 && (

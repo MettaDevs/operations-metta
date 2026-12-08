@@ -672,68 +672,65 @@ function ExaminationRecord({
                         ],
                     },
                 ]}
-                trailing={
-                    <>
-                        {canCall && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="command"
-                                disabled={busy}
-                                onClick={call}
-                            >
-                                <Volume2 aria-hidden="true" />
-                                Panggil
-                            </Button>
-                        )}
-                        {canStart && (
-                            <Button
-                                type="button"
-                                size="command"
-                                disabled={busy}
-                                onClick={() => void start()}
-                            >
-                                <Stethoscope aria-hidden="true" />
-                                Mulai periksa
-                            </Button>
-                        )}
-                        {editable && finished && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="command"
-                                data-action="save"
-                                disabled={busy}
-                                onClick={() => void save()}
-                            >
-                                <Save aria-hidden="true" />
-                                {busy ? 'Menyimpan…' : 'Update'}
-                            </Button>
-                        )}
-                        {editable && !finished && (
-                            <ActionButton
-                                action="save"
-                                type="button"
-                                pending={busy}
-                                disabled={busy}
-                                onClick={() => void save()}
-                            />
-                        )}
-                        {canFinish && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="command"
-                                disabled={busy}
-                                onClick={() => void finish()}
-                            >
-                                <CheckCircle2 aria-hidden="true" />
-                                Selesai periksa
-                            </Button>
-                        )}
-                    </>
-                }
-            />
+            >
+                {canCall && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="command"
+                        disabled={busy}
+                        onClick={call}
+                    >
+                        <Volume2 aria-hidden="true" />
+                        Panggil
+                    </Button>
+                )}
+                {canStart && (
+                    <Button
+                        type="button"
+                        size="command"
+                        disabled={busy}
+                        onClick={() => void start()}
+                    >
+                        <Stethoscope aria-hidden="true" />
+                        Mulai periksa
+                    </Button>
+                )}
+                {editable && finished && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="command"
+                        data-action="save"
+                        disabled={busy}
+                        onClick={() => void save()}
+                    >
+                        <Save aria-hidden="true" />
+                        {busy ? 'Menyimpan…' : 'Update'}
+                    </Button>
+                )}
+                {editable && !finished && (
+                    <ActionButton
+                        action="save"
+                        type="button"
+                        pending={busy}
+                        disabled={busy}
+                        onClick={() => void save()}
+                    />
+                )}
+                {canFinish && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="command"
+                        disabled={busy}
+                        onClick={() => void finish()}
+                    >
+                        <CheckCircle2 aria-hidden="true" />
+                        Selesai periksa
+                    </Button>
+                )}
+            </RecordActionBar>
             <div className="min-h-0 flex-1 overflow-y-auto">
                 <div className="space-y-4 p-3 lg:p-4">
                     <FormErrorHeader
