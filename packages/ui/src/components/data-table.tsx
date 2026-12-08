@@ -226,7 +226,8 @@ function DataTable<T>({
             );
     const inheritedScrollMode = React.useContext(TableScrollContext);
     const scrollMode = requestedScrollMode ?? inheritedScrollMode;
-    const seamlessHeader = scrollMode === 'viewport' && cellMode !== 'document';
+    const seamlessHeader =
+        (scrollMode === 'viewport' || flush) && cellMode !== 'document';
     const [internalSort, setSort] = React.useState<DataTableSort | null>(null);
     const sort = controlledSort === undefined ? internalSort : controlledSort;
     const [fixedSizing, setFixedSizing] = React.useState(false);
@@ -614,6 +615,7 @@ function DataTable<T>({
             data-slot="data-table"
             data-cell-mode={cellMode}
             data-seamless-header={seamlessHeader ? '' : undefined}
+            data-flush={flush ? '' : undefined}
             className={cn(
                 'relative overflow-hidden rounded-md border bg-background',
                 (seamlessHeader || flush) &&
