@@ -33,7 +33,6 @@ function resolveDestinationId(
     return decoded;
 }
 
-// CPPT satu pemeriksaan, daftar CPPT popup (SIMPUS dan RME eksternal), dan Riwayat kunjungan pasiennya.
 export function cpptRoutes() {
     const path: `/${string}` = `/api/modules/${moduleId}/v1/examination/destinations/{id}`;
     const route = (suffix: string) =>

@@ -1,8 +1,3 @@
--- Dukungan panel kiri pemeriksaan rawat jalan: dokumen pasien tervalidasi dengan S3-native object storage, penanda
--- sumber CPPT (SIMPUS vs RME lama), observasi SOAP lanjutan kunjungan, penanda CKG, dan bidang risiko kehamilan KSPR.
-
--- 1. Dokumen pasien --------------------------------------------------------------------------------------------------
-
 CREATE TABLE public.sim_m_pasien_dokumen (
     id uuid NOT NULL,
     tenant_id uuid NOT NULL,
@@ -53,8 +48,6 @@ CREATE UNIQUE INDEX sim_m_pasien_dokumen_storage_key_unique
     ON public.sim_m_pasien_dokumen USING btree (tenant_id, storage_key)
     WHERE (storage_key IS NOT NULL AND deleted_at IS NULL);
 
--- 2. Sumber CPPT bawaan dan riwayat CPPT RME eksternal ---------------------------------------------------------------
-
 ALTER TABLE public.sim_tr_pemeriksaan
     ADD COLUMN IF NOT EXISTS sumber character varying(40) DEFAULT 'SIMPUS' NOT NULL;
 
@@ -62,8 +55,6 @@ ALTER TABLE public.sim_tr_pemeriksaan
     DROP CONSTRAINT IF EXISTS sim_tr_pemeriksaan_sumber_check,
     ADD CONSTRAINT sim_tr_pemeriksaan_sumber_check CHECK (btrim(sumber::text) <> '');
 
--- Riwayat CPPT migrasi saat menggantikan RME lama agar penanda sumber (mis. RME LAMA) tampil di samping SIMPUS tanpa
--- mencemari tabel antrean atau tagihan operasional.
 CREATE TABLE public.sim_tr_cppt_riwayat_eksternal (
     id uuid NOT NULL,
     tenant_id uuid NOT NULL,
@@ -115,8 +106,6 @@ CREATE UNIQUE INDEX sim_tr_cppt_riwayat_eksternal_ref_unique
     ON public.sim_tr_cppt_riwayat_eksternal USING btree (tenant_id, pasien_id, sumber, referensi_eksternal)
     WHERE (referensi_eksternal IS NOT NULL AND deleted_at IS NULL);
 
--- 3. Catatan observasi SOAP lanjutan per pemeriksaan -----------------------------------------------------------------
-
 CREATE TABLE public.sim_tr_pemeriksaan_observasi (
     id uuid NOT NULL,
     tenant_id uuid NOT NULL,
@@ -147,8 +136,6 @@ CREATE INDEX sim_tr_pemeriksaan_observasi_exam_index
     ON public.sim_tr_pemeriksaan_observasi USING btree (tenant_id, pemeriksaan_id, dicatat_pada DESC)
     WHERE (deleted_at IS NULL);
 
--- 4. Penanda CKG & bidang KSPR siap form KIA di registrasi -----------------------------------------------------------
-
 ALTER TABLE public.sim_tr_registrasi
     ADD COLUMN IF NOT EXISTS ckg_ditandai boolean DEFAULT false NOT NULL,
     ADD COLUMN IF NOT EXISTS ckg_ditandai_pada timestamp(0) without time zone,
@@ -156,8 +143,6 @@ ALTER TABLE public.sim_tr_registrasi
     ADD COLUMN IF NOT EXISTS kspr_skor smallint,
     ADD COLUMN IF NOT EXISTS kspr_status character varying(100),
     ADD COLUMN IF NOT EXISTS kspr_warna character varying(20);
-
--- 5. Trigger dan change log ------------------------------------------------------------------------------------------
 
 DO $$
 DECLARE

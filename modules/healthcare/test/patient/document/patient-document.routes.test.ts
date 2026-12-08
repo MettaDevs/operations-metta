@@ -148,8 +148,6 @@ describe('patient document helpers', () => {
     });
 });
 
-// Dokumen pasien: unggah dengan pemeriksaan magic bytes dan batas ukuran, daftar tanpa isi bytea, pratinjau/unduh
-// terisolasi, batas PatientSharing, dan hapus lunak berversi. Butuh PostgreSQL yang sudah dimigrasi.
 describe.skipIf(!process.env.DB_HOST)('patient document routes', () => {
     if (!process.env.DB_HOST) return;
     const { config, pool, browser, close } = operationsTestApp();
@@ -266,8 +264,6 @@ describe.skipIf(!process.env.DB_HOST)('patient document routes', () => {
             'healthcare.service-setup.manage',
         ]);
 
-        // Pasien utama didaftarkan di `clinic.unit`. Buat hierarki "Tidak sharing master pasien" agar `clinic.otherUnit`
-        // berada di kelompok berbeda dan tidak melihat pasien `clinic.unit`.
         const hierarchy = await json<{
             savedHierarchy: { versions: { id: string }[] };
         }>(
@@ -553,7 +549,6 @@ describe.skipIf(!process.env.DB_HOST)('patient document routes', () => {
         );
         expect(oversizedErrors.file).toBeDefined();
 
-        // Uji perlindungan terhadap Blob.size palsu: laporkan size kecil (100 byte) namun stream mengirim > 5 MB.
         let cancelled = false;
         let chunksRead = 0;
         const spoofedBlob = new Blob([pdfBytes], { type: 'application/pdf' });
@@ -637,7 +632,6 @@ describe.skipIf(!process.env.DB_HOST)('patient document routes', () => {
         );
         expect(Object.keys(badPage).sort()).toEqual(['page', 'per_page']);
 
-        // Simulasikan baris DB yang isinya rusak / bukan magic bytes sah: endpoint file harus menolak melayani.
         const corruptedId = Bun.randomUUIDv7();
         await pool.unsafe(
             `insert into sim_m_pasien_dokumen
@@ -674,7 +668,6 @@ describe.skipIf(!process.env.DB_HOST)('patient document routes', () => {
         );
         const docId = uploaded.data.id;
 
-        // Pembaca hanya bisa list & unduh, tidak bisa unggah atau hapus.
         expect(
             (
                 await callRoute(reader, 'POST', docsPath(clinic.patientId), {
@@ -699,13 +692,11 @@ describe.skipIf(!process.env.DB_HOST)('patient document routes', () => {
             ).status,
         ).toBe(403);
 
-        // Pengguna tanpa izin pasien/pemeriksaan ditolak 403.
         expect(
             (await callRoute(noAccessUser, 'GET', docsPath(clinic.patientId)))
                 .status,
         ).toBe(403);
 
-        // Unit lain pada hierarki "Tidak sharing master pasien" dan tenant lain mendapat 404.
         for (const isolated of [otherUnitUser, otherTenantUser]) {
             expect(
                 (await callRoute(isolated, 'GET', docsPath(clinic.patientId)))
@@ -750,7 +741,6 @@ describe.skipIf(!process.env.DB_HOST)('patient document routes', () => {
             ).toBe(404);
         }
 
-        // Token ps_ yang sah diterima; token ps_ atau id tidak sah ditolak 404.
         const token = createUrlTokenCodec(config.key).encode({
             tenantId: clinic.tenantId,
             resource: 'patient',
@@ -763,7 +753,6 @@ describe.skipIf(!process.env.DB_HOST)('patient document routes', () => {
             (await callRoute(reader, 'GET', docsPath('ps_invalid'))).status,
         ).toBe(404);
 
-        // Hapus tanpa version -> 428; hapus dengan version usang -> 409; hapus dengan version tepat -> 204.
         expect(
             (
                 await callRoute(
