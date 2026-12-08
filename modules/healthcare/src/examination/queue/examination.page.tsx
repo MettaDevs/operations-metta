@@ -38,6 +38,10 @@ import {
     type ApiBody,
 } from '@core/platform/shell/index.ts';
 import {
+    LabOrderPanel,
+    LabToolbarButton,
+} from '../../laboratory/order/lab-order-panel.tsx';
+import {
     MedicalRecordPanels,
     type MedicalRecordDraft,
     type MedicalRecordMetadata,
@@ -206,6 +210,7 @@ function ExaminationRecord({
     const navigate = route.useNavigate();
     const queryClient = useQueryClient();
     const [cpptOpen, setCpptOpen] = useState(false);
+    const [labOpen, setLabOpen] = useState(false);
     const [draft, setDraft] = useState<MedicalRecordDraft>(
         carried ?? shown.data,
     );
@@ -647,6 +652,10 @@ function ExaminationRecord({
                     <ShieldCheck aria-hidden="true" />
                     {t('Icare')}
                 </Button>
+                <LabToolbarButton
+                    visitId={entry.visit_id}
+                    onClick={() => setLabOpen(true)}
+                />
                 {canCall && (
                     <Button
                         type="button"
@@ -837,6 +846,17 @@ function ExaminationRecord({
                                     onSend={() => void send()}
                                 />
                             </fieldset>
+                            <LabOrderPanel
+                                visitId={entry.visit_id}
+                                sourceDestinationId={entry.id}
+                                requesterPractitionerId={
+                                    draft.anamnesis?.doctor_id ??
+                                    entry.practitioner_id
+                                }
+                                canOrder={editable && !busy}
+                                open={labOpen}
+                                onOpenChange={setLabOpen}
+                            />
                             {editable && (
                                 <Button
                                     type="button"

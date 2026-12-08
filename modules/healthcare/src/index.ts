@@ -1,3 +1,7 @@
+import {
+    onBeforePayment,
+    onPaymentHolds,
+} from '@core/foundation/billing/index.ts';
 import { onEvent } from '@core/platform/events/index.ts';
 import { clusterRoutes } from './clinical/cluster/cluster.routes.ts';
 import { diagnosisReferenceRoutes } from './clinical/diagnosis-reference/diagnosis-reference.routes.ts';
@@ -22,6 +26,13 @@ import {
 } from './examination/medical-record/dispensing.events.ts';
 import { medicalRecordRoutes } from './examination/medical-record/medical-record.routes.ts';
 import { examinationQueueRoutes } from './examination/queue/queue.routes.ts';
+import {
+    waitingLabOrderHolds,
+    waitingLabOrderRefusal,
+} from './laboratory/order/lab-order.charges.ts';
+import { labOrderRoutes } from './laboratory/order/lab-order.routes.ts';
+import { labPackageRoutes } from './laboratory/package/lab-package.routes.ts';
+import { labParameterRoutes } from './laboratory/parameter/lab-parameter.routes.ts';
 import { guarantorRoutes } from './coverage/guarantor/guarantor.routes.ts';
 import { patientTypeRoutes } from './coverage/patient-type/patient-type.routes.ts';
 import { patientDocumentRoutes } from './patient/document/patient-document.routes.ts';
@@ -63,6 +74,9 @@ export function healthcareRoutes() {
         ...dischargeRoutes(),
         ...cpptRoutes(),
         ...sidebarRoutes(),
+        ...labParameterRoutes(),
+        ...labPackageRoutes(),
+        ...labOrderRoutes(),
     };
 }
 
@@ -77,6 +91,8 @@ export function registerHealthcareEventHandlers(): void {
     onEvent(returnPosted, moduleId, receiveReturn);
     onEvent(returnReversed, moduleId, receiveReturn);
     onEvent(prescriptionCancelled, moduleId, receiveCancellation);
+    onBeforePayment(moduleId, waitingLabOrderRefusal);
+    onPaymentHolds(moduleId, waitingLabOrderHolds);
 }
 
 export { cpptEntryReport } from './examination/cppt/cppt.report.ts';

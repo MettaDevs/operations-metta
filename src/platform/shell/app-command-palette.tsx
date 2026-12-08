@@ -89,7 +89,12 @@ export function AppCommandPalette({
         <CommandItem
             key={item.href}
             value={item.href}
-            keywords={[item.label, item.section, item.categoryLabel]}
+            keywords={[
+                item.label,
+                item.section,
+                item.categoryLabel,
+                ...(item.keywords ?? []),
+            ]}
             onSelect={() => {
                 onOpenChange(false);
                 if (openPageOverlay) {

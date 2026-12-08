@@ -28,6 +28,11 @@ import {
     type ProcedureOption,
 } from './procedure.options.ts';
 import {
+    ProcedureLabParameters,
+    type CheckedLabParameter,
+} from './procedure-lab.service.ts';
+import type { ProcedureLabParameterRow } from './procedure-lab.schema.ts';
+import {
     ProcedurePrices,
     type CheckedPrice,
     type ProcedurePrice,
@@ -44,6 +49,7 @@ const flagEntries = Object.entries(procedureFlags).flatMap(
 const rowSql = `select * from (
                     select t.id, t.kode as code, t.nama as name, t.nama_internasional as international_name,
                            t.kode_icd9cm as icd9cm_code,
+                           t.kode_loinc as loinc_code,
                            t.kelompok_id as group_id, k.nama as group_name,
                            t.kategori_id as category_id, c.nama as category_name,
                            t.kategori_plafon_id as benefit_limit_category_id, kp.nama as benefit_limit_category_name,
@@ -102,12 +108,14 @@ const choice = z.object({
 // Tindakan milik tenant, diisi lewat Setup atau dari baris Biaya Tindakan oleh yang boleh memeriksa.
 export class Procedures {
     private readonly prices: ProcedurePrices;
+    private readonly labParameters: ProcedureLabParameters;
 
     constructor(
         private readonly db: Database,
         private readonly workspace: Workspace,
     ) {
         this.prices = new ProcedurePrices(db, workspace.tenantId);
+        this.labParameters = new ProcedureLabParameters(db, workspace.tenantId);
     }
 
     // Pilihan nonaktif ikut, supaya tindakan yang sudah memegangnya tetap terbaca namanya.
@@ -217,7 +225,11 @@ export class Procedures {
 
     private async record(id: string) {
         const row = await this.row(id);
-        return { ...row, prices: await this.prices.list(row.id) };
+        return {
+            ...row,
+            prices: await this.prices.list(row.id),
+            lab_parameters: await this.labParameters.list(row.id),
+        };
     }
 
     async show(id: string) {
@@ -244,6 +256,7 @@ export class Procedures {
         body: unknown,
         saved: Saved | null,
         savedPrices: ProcedurePrice[],
+        savedLabParameters: ProcedureLabParameterRow[],
     ) {
         const parsed = procedureInputSchema.safeParse(body);
         const errors: Record<string, string> = {};
@@ -253,6 +266,7 @@ export class Procedures {
         const name = data?.name.trim() ?? '';
         const internationalName = data?.international_name?.trim() || null;
         const icd9cmCode = data?.icd9cm_code?.trim() || null;
+        const loincCode = data?.loinc_code?.trim() || null;
         const groupId = data?.group_id?.trim() || null;
         const categoryId = data?.category_id?.trim() || null;
         const benefitLimitCategoryId =
@@ -267,6 +281,8 @@ export class Procedures {
             errors.international_name = 'Paling panjang 200 karakter.';
         if (icd9cmCode !== null && !/^\d{2}(\.\d{1,2})?$/.test(icd9cmCode))
             errors.icd9cm_code = 'Isi kode ICD-9-CM seperti 89.7 atau 96.04.';
+        if (loincCode !== null && loincCode.length > 40)
+            errors.loinc_code = 'Paling panjang 40 karakter.';
         if (
             groupId !== null &&
             !(await this.pickable(
@@ -364,6 +380,14 @@ export class Procedures {
             data?.prices === undefined
                 ? null
                 : await this.prices.checked(data.prices, savedPrices, errors);
+        const labParameters: CheckedLabParameter[] | null =
+            data?.lab_parameters === undefined
+                ? null
+                : this.labParameters.checked(
+                      data.lab_parameters,
+                      savedLabParameters,
+                      errors,
+                  );
         if (
             Object.keys(errors).length ||
             !data ||
@@ -380,6 +404,7 @@ export class Procedures {
                 nama: name,
                 nama_internasional: internationalName,
                 kode_icd9cm: icd9cmCode,
+                kode_loinc: loincCode,
                 kelompok_id: groupId,
                 kategori_id: categoryId,
                 kategori_plafon_id: benefitLimitCategoryId,
@@ -394,6 +419,7 @@ export class Procedures {
             },
             sectionIds,
             prices,
+            labParameters,
         };
     }
 
@@ -422,7 +448,7 @@ export class Procedures {
 
     async create(body: unknown) {
         this.workspace.guard('procedure', 'create');
-        const data = await this.checked(body, null, []);
+        const data = await this.checked(body, null, [], []);
         const id = Bun.randomUUIDv7();
         const stamp = nowSql();
         try {
@@ -438,6 +464,13 @@ export class Procedures {
                     await this.writeSections(id, data.sectionIds, stamp);
                 if (data.prices)
                     await this.prices.write(id, data.prices, [], stamp);
+                if (data.labParameters)
+                    await this.labParameters.write(
+                        id,
+                        data.labParameters,
+                        [],
+                        stamp,
+                    );
             });
         } catch (error) {
             codeTaken(error);
@@ -454,7 +487,13 @@ export class Procedures {
         this.workspace.guard('procedure', 'update');
         const current = await this.row(id);
         const savedPrices = await this.prices.list(current.id);
-        const data = await this.checked(body, current, savedPrices);
+        const savedLabParameters = await this.labParameters.list(current.id);
+        const data = await this.checked(
+            body,
+            current,
+            savedPrices,
+            savedLabParameters,
+        );
         const stamp = nowSql();
         let updated = 0;
         try {
@@ -487,6 +526,13 @@ export class Procedures {
                         savedPrices,
                         stamp,
                     );
+                if (updated && data.labParameters)
+                    await this.labParameters.write(
+                        current.id,
+                        data.labParameters,
+                        savedLabParameters,
+                        stamp,
+                    );
             });
         } catch (error) {
             codeTaken(error);
@@ -506,12 +552,15 @@ export class Procedures {
         const current = await this.row(id);
         const used = await this.db.one(
             z.object({ id: z.string() }),
-            'select id from sim_tr_pemeriksaan_tindakan where tenant_id = $1 and tindakan_id = $2 and deleted_at is null limit 1',
+            `select id from sim_tr_pemeriksaan_tindakan where tenant_id = $1 and tindakan_id = $2 and deleted_at is null
+             union all
+             select id from sim_tr_lab_order_item where tenant_id = $1 and tindakan_id = $2 and deleted_at is null
+             limit 1`,
             [this.workspace.tenantId, current.id],
         );
         if (used)
             validation({
-                id: 'Tindakan ini sudah dipakai di pemeriksaan. Nonaktifkan saja supaya tidak dipilih lagi.',
+                id: 'Jasa ini sudah dipakai di pemeriksaan atau order laboratorium. Nonaktifkan saja supaya tidak dipilih lagi.',
             });
         const stamp = nowSql();
         let deleted = 0;
@@ -525,7 +574,10 @@ export class Procedures {
                     expectedVersion(request, body),
                 ],
             );
-            if (deleted) await this.prices.removeAll(current.id, stamp);
+            if (deleted) {
+                await this.prices.removeAll(current.id, stamp);
+                await this.labParameters.removeAll(current.id, stamp);
+            }
         });
         if (!deleted) coded(409, 'stale_version', staleMessage);
         return { status: 204, headers: {}, body: undefined };

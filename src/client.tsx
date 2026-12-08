@@ -29,6 +29,10 @@ import { page as modulesHealthcareSrcExaminationQueueExaminationLegacyRedirectPa
 import { page as modulesHealthcareSrcExaminationQueueExaminationRedirectPage } from '../modules/healthcare/src/examination/queue/examination-redirect.page.tsx';
 import { page as modulesHealthcareSrcExaminationQueueExaminationPage } from '../modules/healthcare/src/examination/queue/examination.page.tsx';
 import { page as modulesHealthcareSrcExaminationQueueQueuePage } from '../modules/healthcare/src/examination/queue/queue.page.tsx';
+import { page as modulesHealthcareSrcLaboratoryOrderLabOrderPage } from '../modules/healthcare/src/laboratory/order/lab-order.page.tsx';
+import { page as modulesHealthcareSrcLaboratoryOrderLabOrdersPage } from '../modules/healthcare/src/laboratory/order/lab-orders.page.tsx';
+import { page as modulesHealthcareSrcLaboratoryPackageLabPackagesPage } from '../modules/healthcare/src/laboratory/package/lab-packages.page.tsx';
+import { page as modulesHealthcareSrcLaboratoryParameterLabParametersPage } from '../modules/healthcare/src/laboratory/parameter/lab-parameters.page.tsx';
 import { page as modulesHealthcareSrcPatientPatientPatientsPage } from '../modules/healthcare/src/patient/patient/patients.page.tsx';
 import { page as modulesHealthcareSrcPractitionerPractitionerPractitionersPage } from '../modules/healthcare/src/practitioner/practitioner/practitioners.page.tsx';
 import { page as modulesHealthcareSrcPractitionerProfessionProfessionsPage } from '../modules/healthcare/src/practitioner/profession/professions.page.tsx';
@@ -523,6 +527,55 @@ const modulesHealthcareSrcExaminationQueueQueueRoute = createRoute({
         title: modulesHealthcareSrcExaminationQueueQueuePage.title,
         usageCategory:
             modulesHealthcareSrcExaminationQueueQueuePage.usageCategory,
+    },
+});
+
+const modulesHealthcareSrcLaboratoryOrderLabOrderRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: modulesHealthcareSrcLaboratoryOrderLabOrderPage.path,
+    component: modulesHealthcareSrcLaboratoryOrderLabOrderPage.component,
+    staticData: {
+        title: modulesHealthcareSrcLaboratoryOrderLabOrderPage.title,
+        usageCategory:
+            modulesHealthcareSrcLaboratoryOrderLabOrderPage.usageCategory,
+    },
+});
+
+const modulesHealthcareSrcLaboratoryOrderLabOrdersRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: modulesHealthcareSrcLaboratoryOrderLabOrdersPage.path,
+    component: modulesHealthcareSrcLaboratoryOrderLabOrdersPage.component,
+    validateSearch:
+        modulesHealthcareSrcLaboratoryOrderLabOrdersPage.validateSearch,
+    staticData: {
+        title: modulesHealthcareSrcLaboratoryOrderLabOrdersPage.title,
+        usageCategory:
+            modulesHealthcareSrcLaboratoryOrderLabOrdersPage.usageCategory,
+    },
+});
+
+const modulesHealthcareSrcLaboratoryPackageLabPackagesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: modulesHealthcareSrcLaboratoryPackageLabPackagesPage.path,
+    component: modulesHealthcareSrcLaboratoryPackageLabPackagesPage.component,
+    validateSearch:
+        modulesHealthcareSrcLaboratoryPackageLabPackagesPage.validateSearch,
+    staticData: {
+        title: modulesHealthcareSrcLaboratoryPackageLabPackagesPage.title,
+        usageCategory:
+            modulesHealthcareSrcLaboratoryPackageLabPackagesPage.usageCategory,
+    },
+});
+
+const modulesHealthcareSrcLaboratoryParameterLabParametersRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: modulesHealthcareSrcLaboratoryParameterLabParametersPage.path,
+    component:
+        modulesHealthcareSrcLaboratoryParameterLabParametersPage.component,
+    staticData: {
+        title: modulesHealthcareSrcLaboratoryParameterLabParametersPage.title,
+        usageCategory:
+            modulesHealthcareSrcLaboratoryParameterLabParametersPage.usageCategory,
     },
 });
 
@@ -1640,6 +1693,10 @@ const routeTree = rootRoute.addChildren([
         modulesHealthcareSrcExaminationQueueExaminationRedirectRoute,
         modulesHealthcareSrcExaminationQueueExaminationRoute,
         modulesHealthcareSrcExaminationQueueQueueRoute,
+        modulesHealthcareSrcLaboratoryOrderLabOrderRoute,
+        modulesHealthcareSrcLaboratoryOrderLabOrdersRoute,
+        modulesHealthcareSrcLaboratoryPackageLabPackagesRoute,
+        modulesHealthcareSrcLaboratoryParameterLabParametersRoute,
         modulesHealthcareSrcPatientPatientPatientsRoute,
         modulesHealthcareSrcPractitionerPractitionerPractitionersRoute,
         modulesHealthcareSrcPractitionerProfessionProfessionsRoute,
