@@ -67,6 +67,7 @@ export {
     createItem,
     deleteItem,
     raiseBasePrices,
+    stockItemIds,
     updateItem,
     type ItemInput,
     type ItemScope,

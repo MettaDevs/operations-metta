@@ -33,7 +33,7 @@ import {
     type ItemCategory,
 } from '../item-category/item-category-lookup.tsx';
 import type { Reference } from '@operations-metta/ui/master-lookup';
-import { ItemCard } from './item-card.tsx';
+import { ItemCard, itemTypeLabels, type ItemType } from './item-card.tsx';
 import type { Item } from './item-lookup.tsx';
 
 // Daftar barang (Items di BC). Barang yang dibuka tersimpan di URL (?item=), supaya tautan dari layar lain dan tombol
@@ -45,6 +45,7 @@ const searchSchema = z.object({
     q: z.string().max(200).optional(),
     category: z.string().max(100).optional(),
     status: z.enum(['active', 'blocked']).optional(),
+    type: z.enum(['persediaan', 'non_persediaan', 'jasa']).optional(),
     item: z.string().max(100).optional(),
 });
 type Search = z.infer<typeof searchSchema>;
@@ -55,6 +56,8 @@ const statusLabels: Record<Status, string> = {
 };
 const isStatus = (value: string | null): value is Status =>
     value !== null && Object.hasOwn(statusLabels, value);
+const isItemType = (value: string | null): value is ItemType =>
+    value !== null && Object.hasOwn(itemTypeLabels, value);
 
 function ItemsPage(): ReactNode {
     const search = route.useSearch();
@@ -75,7 +78,7 @@ function ItemsPage(): ReactNode {
     const filterPanelId = useId();
     const transition = useRecordTransition(dirty, busy);
     const leaveGuard = useUnsavedChangesGuard(dirty, () => setCreating(false));
-    const { category: categoryId, status, item: itemId } = search;
+    const { category: categoryId, status, type, item: itemId } = search;
     const loader = useCallback<ListLoader<Item>>(
         async ({ query, cursor, sort, signal }) => {
             const { body } = await api.inventoryItemList(
@@ -83,6 +86,7 @@ function ItemsPage(): ReactNode {
                     query: {
                         q: query,
                         ...(categoryId ? { category_id: categoryId } : {}),
+                        ...(type ? { type } : {}),
                         ...(status
                             ? {
                                   blocked:
@@ -100,7 +104,7 @@ function ItemsPage(): ReactNode {
             setCanManage(body.can_manage);
             return { items: body.data, nextCursor: body.next_cursor };
         },
-        [categoryId, status],
+        [categoryId, status, type],
     );
     const list = useIncrementalList({
         loadItems: loader,
@@ -179,7 +183,7 @@ function ItemsPage(): ReactNode {
                         filter={{
                             open: filtersOpen,
                             onOpenChange: setFiltersOpen,
-                            active: Boolean(categoryId || status),
+                            active: Boolean(categoryId || status || type),
                             controls: filterPanelId,
                         }}
                     >
@@ -235,7 +239,31 @@ function ItemsPage(): ReactNode {
                                             emptyMessage="Status tidak ditemukan."
                                         />
                                     </FormControl>
-                                    {(categoryId || status) && (
+                                    <FormControl>
+                                        <Select
+                                            label="Jenis"
+                                            items={[
+                                                { value: ALL, label: 'Semua' },
+                                                ...Object.entries<string>(
+                                                    itemTypeLabels,
+                                                ).map(([value, label]) => ({
+                                                    value,
+                                                    label,
+                                                })),
+                                            ]}
+                                            value={type ?? ALL}
+                                            onValueChange={(value) =>
+                                                setSearch({
+                                                    type: isItemType(value)
+                                                        ? value
+                                                        : undefined,
+                                                })
+                                            }
+                                            searchPlaceholder="Cari jenis"
+                                            emptyMessage="Jenis tidak ditemukan."
+                                        />
+                                    </FormControl>
+                                    {(categoryId || status || type) && (
                                         <Button
                                             type="button"
                                             variant="ghost"
@@ -245,6 +273,7 @@ function ItemsPage(): ReactNode {
                                                 setSearch({
                                                     category: undefined,
                                                     status: undefined,
+                                                    type: undefined,
                                                 })
                                             }
                                         >
@@ -302,6 +331,16 @@ function ItemsPage(): ReactNode {
                             sortValue: (item) => item.name,
                         },
                         {
+                            id: 'type',
+                            header: 'Jenis',
+                            width: 130,
+                            cell: (item) => (
+                                <DataTableText>
+                                    {itemTypeLabels[item.type]}
+                                </DataTableText>
+                            ),
+                        },
+                        {
                             id: 'unit',
                             header: 'Satuan',
                             width: 90,
@@ -338,7 +377,9 @@ function ItemsPage(): ReactNode {
                             align: 'right',
                             cell: (item) => (
                                 <DataTableText>
-                                    {displayNumber(item.inventory)}
+                                    {item.type === 'persediaan'
+                                        ? displayNumber(item.inventory)
+                                        : '—'}
                                 </DataTableText>
                             ),
                         },

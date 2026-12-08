@@ -103,6 +103,7 @@ const itemSchema = z.object({
     id: z.string(),
     code: z.string(),
     unit: z.string(),
+    type: z.string(),
     blocked: z.boolean(),
     refuse_negative: z.boolean().nullable(),
     batch_required: z.boolean().nullable(),
@@ -509,7 +510,7 @@ async function prepare(
         (
             await db.rows(
                 itemSchema,
-                `select b.id, b.kode as code, s.kode as unit, b.diblokir as blocked,
+                `select b.id, b.kode as code, s.kode as unit, b.jenis as type, b.diblokir as blocked,
                         b.tolak_stok_minus as refuse_negative, p.wajib_batch as batch_required,
                         p.wajib_kedaluwarsa as expiry_required, p.tolak_kedaluwarsa as strict_expiry
                  from gd_m_barang b
@@ -576,7 +577,12 @@ async function prepare(
             errors[`${line.field}.item_id`] = 'Pilih barang dari daftar.';
             continue;
         }
-        if (item.blocked)
+        // Item Type BC: hanya barang persediaan yang punya kartu gudang. Dokumen yang menerima barang non persediaan
+        // dan jasa (penerimaan pembelian) melewatkannya sebelum memanggil mesin ini.
+        if (item.type !== 'persediaan')
+            errors[`${line.field}.item_id`] =
+                `Barang ${item.code} berjenis ${item.type === 'jasa' ? 'jasa' : 'non persediaan'} dan tidak punya stok, jadi tidak bisa dipakai di dokumen stok.`;
+        else if (item.blocked)
             errors[`${line.field}.item_id`] =
                 `Barang ${item.code} diblokir, jadi stoknya tidak bisa diposting.`;
         if (line.quantity <= 0n)

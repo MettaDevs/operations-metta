@@ -850,4 +850,45 @@ describe.skipIf(!process.env.DB_HOST)('purchase receipts', () => {
             true,
         ]);
     });
+
+    test('a non-stock or service line is received without a ledger entry, and the receipt still reverses', async () => {
+        const labour = await business.item('UPAH-TUKANG', { type: 'jasa' });
+        const paper = await business.item('KERTAS-HVS', {
+            type: 'non_persediaan',
+        });
+        const document = await posted([
+            plainLine(3),
+            {
+                item_id: labour.id,
+                unit_id: business.uom.id,
+                quantity: 2,
+                unit_cost: 250000,
+            },
+            {
+                item_id: paper.id,
+                unit_id: business.uom.id,
+                quantity: 5,
+                unit_cost: 45000,
+            },
+        ]);
+        expect(document.status).toBe('diposting');
+        expect(document.lines).toHaveLength(3);
+        expect((await ledger(document.id)).map((row) => row.quantity)).toEqual([
+            '3',
+        ]);
+        const reversed = await json<{ data: Receipt }>(
+            await reverse(document),
+            200,
+        );
+        expect(reversed.data.status).toBe('dibatalkan');
+        expect(
+            (await ledger(document.id)).map((row) => [
+                row.quantity,
+                row.reversal,
+            ]),
+        ).toEqual([
+            ['3', false],
+            ['-3', true],
+        ]);
+    });
 });

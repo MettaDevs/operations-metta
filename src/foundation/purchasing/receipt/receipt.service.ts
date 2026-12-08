@@ -26,6 +26,7 @@ import {
     raiseBasePrices,
     requireLocationAccess,
     reverseItemEntries,
+    stockItemIds,
     toNumeric,
 } from '../../inventory/index.ts';
 import {
@@ -951,6 +952,12 @@ export class Receipts {
                 this.scope,
                 receiptBasePrices(lines, unitCostDecimals),
             );
+            // Baris barang non persediaan dan jasa tetap diterima dan difakturkan, tetapi tidak masuk kartu gudang.
+            const stocked = await stockItemIds(
+                this.db,
+                this.scope,
+                lines.map((line) => line.item_id),
+            );
             await postItemLines(
                 this.db,
                 {
@@ -964,13 +971,17 @@ export class Receipts {
                         number: claimed.number,
                     },
                 },
-                lines.map((line, index) =>
-                    receiptItemLine(
-                        line,
-                        claimed.location_id,
-                        index,
-                        unitCostDecimals,
-                    ),
+                lines.flatMap((line, index) =>
+                    stocked.has(line.item_id)
+                        ? [
+                              receiptItemLine(
+                                  line,
+                                  claimed.location_id,
+                                  index,
+                                  unitCostDecimals,
+                              ),
+                          ]
+                        : [],
                 ),
             );
         });

@@ -79,4 +79,33 @@ describe('core i18n helpers', () => {
             message: 'Too many sign-in attempts. Try again in 42 seconds.',
         });
     });
+
+    test('translateHttpFailureBody translates the non-stock item refusal with its item code in en', () => {
+        const refusal = (type: string) => ({
+            errors: {
+                'lines.0.item_id': [
+                    `Barang UPAH-01 berjenis ${type} dan tidak punya stok, jadi tidak bisa dipakai di dokumen stok.`,
+                ],
+            },
+        });
+        expect(translateHttpFailureBody(refusal('jasa'), 'id')).toEqual(
+            refusal('jasa'),
+        );
+        expect(translateHttpFailureBody(refusal('jasa'), 'en')).toMatchObject({
+            errors: {
+                'lines.0.item_id': [
+                    'Item UPAH-01 is a service item and has no stock, so it cannot be used on stock documents.',
+                ],
+            },
+        });
+        expect(
+            translateHttpFailureBody(refusal('non persediaan'), 'en'),
+        ).toMatchObject({
+            errors: {
+                'lines.0.item_id': [
+                    'Item UPAH-01 is a non-inventory item and has no stock, so it cannot be used on stock documents.',
+                ],
+            },
+        });
+    });
 });

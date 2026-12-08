@@ -591,4 +591,18 @@ export const coreEnCatalog = {
         'Enter a unit code for Business unit or Department.',
     'Kode unit hanya boleh huruf besar, angka, dan tanda hubung, tanpa spasi.':
         'Unit code may only contain uppercase letters, digits, and hyphens without spaces.',
+    // Inventory › Jenis barang
+    'Barang ini punya setelan stok minimum dan maksimum di lokasi. Hapus setelan itu dulu, karena barang non persediaan dan jasa tidak punya stok.':
+        'This item has minimum and maximum stock settings at locations. Remove those settings first, because non-inventory and service items have no stock.',
+    'Barang ini sudah punya gerak stok, jadi jenisnya tidak bisa diubah. Buat barang baru dengan jenis yang benar.':
+        'This item already has stock movements, so its type cannot be changed. Create a new item with the correct type.',
+    'Barang non persediaan dan jasa tidak punya stok, jadi tidak memakai profil pelacakan. Kosongkan profil pelacakannya.':
+        'Non-inventory and service items have no stock, so they do not use a tracking profile. Clear the tracking profile.',
+    'Barang non persediaan dan jasa tidak punya stok, jadi tidak punya stok minimum dan maksimum.':
+        'Non-inventory and service items have no stock, so they have no minimum and maximum stock.',
+    'Pilih jenis barang dari daftar.': 'Select an item type from the list.',
+    'Barang {code} berjenis jasa dan tidak punya stok, jadi tidak bisa dipakai di dokumen stok.':
+        'Item {code} is a service item and has no stock, so it cannot be used on stock documents.',
+    'Barang {code} berjenis non persediaan dan tidak punya stok, jadi tidak bisa dipakai di dokumen stok.':
+        'Item {code} is a non-inventory item and has no stock, so it cannot be used on stock documents.',
 } as const satisfies Catalog;

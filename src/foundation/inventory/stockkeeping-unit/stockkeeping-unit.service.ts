@@ -22,6 +22,7 @@ import {
     quantityScale,
     toNumeric,
 } from '../quantity.ts';
+import { stockItemIds } from '../item/item.service.ts';
 import {
     stockkeepingUnitInputSchema,
     stockkeepingUnitRowSchema,
@@ -147,6 +148,13 @@ export class StockkeepingUnits {
             !(await exists(this.db, 'gd_m_barang', this.scope, data.item_id))
         )
             errors.item_id = messages.item_id;
+        else if (
+            !(await stockItemIds(this.db, this.scope, [data.item_id])).has(
+                data.item_id,
+            )
+        )
+            errors.item_id =
+                'Barang non persediaan dan jasa tidak punya stok, jadi tidak punya stok minimum dan maksimum.';
         const location = lookupId(data.location_id)
             ? await this.db.one(
                   z.object({ transit: z.boolean() }),
