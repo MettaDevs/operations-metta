@@ -810,7 +810,7 @@ function LabOrderDetailPage(): ReactNode {
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">
                 <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-                    <aside className="w-full shrink-0 rounded-md border bg-card lg:w-80 xl:w-96">
+                    <aside className="w-full shrink-0 rounded-lg border bg-card lg:w-80 xl:w-96">
                         <button
                             type="button"
                             className="flex w-full items-center justify-between border-b px-4 py-3 text-left text-xs font-semibold tracking-wide uppercase"
@@ -924,11 +924,11 @@ function LabOrderDetailPage(): ReactNode {
                     </aside>
 
                     <div className="min-w-0 flex-1 space-y-6">
-                        <div className="space-y-4 rounded-md border bg-muted/20 p-4">
+                        <div className="space-y-4 rounded-lg border bg-card p-4">
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                 <FormControl>
                                     <Input
-                                        label={t('Dokter / Peminta')}
+                                        label={t('Dokter Pengirim')}
                                         value={
                                             order.requester_name
                                                 ? `${order.requester_name} (${
@@ -1182,15 +1182,13 @@ function LabOrderDetailPage(): ReactNode {
                                 />
 
                                 <div className="grid gap-4 lg:grid-cols-2">
-                                    <div className="space-y-4 rounded-md border p-4">
+                                    <div className="space-y-4 rounded-lg border bg-card p-4">
                                         <h3 className="text-sm font-semibold">
                                             {t('Kesimpulan / Saran')}
                                         </h3>
                                         <FormControl>
                                             <Textarea
-                                                label={t(
-                                                    'Kesimpulan / Saran (DiagnosticReport.conclusion)',
-                                                )}
+                                                label={t('Catatan kesimpulan')}
                                                 rows={4}
                                                 value={conclusion}
                                                 readOnly={!editable}
@@ -1203,7 +1201,7 @@ function LabOrderDetailPage(): ReactNode {
                                         </FormControl>
                                     </div>
 
-                                    <div className="space-y-4 rounded-md border p-4">
+                                    <div className="space-y-4 rounded-lg border bg-card p-4">
                                         <h3 className="text-sm font-semibold">
                                             {t('Rujuk Laboratorium Eksternal')}
                                         </h3>
@@ -1279,6 +1277,7 @@ function LabOrderDetailPage(): ReactNode {
                             order={order}
                             metadata={metadata}
                             editable={editable}
+                            inDialog
                             portalContainer={specimenDialogRef}
                             onUpdated={() => void refetch()}
                         />
