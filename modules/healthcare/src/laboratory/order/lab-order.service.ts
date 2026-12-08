@@ -33,6 +33,7 @@ import {
     labOrderSaveInputSchema,
     labResultRowSchema,
     labSpecimenInputSchema,
+    type labVisitOrderRowSchema,
     labSpecimenRowSchema,
 } from './lab-order.schema.ts';
 import {
@@ -467,8 +468,14 @@ export class LabOrders {
         this.guardReadOrOrder();
         if (!lookupId(visitId)) abort(404, 'Not Found');
         const tenantId = this.workspace.tenantId;
-        const rows = await this.db.rows(
-            labOrderQueueRowSchema,
+        const headerRows = await this.db.rows(
+            labOrderQueueRowSchema.extend({
+                conclusion: z.string().nullable(),
+                examiner_name: z.string().nullable(),
+                responsible_name: z.string().nullable(),
+                external_referral: z.boolean(),
+                external_vendor_name: z.string().nullable(),
+            }),
             `select o.id, o.no_order as order_number, o.registrasi_id as visit_id,
                     r.no_reg as registration_number, o.tanggal::text as date,
                     o.dipesan_pada::text as ordered_at, o.sumber as source,
@@ -477,6 +484,11 @@ export class LabOrders {
                     pp.name as patient_name, pp.gender as patient_gender,
                     tp.nama as patient_type_name, reqp.name as requester_name,
                     o.status, o.prioritas as priority, o.hasil_kritis as critical_result,
+                    o.kesimpulan as conclusion,
+                    examp.name as examiner_name,
+                    respp.name as responsible_name,
+                    o.rujuk_eksternal as external_referral,
+                    o.nama_vendor_eksternal as external_vendor_name,
                     (select count(*)::int from sim_tr_lab_order_item i
                      where i.tenant_id = o.tenant_id and i.lab_order_id = o.id
                        and i.status = 'aktif' and i.deleted_at is null) as item_count,
@@ -492,11 +504,88 @@ export class LabOrders {
              left join sim_m_tipe_pasien tp on tp.tenant_id = r.tenant_id and tp.id = r.tipe_pasien_id
              left join sim_m_nakes reqn on reqn.tenant_id = o.tenant_id and reqn.id = o.peminta_nakes_id
              left join parties reqp on reqp.id = reqn.party_id
+             left join sim_m_nakes examn on examn.tenant_id = o.tenant_id and examn.id = o.pemeriksa_nakes_id
+             left join parties examp on examp.id = examn.party_id
+             left join sim_m_nakes respn on respn.tenant_id = o.tenant_id and respn.id = o.penanggung_jawab_nakes_id
+             left join parties respp on respp.id = respn.party_id
              where o.tenant_id = $1 and o.registrasi_id = $2 and o.deleted_at is null
              order by o.dipesan_pada desc`,
             [tenantId, visitId],
         );
-        return { data: rows };
+
+        if (headerRows.length === 0) {
+            const empty: z.infer<typeof labVisitOrderRowSchema>[] = [];
+            return { data: empty };
+        }
+
+        const orderIdsParam = `{${headerRows.map((r) => r.id).join(',')}}`;
+        const allItems = await this.db.rows(
+            labOrderItemRowSchema.extend({ order_id: z.string() }),
+            `select i.id, i.lab_order_id as order_id, i.urutan as sort_order,
+                    i.tindakan_id as procedure_id,
+                    m.kode as procedure_code, m.nama as procedure_name,
+                    c.nama as category_name, m.kode_loinc as loinc_code,
+                    trim_scale(i.tarif)::text as tariff, i.status,
+                    i.batal_pada::text as cancelled_at, i.alasan_batal as cancel_reason
+             from sim_tr_lab_order_item i
+             join sim_m_tindakan m on m.tenant_id = i.tenant_id and m.id = i.tindakan_id
+             left join sim_m_tindakan_kategori c on c.tenant_id = m.tenant_id and c.id = m.kategori_id
+             where i.tenant_id = $1 and i.lab_order_id = any($2::uuid[]) and i.deleted_at is null
+             order by i.urutan, i.id`,
+            [tenantId, orderIdsParam],
+        );
+
+        const allResults = await this.db.rows(
+            labResultRowSchema.extend({ order_id: z.string() }),
+            `select r.id, r.lab_order_id as order_id,
+                    r.lab_order_item_id as order_item_id, r.parameter_id,
+                    r.parent_hasil_id as parent_result_id, r.sampel_id as specimen_id,
+                    r.kode as code, r.nama as name, r.urutan as sort_order, r.level, r.is_parent,
+                    r.satuan as unit, r.kode_ucum as ucum_code,
+                    r.nilai_rujukan as reference_value,
+                    case when r.rujukan_bawah is null then null else trim_scale(r.rujukan_bawah)::text end as reference_low,
+                    case when r.rujukan_atas is null then null else trim_scale(r.rujukan_atas)::text end as reference_high,
+                    r.tipe_hasil as result_type, r.kode_loinc as loinc_code,
+                    r.hasil_teks as value,
+                    case when r.hasil_numerik is null then null else trim_scale(r.hasil_numerik)::text end as numeric_value,
+                    r.interpretasi as interpretation, r.catatan as note,
+                    r.diperiksa_pada::text as examined_at,
+                    r.pemeriksa_nakes_id as examiner_practitioner_id
+             from sim_tr_lab_hasil r
+             where r.tenant_id = $1 and r.lab_order_id = any($2::uuid[]) and r.deleted_at is null
+             order by r.urutan, r.level, r.kode, r.id`,
+            [tenantId, orderIdsParam],
+        );
+
+        const itemsByOrder = new Map<
+            string,
+            z.infer<typeof labOrderItemRowSchema>[]
+        >();
+        for (const item of allItems) {
+            const { order_id, ...rest } = item;
+            const list = itemsByOrder.get(order_id) ?? [];
+            list.push(rest);
+            itemsByOrder.set(order_id, list);
+        }
+
+        const resultsByOrder = new Map<
+            string,
+            z.infer<typeof labResultRowSchema>[]
+        >();
+        for (const result of allResults) {
+            const { order_id, ...rest } = result;
+            const list = resultsByOrder.get(order_id) ?? [];
+            list.push(rest);
+            resultsByOrder.set(order_id, list);
+        }
+
+        return {
+            data: headerRows.map((row) => ({
+                ...row,
+                items: itemsByOrder.get(row.id) ?? [],
+                results: resultsByOrder.get(row.id) ?? [],
+            })),
+        };
     }
 
     async show(id: string) {

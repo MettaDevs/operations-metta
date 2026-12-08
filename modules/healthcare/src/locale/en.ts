@@ -346,6 +346,7 @@ export const healthcareEnCatalog = {
     'Dibatalkan petugas laboratorium': 'Cancelled by laboratory staff',
     Diproses: 'In Progress',
     'Dirujuk ke Vendor / Lab Lain': 'Referred to External Lab / Vendor',
+    'Dirujuk ke: {vendor}': 'Referred to: {vendor}',
     'Durasi Puasa (Jam)': 'Fasting Duration (Hours)',
     'g/dL': 'g/dL',
     Form: 'Form',
@@ -380,6 +381,7 @@ export const healthcareEnCatalog = {
     'Kesimpulan / Saran (DiagnosticReport.conclusion)':
         'Conclusion / Recommendation (DiagnosticReport.conclusion)',
     'Kesimpulan, Prioritas & Pemeriksa': 'Conclusion, Priority & Examiner',
+    'Kesimpulan: {text}': 'Conclusion: {text}',
     'Kirim Order Lab': 'Send Lab Order',
     'Kirim Tagihan ke Kasir': 'Send Charges to Cashier',
     'Kode LOINC': 'LOINC Code',
@@ -448,6 +450,8 @@ export const healthcareEnCatalog = {
     'Parameter laboratorium belum disimpan.':
         'Laboratory parameters could not be saved.',
     'Parameter laboratorium disimpan.': 'Laboratory parameters saved.',
+    'Pemeriksa: {name}': 'Examiner: {name}',
+    'DPJP Lab: {name}': 'Lab Physician: {name}',
     Pemeriksaan: 'Examination',
     'Pemeriksaan Lab · {orderNumber}': 'Lab Examination · {orderNumber}',
     'Pemeriksaan Laboratorium': 'Laboratory Examination',

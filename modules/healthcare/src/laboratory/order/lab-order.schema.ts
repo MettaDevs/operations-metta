@@ -214,3 +214,13 @@ export const labSpecimenInputSchema = z.object({
     note: z.string().nullable().optional(),
     version: z.number().optional(),
 });
+
+export const labVisitOrderRowSchema = labOrderQueueRowSchema.extend({
+    conclusion: z.string().nullable(),
+    examiner_name: z.string().nullable(),
+    responsible_name: z.string().nullable(),
+    external_referral: z.boolean(),
+    external_vendor_name: z.string().nullable(),
+    items: z.array(labOrderItemRowSchema),
+    results: z.array(labResultRowSchema),
+});
