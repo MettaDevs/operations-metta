@@ -7,6 +7,7 @@ import {
 import { DateTimePicker } from '@operations-metta/ui/date-time-picker';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
 import { useT } from '@operations-metta/ui/i18n';
+import { InlineLookup } from '@operations-metta/ui/inline-lookup';
 import { Input } from '@operations-metta/ui/input';
 import { Select } from '@operations-metta/ui/select';
 import { Textarea } from '@operations-metta/ui/textarea';
@@ -95,20 +96,73 @@ export function LabSpecimenTab({
         note: '',
     });
 
-    const practitionerItems = [
-        { value: '__none__', label: t('Belum dipilih') },
-        ...metadata.practitioners.map((p) => ({
-            value: p.id,
-            label: p.profession_name
-                ? `${p.name} · ${p.profession_name}`
-                : p.name,
-        })),
+    const selectedSpecimenType =
+        metadata.specimen_types.find((st) => st.id === form.specimen_type_id) ??
+        null;
+    const selectedUnit =
+        metadata.units.find(
+            (u) =>
+                u.name.toLowerCase() === form.quantity_unit.toLowerCase() ||
+                u.code.toLowerCase() === form.quantity_unit.toLowerCase(),
+        ) ?? null;
+    const selectedCollector =
+        metadata.practitioners.find(
+            (p) => p.id === form.collector_practitioner_id,
+        ) ?? null;
+    const selectedReceiver =
+        metadata.practitioners.find(
+            (p) => p.id === form.receiver_practitioner_id,
+        ) ?? null;
+    const selectedResponsible =
+        metadata.practitioners.find(
+            (p) => p.id === form.responsible_practitioner_id,
+        ) ?? null;
+
+    const specimenTypeColumns = [
+        {
+            id: 'name',
+            header: t('Jenis Spesimen'),
+            width: 240,
+            cell: (item: LabMeta['specimen_types'][number]) => item.name,
+        },
+        {
+            id: 'snomed',
+            header: t('Kode SNOMED'),
+            width: 130,
+            cell: (item: LabMeta['specimen_types'][number]) => item.snomed_code,
+        },
     ];
 
-    const specimenTypeItems = metadata.specimen_types.map((st) => ({
-        value: st.id,
-        label: `${st.name} (SNOMED ${st.snomed_code})`,
-    }));
+    const unitColumns = [
+        {
+            id: 'code',
+            header: t('Kode'),
+            width: 110,
+            cell: (item: LabMeta['units'][number]) => item.code,
+        },
+        {
+            id: 'name',
+            header: t('Nama'),
+            width: 180,
+            cell: (item: LabMeta['units'][number]) => item.name,
+        },
+    ];
+
+    const practitionerColumns = [
+        {
+            id: 'name',
+            header: t('Nama Petugas'),
+            width: 220,
+            cell: (item: LabMeta['practitioners'][number]) => item.name,
+        },
+        {
+            id: 'profession',
+            header: t('Profesi'),
+            width: 160,
+            cell: (item: LabMeta['practitioners'][number]) =>
+                item.profession_name ?? '-',
+        },
+    ];
 
     const addSpecimen = async () => {
         setBusy(true);
@@ -314,16 +368,26 @@ export function LabSpecimenTab({
                     </div>
                     <FormGrid>
                         <FormControl>
-                            <Select
-                                label={t('Jenis Spesimen (SNOMED CT)')}
-                                items={specimenTypeItems}
-                                value={form.specimen_type_id}
-                                onValueChange={(v) =>
+                            <InlineLookup
+                                label={t('Jenis Spesimen')}
+                                items={metadata.specimen_types}
+                                value={selectedSpecimenType}
+                                displayValue={selectedSpecimenType?.name ?? ''}
+                                onValueChange={(item) =>
                                     setForm({
                                         ...form,
-                                        specimen_type_id: v ?? '',
+                                        specimen_type_id: item.id,
                                     })
                                 }
+                                getItemValue={(item) => item.id}
+                                getItemLabel={(item) => item.name}
+                                getSearchText={(item) =>
+                                    `${item.name} ${item.snomed_code} ${item.code}`
+                                }
+                                placeholder={t('Cari jenis spesimen…')}
+                                showDetails={false}
+                                showFullList={false}
+                                columns={specimenTypeColumns}
                             />
                         </FormControl>
                         <FormControl>
@@ -356,16 +420,28 @@ export function LabSpecimenTab({
                             />
                         </FormControl>
                         <FormControl>
-                            <Input
-                                label={t('Satuan (UCUM)')}
-                                placeholder={t('mL')}
-                                value={form.quantity_unit}
-                                onChange={(e) =>
+                            <InlineLookup
+                                label={t('Satuan')}
+                                items={metadata.units}
+                                value={selectedUnit}
+                                displayValue={
+                                    selectedUnit?.name ?? form.quantity_unit
+                                }
+                                onValueChange={(item) =>
                                     setForm({
                                         ...form,
-                                        quantity_unit: e.target.value,
+                                        quantity_unit: item.name,
                                     })
                                 }
+                                getItemValue={(item) => item.id}
+                                getItemLabel={(item) => item.name}
+                                getSearchText={(item) =>
+                                    `${item.code} ${item.name}`
+                                }
+                                placeholder={t('Pilih satuan…')}
+                                showDetails={false}
+                                showFullList={false}
+                                columns={unitColumns}
                             />
                         </FormControl>
                         <FormControl>
@@ -381,17 +457,26 @@ export function LabSpecimenTab({
                             />
                         </FormControl>
                         <FormControl>
-                            <Select
+                            <InlineLookup
                                 label={t('Petugas Pengambil')}
-                                items={practitionerItems}
-                                value={form.collector_practitioner_id}
-                                onValueChange={(v) =>
+                                items={metadata.practitioners}
+                                value={selectedCollector}
+                                displayValue={selectedCollector?.name ?? ''}
+                                onValueChange={(item) =>
                                     setForm({
                                         ...form,
-                                        collector_practitioner_id:
-                                            v ?? '__none__',
+                                        collector_practitioner_id: item.id,
                                     })
                                 }
+                                getItemValue={(item) => item.id}
+                                getItemLabel={(item) => item.name}
+                                getSearchText={(item) =>
+                                    `${item.name} ${item.profession_name ?? ''}`
+                                }
+                                placeholder={t('Belum dipilih')}
+                                showDetails={false}
+                                showFullList={false}
+                                columns={practitionerColumns}
                             />
                         </FormControl>
                         <FormControl>
@@ -472,17 +557,26 @@ export function LabSpecimenTab({
                             />
                         </FormControl>
                         <FormControl>
-                            <Select
+                            <InlineLookup
                                 label={t('Petugas Penerima Lab')}
-                                items={practitionerItems}
-                                value={form.receiver_practitioner_id}
-                                onValueChange={(v) =>
+                                items={metadata.practitioners}
+                                value={selectedReceiver}
+                                displayValue={selectedReceiver?.name ?? ''}
+                                onValueChange={(item) =>
                                     setForm({
                                         ...form,
-                                        receiver_practitioner_id:
-                                            v ?? '__none__',
+                                        receiver_practitioner_id: item.id,
                                     })
                                 }
+                                getItemValue={(item) => item.id}
+                                getItemLabel={(item) => item.name}
+                                getSearchText={(item) =>
+                                    `${item.name} ${item.profession_name ?? ''}`
+                                }
+                                placeholder={t('Belum dipilih')}
+                                showDetails={false}
+                                showFullList={false}
+                                columns={practitionerColumns}
                             />
                         </FormControl>
                         <FormControl>
@@ -511,17 +605,26 @@ export function LabSpecimenTab({
                             />
                         </FormControl>
                         <FormControl>
-                            <Select
+                            <InlineLookup
                                 label={t('Penanggung Jawab Lab')}
-                                items={practitionerItems}
-                                value={form.responsible_practitioner_id}
-                                onValueChange={(v) =>
+                                items={metadata.practitioners}
+                                value={selectedResponsible}
+                                displayValue={selectedResponsible?.name ?? ''}
+                                onValueChange={(item) =>
                                     setForm({
                                         ...form,
-                                        responsible_practitioner_id:
-                                            v ?? '__none__',
+                                        responsible_practitioner_id: item.id,
                                     })
                                 }
+                                getItemValue={(item) => item.id}
+                                getItemLabel={(item) => item.name}
+                                getSearchText={(item) =>
+                                    `${item.name} ${item.profession_name ?? ''}`
+                                }
+                                placeholder={t('Belum dipilih')}
+                                showDetails={false}
+                                showFullList={false}
+                                columns={practitionerColumns}
                             />
                         </FormControl>
                         <FormControl>

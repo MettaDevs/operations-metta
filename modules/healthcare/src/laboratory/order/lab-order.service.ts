@@ -3,6 +3,10 @@ import { lockChargeForChange } from '@core/foundation/billing/index.ts';
 import { NumberIssuer } from '@core/foundation/number-sequence/index.ts';
 import type { Workspace } from '@core/platform/access/index.ts';
 import {
+    maskNumber,
+    PartyAddresses,
+} from '@core/platform/address-book/index.ts';
+import {
     nowSql,
     type Bind,
     type Database,
@@ -307,12 +311,27 @@ export class LabOrders {
              order by urutan, nama`,
             [tenantId],
         );
+        const units = this.workspace.legalEntityId
+            ? await this.db.rows(
+                  z.object({
+                      id: z.string(),
+                      code: z.string(),
+                      name: z.string(),
+                  }),
+                  `select id, kode as code, nama as name
+                   from gd_m_satuan
+                   where tenant_id = $1 and legal_entity_id = $2 and deleted_at is null
+                   order by nama`,
+                  [tenantId, this.workspace.legalEntityId],
+              )
+            : [];
         const policy = await readLabPolicy(this.db, tenantId);
         return {
             today: new Date().toISOString().slice(0, 10),
             sections,
             practitioners,
             specimen_types: specimenTypes,
+            units,
             policy: {
                 charge_timing: policy.chargeTiming,
                 hold_cashier_until_complete: policy.holdCashierUntilComplete,
@@ -634,10 +653,26 @@ export class LabOrders {
                 cancel_reason: z.string().nullable(),
                 charges_sent_at: z.string().nullable(),
                 patient_id: z.string(),
+                patient_party_id: z.string(),
                 medical_record_number: z.string(),
+                patient_old_number: z.string().nullable(),
+                patient_document_number: z.string().nullable(),
+                patient_blood_type_code: z.string().nullable(),
+                patient_father_name: z.string().nullable(),
+                patient_mother_name: z.string().nullable(),
                 patient_name: z.string(),
                 patient_gender: z.string().nullable(),
+                patient_birth_place: z.string().nullable(),
                 patient_birth_date: z.string().nullable(),
+                patient_age_years: z.number().nullable(),
+                patient_age_months: z.number().nullable(),
+                patient_age_days: z.number().nullable(),
+                patient_marital_status_code: z.string().nullable(),
+                patient_religion_code: z.string().nullable(),
+                patient_education_code: z.string().nullable(),
+                patient_occupation_name: z.string().nullable(),
+                patient_family_status_code: z.string().nullable(),
+                patient_nationality_name: z.string().nullable(),
                 patient_type_name: z.string().nullable(),
                 version: z.number(),
             }),
@@ -658,9 +693,24 @@ export class LabOrders {
                     o.mulai_pada::text as started_at, o.selesai_pada::text as completed_at,
                     o.batal_pada::text as cancelled_at, o.alasan_batal as cancel_reason,
                     o.tagihan_dikirim_pada::text as charges_sent_at,
-                    r.pasien_id as patient_id, ps.nrm as medical_record_number,
+                    r.pasien_id as patient_id, ps.party_id as patient_party_id,
+                    ps.nrm as medical_record_number, ps.nrm_lama as patient_old_number,
+                    ps.no_dokumen_rm as patient_document_number,
+                    ps.golongan_darah as patient_blood_type_code,
+                    ps.nama_ayah as patient_father_name,
+                    ps.nama_ibu as patient_mother_name,
                     pp.name as patient_name, pp.gender as patient_gender,
+                    pp.birth_place as patient_birth_place,
                     pp.birth_date::text as patient_birth_date,
+                    r.umur_tahun as patient_age_years,
+                    r.umur_bulan as patient_age_months,
+                    r.umur_hari as patient_age_days,
+                    pp.marital_status as patient_marital_status_code,
+                    pp.religion as patient_religion_code,
+                    pp.education as patient_education_code,
+                    oc.name as patient_occupation_name,
+                    ps.status_keluarga as patient_family_status_code,
+                    cr.name as patient_nationality_name,
                     tp.nama as patient_type_name, o.version
              from sim_tr_lab_order o
              join sim_tr_registrasi r on r.tenant_id = o.tenant_id and r.id = o.registrasi_id
@@ -672,6 +722,8 @@ export class LabOrders {
              left join sim_m_tipe_pasien tp on tp.tenant_id = r.tenant_id and tp.id = r.tipe_pasien_id
              left join sim_m_nakes reqn on reqn.tenant_id = o.tenant_id and reqn.id = o.peminta_nakes_id
              left join parties reqp on reqp.id = reqn.party_id
+             left join occupations oc on oc.id = pp.occupation_id
+             left join country_regions cr on cr.code = pp.nationality_country_code
              where o.tenant_id = $1 and o.legal_entity_id = $2 and o.id = $3
                and o.deleted_at is null and ${unitFilter}`,
             bindings,
@@ -752,10 +804,111 @@ export class LabOrders {
             [tenantId, order.id],
         );
 
+        const [referenceRows, identifications, locations, contacts] =
+            await Promise.all([
+                this.db.rows(
+                    z.object({
+                        category: z.string(),
+                        code: z.string(),
+                        name: z.string(),
+                    }),
+                    `select category, code, name
+                     from party_reference_values
+                     where category in ('marital_status', 'religion', 'education', 'blood_type', 'family_status', 'gender')`,
+                ),
+                this.db.rows(
+                    z.object({
+                        type_code: z.string(),
+                        number: z.string(),
+                        data_sensitivity: z.string(),
+                    }),
+                    `select i.type_code, i.number, t.data_sensitivity
+                     from party_identifications i
+                     join party_identification_types t on t.code = i.type_code
+                     where i.tenant_id = $1 and i.party_id = $2 and i.deleted_at is null`,
+                    [tenantId, order.patient_party_id],
+                ),
+                new PartyAddresses(this.db, this.workspace).locations(
+                    order.patient_party_id,
+                ),
+                new PartyAddresses(this.db, this.workspace).contacts(
+                    order.patient_party_id,
+                ),
+            ]);
+
+        const refMap = new Map(
+            referenceRows.map((row) => [
+                `${row.category}:${row.code}`,
+                row.name,
+            ]),
+        );
+        const refLabel = (category: string, code: string | null) =>
+            code ? (refMap.get(`${category}:${code}`) ?? code) : null;
+        const fullIdentification = this.workspace.permissions.has(
+            'healthcare.patient.identification',
+        );
+        const identification = (type: string) => {
+            const row = identifications.find((item) => item.type_code === type);
+            if (!row) return null;
+            return row.data_sensitivity === 'sensitive' && !fullIdentification
+                ? maskNumber(row.number)
+                : row.number;
+        };
+        const chosenAddress =
+            locations.find((item) => item.purposes.includes('domicile')) ??
+            locations.find((item) => item.purposes.includes('identity_card')) ??
+            locations[0] ??
+            null;
+        const contactValue = (type: string) =>
+            contacts.find((item) => item.type === type && item.is_primary)
+                ?.value ??
+            contacts.find((item) => item.type === type)?.value ??
+            null;
+
         const policy = await readLabPolicy(this.db, tenantId);
         return {
             data: {
                 ...order,
+                patient_profile: {
+                    old_number: order.patient_old_number,
+                    document_number: order.patient_document_number,
+                    blood_type: refLabel(
+                        'blood_type',
+                        order.patient_blood_type_code,
+                    ),
+                    email: contactValue('email'),
+                    nik: identification('nik'),
+                    family_card_number: identification('family_card'),
+                    father_name: order.patient_father_name,
+                    mother_name: order.patient_mother_name,
+                    birth_place: order.patient_birth_place,
+                    birth_date: order.patient_birth_date,
+                    age_years: order.patient_age_years,
+                    age_months: order.patient_age_months,
+                    age_days: order.patient_age_days,
+                    marital_status: refLabel(
+                        'marital_status',
+                        order.patient_marital_status_code,
+                    ),
+                    religion: refLabel('religion', order.patient_religion_code),
+                    education: refLabel(
+                        'education',
+                        order.patient_education_code,
+                    ),
+                    occupation_name: order.patient_occupation_name,
+                    phone: contactValue('phone'),
+                    gender: refLabel('gender', order.patient_gender),
+                    family_status: refLabel(
+                        'family_status',
+                        order.patient_family_status_code,
+                    ),
+                    nationality_name: order.patient_nationality_name,
+                    address: chosenAddress?.formatted ?? null,
+                    province_name: chosenAddress?.province ?? null,
+                    regency_name: chosenAddress?.city ?? null,
+                    district_name: chosenAddress?.district ?? null,
+                    village_name: chosenAddress?.village ?? null,
+                },
                 items,
                 results,
                 specimens,
@@ -1121,7 +1274,7 @@ export class LabOrders {
                      vendor_rujukan_nama = $8,
                      catatan_rujukan = $9,
                      mulai_pada = coalesce(mulai_pada, $10),
-                     selesai_pada = case when $1 = 'selesai' then coalesce(selesai_pada, $10) else selesai_pada end,
+                     selesai_pada = case when $15 then coalesce(selesai_pada, $10) else selesai_pada end,
                      tagihan_dikirim_pada = case when $11 then coalesce(tagihan_dikirim_pada, $10) else tagihan_dikirim_pada end,
                      updated_at = $10
                  where tenant_id = $12 and id = $13 and version = $14 and deleted_at is null`,
@@ -1146,6 +1299,7 @@ export class LabOrders {
                     tenantId,
                     current.id,
                     expectedVersion(request, body),
+                    markComplete,
                 ],
             );
             if (!count) return 0;
@@ -1164,7 +1318,7 @@ export class LabOrders {
                          interpretasi = $5,
                          lab_sampel_id = $6,
                          catatan = $7,
-                         diperiksa_pada = case when $1 is not null then coalesce(diperiksa_pada, $8) else diperiksa_pada end,
+                         diperiksa_pada = case when $1::text is not null then coalesce(diperiksa_pada, $8) else diperiksa_pada end,
                          diperiksa_oleh_nakes_id = coalesce($9, diperiksa_oleh_nakes_id),
                          updated_at = $8
                      where tenant_id = $10 and lab_order_id = $11 and id = $12 and not induk and deleted_at is null`,

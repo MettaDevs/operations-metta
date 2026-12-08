@@ -6,17 +6,25 @@ import {
     type DataTableColumn,
 } from '@operations-metta/ui/data-table';
 import { Field, FieldLabel } from '@operations-metta/ui/field';
-import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
+import { FormControl } from '@operations-metta/ui/form-control';
 import { useI18n, useT } from '@operations-metta/ui/i18n';
+import { InlineLookup } from '@operations-metta/ui/inline-lookup';
 import { Input } from '@operations-metta/ui/input';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
-import { Select } from '@operations-metta/ui/select';
 import { Switch } from '@operations-metta/ui/switch';
 import { Textarea } from '@operations-metta/ui/textarea';
 import { useConfirmation } from '@operations-metta/ui/use-confirmation';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
-import { ArrowLeft, CheckCircle2, Play, Receipt, XCircle } from 'lucide-react';
+import {
+    ArrowLeft,
+    CheckCircle2,
+    ChevronDown,
+    ChevronUp,
+    Play,
+    Receipt,
+    XCircle,
+} from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -25,13 +33,31 @@ import {
     definePage,
     errorText,
     orpc,
+    type ApiBody,
 } from '@core/platform/shell/index.ts';
 import { LabSpecimenTab } from './lab-specimen-tab.tsx';
-import {
-    isLabPriority,
-    isLabInterpretation,
-    type LabPriority,
-} from './lab-order.statuses.ts';
+import { isLabInterpretation, type LabPriority } from './lab-order.statuses.ts';
+
+type LabMeta = ApiBody<'healthcareLabMetadata'>;
+type LabOrderDetail = ApiBody<'healthcareLabOrderShow'>['data'];
+
+function PatientFactRow({
+    label,
+    value,
+}: {
+    label: string;
+    value: string | null | undefined;
+}): ReactNode {
+    return (
+        <div className="grid grid-cols-[minmax(120px,42%)_1fr] gap-2 border-b border-border/50 py-1.5 text-xs last:border-b-0">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 font-medium break-words text-foreground">
+                <span className="mr-1.5 text-muted-foreground">:</span>
+                {value && value.trim() !== '' ? value : '-'}
+            </dd>
+        </div>
+    );
+}
 
 const route = getRouteApi('/_app/healthcare/laboratory/orders/$id');
 
@@ -117,25 +143,108 @@ function LabOrderDetailPage(): ReactNode {
         ),
     );
 
+    const [patientCardOpen, setPatientCardOpen] = useState(true);
+
     const editable = metadata.permissions.manage && order.status !== 'batal';
 
-    const practitionerItems = [
-        { value: '__none__', label: t('Belum dipilih') },
-        ...metadata.practitioners.map((p) => ({
-            value: p.id,
-            label: p.profession_name
-                ? `${p.name} · ${p.profession_name}`
-                : p.name,
+    const practitionerColumns = [
+        {
+            id: 'name',
+            header: t('Nama Petugas'),
+            width: 220,
+            cell: (item: LabMeta['practitioners'][number]) => item.name,
+        },
+        {
+            id: 'profession',
+            header: t('Profesi'),
+            width: 160,
+            cell: (item: LabMeta['practitioners'][number]) =>
+                item.profession_name ?? '-',
+        },
+    ];
+
+    const unitColumns = [
+        {
+            id: 'code',
+            header: t('Kode'),
+            width: 100,
+            cell: (item: LabMeta['units'][number]) => item.code,
+        },
+        {
+            id: 'name',
+            header: t('Nama'),
+            width: 160,
+            cell: (item: LabMeta['units'][number]) => item.name,
+        },
+    ];
+
+    const specimenOptions = [
+        {
+            id: '__none__',
+            sample_number: '-',
+            specimen_type_name: t('Belum dipilih'),
+        },
+        ...order.specimens.map((s) => ({
+            id: s.id,
+            sample_number: s.sample_number,
+            specimen_type_name: s.specimen_type_name,
         })),
     ];
 
-    const specimenItems = [
-        { value: '__none__', label: '-' },
-        ...order.specimens.map((s) => ({
-            value: s.id,
-            label: `${s.sample_number} · ${s.specimen_type_name}`,
-        })),
+    const specimenColumns = [
+        {
+            id: 'code',
+            header: t('No. Sampel'),
+            width: 180,
+            cell: (item: (typeof specimenOptions)[number]) =>
+                item.sample_number,
+        },
+        {
+            id: 'type',
+            header: t('Jenis Spesimen'),
+            width: 180,
+            cell: (item: (typeof specimenOptions)[number]) =>
+                item.specimen_type_name,
+        },
     ];
+
+    const priorityColumns = [
+        {
+            id: 'label',
+            header: t('Prioritas'),
+            width: 200,
+            cell: (item: (typeof priorityItems)[number]) => item.label,
+        },
+    ];
+
+    const interpretationColumns = [
+        {
+            id: 'label',
+            header: t('Status'),
+            width: 160,
+            cell: (item: (typeof interpretationItems)[number]) => item.label,
+        },
+    ];
+
+    const selectedExaminer =
+        metadata.practitioners.find((p) => p.id === examinerId) ?? null;
+    const selectedResponsible =
+        metadata.practitioners.find((p) => p.id === responsibleId) ?? null;
+    const selectedPriority =
+        priorityItems.find((p) => p.value === priority) ?? null;
+
+    const profile: LabOrderDetail['patient_profile'] = order.patient_profile;
+    const ageLabel =
+        profile.age_years !== null
+            ? t('{years} Tahun, {months} Bulan, {days} Hari', {
+                  years: profile.age_years,
+                  months: profile.age_months ?? 0,
+                  days: profile.age_days ?? 0,
+              })
+            : null;
+    const birthPlaceAndDate = [profile.birth_place, profile.birth_date]
+        .filter(Boolean)
+        .join(' / ');
 
     const patchResult = (resultId: string, patch: Partial<ResultDraft>) => {
         setResultDrafts((prev) => ({
@@ -450,59 +559,6 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'unit',
             header: t('Satuan'),
-            width: 100,
-            cell: (entry) => {
-                if (entry.kind !== 'result' || entry.result.is_parent) {
-                    return null;
-                }
-                const { result } = entry;
-                const draft = resultDrafts[result.id];
-                return (
-                    <Input
-                        aria-label={t('Satuan {name}', { name: result.name })}
-                        value={draft?.unit ?? ''}
-                        readOnly={!editable}
-                        onChange={(e) =>
-                            patchResult(result.id, { unit: e.target.value })
-                        }
-                    />
-                );
-            },
-        },
-        {
-            id: 'specimen',
-            header: t('Sampel'),
-            width: 150,
-            cell: (entry) => {
-                if (entry.kind !== 'result' || entry.result.is_parent) {
-                    return null;
-                }
-                const { result } = entry;
-                const draft = resultDrafts[result.id];
-                return editable ? (
-                    <Select
-                        aria-label={t('Spesimen {name}', { name: result.name })}
-                        items={specimenItems}
-                        value={draft?.specimen_id ?? '__none__'}
-                        onValueChange={(val) =>
-                            patchResult(result.id, {
-                                specimen_id: val ?? '__none__',
-                            })
-                        }
-                    />
-                ) : (
-                    <span>
-                        {specimenItems.find(
-                            (i) =>
-                                i.value === (draft?.specimen_id ?? '__none__'),
-                        )?.label ?? '-'}
-                    </span>
-                );
-            },
-        },
-        {
-            id: 'interpretation',
-            header: t('Status'),
             width: 136,
             cell: (entry) => {
                 if (entry.kind !== 'result' || entry.result.is_parent) {
@@ -510,27 +566,118 @@ function LabOrderDetailPage(): ReactNode {
                 }
                 const { result } = entry;
                 const draft = resultDrafts[result.id];
+                const selectedUnit =
+                    metadata.units.find(
+                        (u) =>
+                            u.name.toLowerCase() ===
+                                (draft?.unit ?? '').toLowerCase() ||
+                            u.code.toLowerCase() ===
+                                (draft?.unit ?? '').toLowerCase(),
+                    ) ?? null;
                 return editable ? (
-                    <Select
+                    <InlineLookup
+                        label=""
+                        aria-label={t('Satuan {name}', { name: result.name })}
+                        items={metadata.units}
+                        value={selectedUnit}
+                        displayValue={draft?.unit ?? ''}
+                        onValueChange={(item) =>
+                            patchResult(result.id, { unit: item.name })
+                        }
+                        getItemValue={(item) => item.id}
+                        getItemLabel={(item) => item.name}
+                        getSearchText={(item) => `${item.code} ${item.name}`}
+                        placeholder={t('Satuan…')}
+                        showDetails={false}
+                        showFullList={false}
+                        columns={unitColumns}
+                    />
+                ) : (
+                    <span>{draft?.unit || '-'}</span>
+                );
+            },
+        },
+        {
+            id: 'specimen',
+            header: t('Sampel'),
+            width: 196,
+            cell: (entry) => {
+                if (entry.kind !== 'result' || entry.result.is_parent) {
+                    return null;
+                }
+                const { result } = entry;
+                const draft = resultDrafts[result.id];
+                const selectedSpecimen =
+                    specimenOptions.find(
+                        (s) => s.id === (draft?.specimen_id ?? '__none__'),
+                    ) ?? null;
+                return editable ? (
+                    <InlineLookup
+                        label=""
+                        aria-label={t('Spesimen {name}', { name: result.name })}
+                        items={specimenOptions}
+                        value={selectedSpecimen}
+                        displayValue={selectedSpecimen?.sample_number ?? '-'}
+                        onValueChange={(item) =>
+                            patchResult(result.id, {
+                                specimen_id: item.id,
+                            })
+                        }
+                        getItemValue={(item) => item.id}
+                        getItemLabel={(item) => item.sample_number}
+                        getSearchText={(item) =>
+                            `${item.sample_number} ${item.specimen_type_name}`
+                        }
+                        placeholder="-"
+                        showDetails={false}
+                        showFullList={false}
+                        columns={specimenColumns}
+                    />
+                ) : (
+                    <span className="tabular-nums">
+                        {selectedSpecimen?.sample_number ?? '-'}
+                    </span>
+                );
+            },
+        },
+        {
+            id: 'interpretation',
+            header: t('Status'),
+            width: 144,
+            cell: (entry) => {
+                if (entry.kind !== 'result' || entry.result.is_parent) {
+                    return null;
+                }
+                const { result } = entry;
+                const draft = resultDrafts[result.id];
+                const selectedInterpretation =
+                    interpretationItems.find(
+                        (i) =>
+                            i.value === (draft?.interpretation ?? '__none__'),
+                    ) ?? null;
+                return editable ? (
+                    <InlineLookup
+                        label=""
                         aria-label={t('Status hasil {name}', {
                             name: result.name,
                         })}
                         items={interpretationItems}
-                        value={draft?.interpretation ?? '__none__'}
-                        onValueChange={(val) =>
+                        value={selectedInterpretation}
+                        displayValue={selectedInterpretation?.label ?? '-'}
+                        onValueChange={(item) =>
                             patchResult(result.id, {
-                                interpretation: val ?? '__none__',
+                                interpretation: item.value,
                             })
                         }
+                        getItemValue={(item) => item.value}
+                        getItemLabel={(item) => item.label}
+                        getSearchText={(item) => item.label}
+                        showDetails={false}
+                        showFullList={false}
+                        columns={interpretationColumns}
                     />
                 ) : (
-                    <span>
-                        {interpretationItems.find(
-                            (i) =>
-                                i.value ===
-                                (draft?.interpretation ?? '__none__'),
-                        )?.label ?? '-'}
-                    </span>
+                    <span>{selectedInterpretation?.label ?? '-'}</span>
                 );
             },
         },
@@ -650,321 +797,447 @@ function LabOrderDetailPage(): ReactNode {
             </RecordActionBar>
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-                <div className="space-y-6">
-                    <div className="grid gap-3 rounded-md border bg-muted/20 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                        <div>
-                            <div className="text-xs text-muted-foreground">
-                                {t('Pasien')}
-                            </div>
-                            <div className="font-semibold">
-                                {order.patient_name}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                                {t('NRM {mrn} · NoReg {reg}', {
-                                    mrn: order.medical_record_number,
-                                    reg: order.registration_number,
-                                })}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-xs text-muted-foreground">
-                                {t('Asal Order')}
-                            </div>
-                            <div className="font-medium">
-                                {order.source === 'poli'
-                                    ? (order.source_section_name ?? t('Poli'))
-                                    : t('Registrasi langsung')}
-                            </div>
-                            {order.requester_name && (
-                                <div className="text-xs text-muted-foreground">
-                                    {t('Peminta: {name}', {
-                                        name: order.requester_name,
-                                    })}
-                                </div>
+                <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+                    <aside className="w-full shrink-0 rounded-md border bg-card lg:w-80 xl:w-96">
+                        <button
+                            type="button"
+                            className="flex w-full items-center justify-between border-b px-4 py-3 text-left text-xs font-semibold tracking-wide uppercase"
+                            onClick={() => setPatientCardOpen((prev) => !prev)}
+                        >
+                            <span>{t('Data Pasien')}</span>
+                            {patientCardOpen ? (
+                                <ChevronUp className="size-4 text-muted-foreground" />
+                            ) : (
+                                <ChevronDown className="size-4 text-muted-foreground" />
                             )}
-                        </div>
-                        <div>
-                            <div className="text-xs text-muted-foreground">
-                                {t('Status & Penjamin')}
-                            </div>
-                            <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                <Badge>{order.status}</Badge>
-                                {order.patient_type_name && (
-                                    <Badge variant="outline">
-                                        {order.patient_type_name}
-                                    </Badge>
-                                )}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-xs text-muted-foreground">
-                                {t('Status Kasir')}
-                            </div>
-                            <div className="pt-0.5">
-                                <Badge
-                                    variant={
-                                        order.charges_sent_at
-                                            ? 'default'
-                                            : 'secondary'
-                                    }
-                                >
-                                    {order.charges_sent_at
-                                        ? t('Tagihan terkirim ke Kasir')
-                                        : t('Belum dikirim ke Kasir')}
-                                </Badge>
-                            </div>
-                            <div className="mt-1 text-xs text-muted-foreground">
-                                {t('Kebijakan: {timing}', {
-                                    timing:
-                                        order.policy.charge_timing ===
-                                        'saat_order'
-                                            ? t('Tagih saat order')
-                                            : t('Tagih saat selesai'),
-                                })}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="flex gap-2 border-b">
-                        <button
-                            type="button"
-                            className={`border-b-2 px-4 py-2 text-sm font-medium ${
-                                activeTab === 'results'
-                                    ? 'border-primary text-primary'
-                                    : 'border-transparent text-muted-foreground'
-                            }`}
-                            onClick={() => setActiveTab('results')}
-                        >
-                            {t('Hasil Pemeriksaan ({count} jasa)', {
-                                count: order.items.length,
-                            })}
                         </button>
-                        <button
-                            type="button"
-                            className={`border-b-2 px-4 py-2 text-sm font-medium ${
-                                activeTab === 'specimens'
-                                    ? 'border-primary text-primary'
-                                    : 'border-transparent text-muted-foreground'
-                            }`}
-                            onClick={() => setActiveTab('specimens')}
-                        >
-                            {t('Pengambilan Spesimen ({count})', {
-                                count: order.specimens.length,
-                            })}
-                        </button>
-                    </div>
+                        {patientCardOpen && (
+                            <div className="p-4">
+                                <dl>
+                                    <PatientFactRow
+                                        label={t('NRM')}
+                                        value={order.medical_record_number}
+                                    />
+                                    <PatientFactRow
+                                        label={t('NRM LAMA')}
+                                        value={profile.old_number}
+                                    />
+                                    <PatientFactRow
+                                        label={t('No. Dokumen RM')}
+                                        value={profile.document_number}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Golongan Darah')}
+                                        value={profile.blood_type}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Nama Pasien')}
+                                        value={order.patient_name}
+                                    />
+                                    <PatientFactRow
+                                        label={t('E-mail')}
+                                        value={profile.email}
+                                    />
+                                    <PatientFactRow
+                                        label={t('No. Identitas')}
+                                        value={profile.nik}
+                                    />
+                                    <PatientFactRow
+                                        label={t('No. KK')}
+                                        value={profile.family_card_number}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Tempat / Tanggal Lahir')}
+                                        value={birthPlaceAndDate}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Umur')}
+                                        value={ageLabel}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Status Perkawinan')}
+                                        value={profile.marital_status}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Agama')}
+                                        value={profile.religion}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Pendidikan')}
+                                        value={profile.education}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Pekerjaan')}
+                                        value={profile.occupation_name}
+                                    />
+                                    <PatientFactRow
+                                        label={t('No. HP')}
+                                        value={profile.phone}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Jenis Kelamin')}
+                                        value={profile.gender}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Status di Kartu Keluarga')}
+                                        value={profile.family_status}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Warganegara')}
+                                        value={profile.nationality_name}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Alamat')}
+                                        value={profile.address}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Provinsi')}
+                                        value={profile.province_name}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Kabupaten/Kota')}
+                                        value={profile.regency_name}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Kecamatan')}
+                                        value={profile.district_name}
+                                    />
+                                    <PatientFactRow
+                                        label={t('Kelurahan/Desa')}
+                                        value={profile.village_name}
+                                    />
+                                </dl>
+                            </div>
+                        )}
+                    </aside>
 
-                    {activeTab === 'specimens' ? (
-                        <LabSpecimenTab
-                            order={order}
-                            metadata={metadata}
-                            editable={editable}
-                            onUpdated={() => void refetch()}
-                        />
-                    ) : (
-                        <div className="space-y-6">
-                            <p className="text-xs text-muted-foreground">
-                                {t(
-                                    'Daftar pemeriksaan di bawah ini berasal dari order Registrasi atau Poli. Penambahan pemeriksaan baru hanya dilakukan dari Registrasi atau Poli.',
-                                )}
-                            </p>
-
-                            <DataTable
-                                data={unifiedRows}
-                                columns={unifiedColumns}
-                                getRowKey={(entry) => entry.id}
-                                getRowLabel={(entry) =>
-                                    entry.kind === 'item'
-                                        ? entry.item.procedure_name
-                                        : entry.result.name
-                                }
-                            />
-
-                            <div className="grid gap-4 lg:grid-cols-2">
-                                <div className="space-y-4 rounded-md border p-4">
-                                    <h3 className="text-sm font-semibold">
-                                        {t('Kesimpulan, Prioritas & Pemeriksa')}
-                                    </h3>
-                                    <FormGrid>
-                                        <FormControl>
-                                            {editable ? (
-                                                <Select
-                                                    label={t(
-                                                        'Prioritas Pemeriksaan',
-                                                    )}
-                                                    items={priorityItems}
-                                                    value={priority}
-                                                    onValueChange={(v) =>
-                                                        setPriority(
-                                                            isLabPriority(v)
-                                                                ? v
-                                                                : 'routine',
-                                                        )
-                                                    }
-                                                />
-                                            ) : (
-                                                <Input
-                                                    label={t(
-                                                        'Prioritas Pemeriksaan',
-                                                    )}
-                                                    value={
-                                                        priorityItems.find(
-                                                            (i) =>
-                                                                i.value ===
-                                                                priority,
-                                                        )?.label ?? priority
-                                                    }
-                                                    readOnly
-                                                />
+                    <div className="min-w-0 flex-1 space-y-6">
+                        <div className="space-y-4 rounded-md border bg-muted/20 p-4">
+                            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                <FormControl>
+                                    <Input
+                                        label={t('Dokter / Peminta')}
+                                        value={
+                                            order.requester_name
+                                                ? `${order.requester_name} (${
+                                                      order.source === 'poli'
+                                                          ? (order.source_section_name ??
+                                                            t('Poli'))
+                                                          : t(
+                                                                'Registrasi langsung',
+                                                            )
+                                                  })`
+                                                : order.source === 'poli'
+                                                  ? (order.source_section_name ??
+                                                    t('Poli'))
+                                                  : t('Registrasi langsung')
+                                        }
+                                        readOnly
+                                    />
+                                </FormControl>
+                                <FormControl>
+                                    {editable ? (
+                                        <InlineLookup
+                                            label={t(
+                                                'Petugas Pemeriksa / Analis',
                                             )}
-                                        </FormControl>
-                                        <Field
-                                            orientation="horizontal"
-                                            className="w-auto self-end pb-2"
+                                            items={metadata.practitioners}
+                                            value={selectedExaminer}
+                                            displayValue={
+                                                selectedExaminer?.name ?? ''
+                                            }
+                                            onValueChange={(item) =>
+                                                setExaminerId(item.id)
+                                            }
+                                            getItemValue={(item) => item.id}
+                                            getItemLabel={(item) => item.name}
+                                            getSearchText={(item) =>
+                                                `${item.name} ${item.profession_name ?? ''}`
+                                            }
+                                            placeholder={t('Belum dipilih')}
+                                            showDetails={false}
+                                            showFullList={false}
+                                            columns={practitionerColumns}
+                                        />
+                                    ) : (
+                                        <Input
+                                            label={t(
+                                                'Petugas Pemeriksa / Analis',
+                                            )}
+                                            value={
+                                                selectedExaminer?.name ?? '-'
+                                            }
+                                            readOnly
+                                        />
+                                    )}
+                                </FormControl>
+                                <FormControl>
+                                    {editable ? (
+                                        <InlineLookup
+                                            label={t(
+                                                'Penanggung Jawab (DPJP Lab)',
+                                            )}
+                                            items={metadata.practitioners}
+                                            value={selectedResponsible}
+                                            displayValue={
+                                                selectedResponsible?.name ?? ''
+                                            }
+                                            onValueChange={(item) =>
+                                                setResponsibleId(item.id)
+                                            }
+                                            getItemValue={(item) => item.id}
+                                            getItemLabel={(item) => item.name}
+                                            getSearchText={(item) =>
+                                                `${item.name} ${item.profession_name ?? ''}`
+                                            }
+                                            placeholder={t('Belum dipilih')}
+                                            showDetails={false}
+                                            showFullList={false}
+                                            columns={practitionerColumns}
+                                        />
+                                    ) : (
+                                        <Input
+                                            label={t(
+                                                'Penanggung Jawab (DPJP Lab)',
+                                            )}
+                                            value={
+                                                selectedResponsible?.name ?? '-'
+                                            }
+                                            readOnly
+                                        />
+                                    )}
+                                </FormControl>
+                            </div>
+
+                            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                                <FormControl>
+                                    {editable ? (
+                                        <InlineLookup
+                                            label={t('Prioritas Pemeriksaan')}
+                                            items={priorityItems}
+                                            value={selectedPriority}
+                                            displayValue={
+                                                selectedPriority?.label ?? ''
+                                            }
+                                            onValueChange={(item) =>
+                                                setPriority(item.value)
+                                            }
+                                            getItemValue={(item) => item.value}
+                                            getItemLabel={(item) => item.label}
+                                            getSearchText={(item) => item.label}
+                                            showDetails={false}
+                                            showFullList={false}
+                                            columns={priorityColumns}
+                                        />
+                                    ) : (
+                                        <Input
+                                            label={t('Prioritas Pemeriksaan')}
+                                            value={
+                                                selectedPriority?.label ??
+                                                priority
+                                            }
+                                            readOnly
+                                        />
+                                    )}
+                                </FormControl>
+                                <div>
+                                    <div className="text-xs text-muted-foreground">
+                                        {t('Status & Penjamin')}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5 pt-1.5">
+                                        <Badge>{order.status}</Badge>
+                                        {order.patient_type_name && (
+                                            <Badge variant="outline">
+                                                {order.patient_type_name}
+                                            </Badge>
+                                        )}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-muted-foreground">
+                                        {t('Status Kasir')}
+                                    </div>
+                                    <div className="pt-1.5">
+                                        <Badge
+                                            variant={
+                                                order.charges_sent_at
+                                                    ? 'default'
+                                                    : 'secondary'
+                                            }
                                         >
-                                            <Switch
-                                                id={criticalId}
-                                                checked={criticalResult}
-                                                disabled={!editable}
-                                                onCheckedChange={
-                                                    setCriticalResult
+                                            {order.charges_sent_at
+                                                ? t('Tagihan terkirim ke Kasir')
+                                                : t('Belum dikirim ke Kasir')}
+                                        </Badge>
+                                    </div>
+                                    <div className="mt-1 text-xs text-muted-foreground">
+                                        {t('Kebijakan: {timing}', {
+                                            timing:
+                                                order.policy.charge_timing ===
+                                                'saat_order'
+                                                    ? t('Tagih saat order')
+                                                    : t('Tagih saat selesai'),
+                                        })}
+                                    </div>
+                                </div>
+                                <Field
+                                    orientation="horizontal"
+                                    className="w-auto self-center"
+                                >
+                                    <Switch
+                                        id={criticalId}
+                                        checked={criticalResult}
+                                        disabled={!editable}
+                                        onCheckedChange={setCriticalResult}
+                                    />
+                                    <FieldLabel htmlFor={criticalId}>
+                                        {t('Hasil Kritis')}
+                                    </FieldLabel>
+                                </Field>
+                            </div>
+                        </div>
+
+                        <div className="flex gap-2 border-b">
+                            <button
+                                type="button"
+                                className={`border-b-2 px-4 py-2 text-sm font-medium ${
+                                    activeTab === 'results'
+                                        ? 'border-primary text-primary'
+                                        : 'border-transparent text-muted-foreground'
+                                }`}
+                                onClick={() => setActiveTab('results')}
+                            >
+                                {t('Hasil Pemeriksaan ({count} jasa)', {
+                                    count: order.items.length,
+                                })}
+                            </button>
+                            <button
+                                type="button"
+                                className={`border-b-2 px-4 py-2 text-sm font-medium ${
+                                    activeTab === 'specimens'
+                                        ? 'border-primary text-primary'
+                                        : 'border-transparent text-muted-foreground'
+                                }`}
+                                onClick={() => setActiveTab('specimens')}
+                            >
+                                {t('Pengambilan Spesimen ({count})', {
+                                    count: order.specimens.length,
+                                })}
+                            </button>
+                        </div>
+
+                        {activeTab === 'specimens' ? (
+                            <LabSpecimenTab
+                                order={order}
+                                metadata={metadata}
+                                editable={editable}
+                                onUpdated={() => void refetch()}
+                            />
+                        ) : (
+                            <div className="space-y-6">
+                                <p className="text-xs text-muted-foreground">
+                                    {t(
+                                        'Daftar pemeriksaan di bawah ini berasal dari order Registrasi atau Poli. Penambahan pemeriksaan baru hanya dilakukan dari Registrasi atau Poli.',
+                                    )}
+                                </p>
+
+                                <DataTable
+                                    data={unifiedRows}
+                                    columns={unifiedColumns}
+                                    getRowKey={(entry) => entry.id}
+                                    getRowLabel={(entry) =>
+                                        entry.kind === 'item'
+                                            ? entry.item.procedure_name
+                                            : entry.result.name
+                                    }
+                                />
+
+                                <div className="grid gap-4 lg:grid-cols-2">
+                                    <div className="space-y-4 rounded-md border p-4">
+                                        <h3 className="text-sm font-semibold">
+                                            {t('Kesimpulan / Saran')}
+                                        </h3>
+                                        <FormControl>
+                                            <Textarea
+                                                label={t(
+                                                    'Kesimpulan / Saran (DiagnosticReport.conclusion)',
+                                                )}
+                                                rows={4}
+                                                value={conclusion}
+                                                readOnly={!editable}
+                                                onChange={(e) =>
+                                                    setConclusion(
+                                                        e.target.value,
+                                                    )
                                                 }
                                             />
-                                            <FieldLabel htmlFor={criticalId}>
-                                                {t('Hasil Kritis')}
+                                        </FormControl>
+                                    </div>
+
+                                    <div className="space-y-4 rounded-md border p-4">
+                                        <h3 className="text-sm font-semibold">
+                                            {t('Rujuk Laboratorium Eksternal')}
+                                        </h3>
+                                        <Field
+                                            orientation="horizontal"
+                                            className="w-auto"
+                                        >
+                                            <Switch
+                                                id={referralId}
+                                                checked={externalReferral}
+                                                disabled={!editable}
+                                                onCheckedChange={
+                                                    setExternalReferral
+                                                }
+                                            />
+                                            <FieldLabel htmlFor={referralId}>
+                                                {t(
+                                                    'Dirujuk ke Vendor / Lab Lain',
+                                                )}
                                             </FieldLabel>
                                         </Field>
-                                        <FormControl>
-                                            {editable ? (
-                                                <Select
-                                                    label={t(
-                                                        'Petugas Pemeriksa / Analis',
-                                                    )}
-                                                    items={practitionerItems}
-                                                    value={examinerId}
-                                                    onValueChange={(v) =>
-                                                        setExaminerId(
-                                                            v ?? '__none__',
-                                                        )
-                                                    }
-                                                />
-                                            ) : (
-                                                <Input
-                                                    label={t(
-                                                        'Petugas Pemeriksa / Analis',
-                                                    )}
-                                                    value={
-                                                        practitionerItems.find(
-                                                            (i) =>
-                                                                i.value ===
-                                                                examinerId,
-                                                        )?.label ?? '-'
-                                                    }
-                                                    readOnly
-                                                />
-                                            )}
-                                        </FormControl>
-                                        <FormControl>
-                                            {editable ? (
-                                                <Select
-                                                    label={t(
-                                                        'Penanggung Jawab (DPJP Lab)',
-                                                    )}
-                                                    items={practitionerItems}
-                                                    value={responsibleId}
-                                                    onValueChange={(v) =>
-                                                        setResponsibleId(
-                                                            v ?? '__none__',
-                                                        )
-                                                    }
-                                                />
-                                            ) : (
-                                                <Input
-                                                    label={t(
-                                                        'Penanggung Jawab (DPJP Lab)',
-                                                    )}
-                                                    value={
-                                                        practitionerItems.find(
-                                                            (i) =>
-                                                                i.value ===
-                                                                responsibleId,
-                                                        )?.label ?? '-'
-                                                    }
-                                                    readOnly
-                                                />
-                                            )}
-                                        </FormControl>
-                                    </FormGrid>
-                                    <FormControl>
-                                        <Textarea
-                                            label={t(
-                                                'Kesimpulan / Saran (DiagnosticReport.conclusion)',
-                                            )}
-                                            rows={3}
-                                            value={conclusion}
-                                            readOnly={!editable}
-                                            onChange={(e) =>
-                                                setConclusion(e.target.value)
-                                            }
-                                        />
-                                    </FormControl>
-                                </div>
-
-                                <div className="space-y-4 rounded-md border p-4">
-                                    <h3 className="text-sm font-semibold">
-                                        {t('Rujuk Laboratorium Eksternal')}
-                                    </h3>
-                                    <Field
-                                        orientation="horizontal"
-                                        className="w-auto"
-                                    >
-                                        <Switch
-                                            id={referralId}
-                                            checked={externalReferral}
-                                            disabled={!editable}
-                                            onCheckedChange={
-                                                setExternalReferral
-                                            }
-                                        />
-                                        <FieldLabel htmlFor={referralId}>
-                                            {t('Dirujuk ke Vendor / Lab Lain')}
-                                        </FieldLabel>
-                                    </Field>
-                                    {externalReferral && (
-                                        <div className="space-y-3">
-                                            <FormControl>
-                                                <Input
-                                                    label={t(
-                                                        'Nama Lab / Vendor Rujukan',
-                                                    )}
-                                                    value={externalVendorName}
-                                                    readOnly={!editable}
-                                                    onChange={(e) =>
-                                                        setExternalVendorName(
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                />
-                                            </FormControl>
-                                            <FormControl>
-                                                <Textarea
-                                                    label={t('Catatan Rujukan')}
-                                                    rows={3}
-                                                    value={externalReferralNote}
-                                                    readOnly={!editable}
-                                                    onChange={(e) =>
-                                                        setExternalReferralNote(
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                />
-                                            </FormControl>
-                                        </div>
-                                    )}
+                                        {externalReferral && (
+                                            <div className="space-y-3">
+                                                <FormControl>
+                                                    <Input
+                                                        label={t(
+                                                            'Nama Lab / Vendor Rujukan',
+                                                        )}
+                                                        value={
+                                                            externalVendorName
+                                                        }
+                                                        readOnly={!editable}
+                                                        onChange={(e) =>
+                                                            setExternalVendorName(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                    />
+                                                </FormControl>
+                                                <FormControl>
+                                                    <Textarea
+                                                        label={t(
+                                                            'Catatan Rujukan',
+                                                        )}
+                                                        rows={3}
+                                                        value={
+                                                            externalReferralNote
+                                                        }
+                                                        readOnly={!editable}
+                                                        onChange={(e) =>
+                                                            setExternalReferralNote(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                    />
+                                                </FormControl>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    )}
+                        )}
+                    </div>
                 </div>
             </div>
             {confirmation}

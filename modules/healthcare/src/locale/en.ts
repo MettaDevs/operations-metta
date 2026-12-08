@@ -543,4 +543,14 @@ export const healthcareEnCatalog = {
     'Waktu kirim tagihan Lab ke Kasir': 'When to send Lab charges to Cashier',
     'Waktu Pengambilan': 'Collection Time',
     'Waktu Pengiriman (TransportedTime)': 'Transport Time (TransportedTime)',
+    'Cari jenis spesimen…': 'Search specimen type…',
+    'Dokter / Peminta': 'Doctor / Requester',
+    'Kesimpulan / Saran': 'Conclusion / Advice',
+    'Kode SNOMED': 'SNOMED Code',
+    'Nama Petugas': 'Staff Name',
+    'Pilih satuan…': 'Select unit…',
+    Profesi: 'Profession',
+    'Satuan…': 'Unit…',
+    '{years} Tahun, {months} Bulan, {days} Hari':
+        '{years} Years, {months} Months, {days} Days',
 } as const satisfies Catalog;
