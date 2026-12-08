@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { listParametersSchema } from '../../../platform/http/index.ts';
 import { bankAccountReferenceSchema } from '../../bank/index.ts';
+import { vendorBankAccountReferenceSchema } from '../vendor-bank-account/vendor-bank-account.schema.ts';
 
 export const vendorPaymentStatuses = [
     'draf',
@@ -15,6 +16,9 @@ export const vendorPaymentInputSchema = z.object({
     posting_date: z.string(),
     payment_method_id: z.string(),
     bank_account_id: z.string().nullable().optional(),
+    // Recipient Bank Account BC. Tidak dikirim berarti tetap selama vendornya sama, dan rekening utama vendor untuk
+    // pembayaran baru atau vendor yang diganti; pembayaran tunai selalu tanpa rekening tujuan.
+    recipient_bank_account_id: z.string().nullable().optional(),
     reference: z.string().nullable().optional(),
     description: z.string().nullable().optional(),
     lines: z
@@ -52,6 +56,7 @@ export const vendorPaymentRowSchema = z.object({
     posting_date: z.string(),
     payment_method: paymentMethodChoiceSchema,
     bank_account: bankAccountReferenceSchema,
+    recipient_bank_account: vendorBankAccountReferenceSchema,
     bank: z.string().nullable(),
     reference: z.string().nullable(),
     description: z.string().nullable(),

@@ -587,4 +587,160 @@ describe.skipIf(!process.env.DB_HOST)('vendor payments', () => {
             ).status,
         ).toBe(403);
     });
+
+    // Recipient Bank Account di Payment Journal BC: terisi rekening utama vendor, hanya untuk cara bayar non tunai.
+    test("a transfer takes the vendor's preferred account as recipient, cash takes none, and another vendor's account is refused", async () => {
+        type Recipient = { recipient_bank_account: { code: string } | null };
+        const accounts = '/api/v1/purchasing/vendor-bank-accounts';
+        const target = await created<{ id: string; version: number }>(
+            accounts,
+            {
+                vendor_id: vendor.id,
+                code: 'TUJUAN',
+                bank_name: 'Mandiri',
+                account_number: '1400099',
+                holder_name: 'PBF Uji Bayar',
+            },
+        );
+        const [stored] = (
+            await json<{ data: { name: string; version: number }[] }>(
+                await business.admin.get(
+                    `/api/v1/purchasing/vendors?record_id=${vendor.id}`,
+                ),
+                200,
+            )
+        ).data;
+        await json(
+            await business.admin.patch(
+                `/api/v1/purchasing/vendors/${vendor.id}`,
+                {
+                    name: stored?.name,
+                    version: stored?.version,
+                    preferred_bank_account_id: target.id,
+                },
+            ),
+            200,
+        );
+
+        const transferDraft = (
+            await json<{ data: Payment & Recipient }>(await draft([]), 201)
+        ).data;
+        expect(transferDraft.recipient_bank_account?.code).toBe('TUJUAN');
+        const cashDraft = (
+            await json<{ data: Payment & Recipient }>(
+                await draft([], {
+                    payment_method_id: cash.id,
+                    bank_account_id: null,
+                }),
+                201,
+            )
+        ).data;
+        expect(cashDraft.recipient_bank_account).toBeNull();
+        expect(
+            (
+                await json<Refusal>(
+                    await draft([], {
+                        payment_method_id: cash.id,
+                        bank_account_id: null,
+                        recipient_bank_account_id: target.id,
+                    }),
+                    422,
+                )
+            ).errors,
+        ).toEqual({
+            recipient_bank_account_id: [
+                'Pembayaran tunai tidak memakai rekening tujuan. Kosongkan rekening tujuan, atau pilih cara bayar non tunai.',
+            ],
+        });
+
+        const otherVendor = await created('/api/v1/purchasing/vendors', {
+            name: 'PBF Lain',
+        });
+        const foreign = await created<{ id: string }>(accounts, {
+            vendor_id: otherVendor.id,
+            code: 'LAIN',
+            bank_name: 'BNI',
+            account_number: '777',
+            holder_name: 'PBF Lain',
+        });
+        expect(
+            (
+                await json<Refusal>(
+                    await draft([], { recipient_bank_account_id: foreign.id }),
+                    422,
+                )
+            ).errors,
+        ).toEqual({
+            recipient_bank_account_id: [
+                'Rekening ini milik vendor lain. Pilih rekening vendor pembayaran ini.',
+            ],
+        });
+        // Mengganti vendor draf tanpa mengirim rekening tujuan memakai rekening utama vendor baru, yang di sini kosong.
+        const switched = (
+            await json<{ data: Payment & Recipient }>(
+                await business.admin.patch(`${payments}/${transferDraft.id}`, {
+                    vendor_id: otherVendor.id,
+                    posting_date: '2026-11-20',
+                    payment_method_id: transfer.id,
+                    bank_account_id: bankAccount.id,
+                    lines: [],
+                    version: transferDraft.version,
+                }),
+                200,
+            )
+        ).data;
+        expect(switched.recipient_bank_account).toBeNull();
+
+        // Rekening yang dipakai draf tidak bisa dihapus; sesudah posting boleh, dan pembayaran tetap mencatatnya.
+        const invoice = await postedInvoice();
+        const entry = await entryOf(invoice);
+        const paying = (
+            await json<{ data: Payment & Recipient }>(
+                await draft([{ entry_id: entry.entry_id, amount: 100000 }]),
+                201,
+            )
+        ).data;
+        expect(paying.recipient_bank_account?.code).toBe('TUJUAN');
+        expect(
+            (
+                await json<Refusal>(
+                    await business.admin.delete(`${accounts}/${target.id}`, {
+                        version: target.version,
+                    }),
+                    422,
+                )
+            ).errors,
+        ).toEqual({
+            _form: [
+                'Rekening ini dipakai pembayaran draf. Ganti rekening tujuan pembayaran itu dulu.',
+            ],
+        });
+        await business.admin.delete(`${payments}/${transferDraft.id}`, {
+            version: switched.version,
+        });
+        await business.admin.delete(`${payments}/${cashDraft.id}`, {
+            version: cashDraft.version,
+        });
+        const posted = (
+            await json<{ data: Payment & Recipient }>(
+                await act(payments, paying, 'post'),
+                200,
+            )
+        ).data;
+        expect(posted.status).toBe('diposting');
+        expect(
+            (
+                await business.admin.delete(`${accounts}/${target.id}`, {
+                    version: target.version,
+                })
+            ).status,
+        ).toBe(204);
+        const reread = (
+            await json<{ data: Payment & Recipient }>(
+                await business.admin.get(`${payments}/${posted.id}`),
+                200,
+            )
+        ).data;
+        expect(reread.recipient_bank_account?.code).toBe('TUJUAN');
+    });
 });

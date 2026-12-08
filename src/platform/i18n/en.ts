@@ -591,4 +591,54 @@ export const coreEnCatalog = {
         'Enter a unit code for Business unit or Department.',
     'Kode unit hanya boleh huruf besar, angka, dan tanda hubung, tanpa spasi.':
         'Unit code may only contain uppercase letters, digits, and hyphens without spaces.',
+    // Pembelian › Rekening bank vendor
+    '{code} · {bank} {number} a.n. {holder}':
+        '{code} · {bank} {number} in the name of {holder}',
+    'Nama bank': 'Bank name',
+    'Nomor rekening': 'Account number',
+    'Atas nama': 'Account holder',
+    'Kode pendek untuk memilih rekening ini, misalnya BCA atau MANDIRI-2.':
+        'A short code to pick this account, for example BCA or MANDIRI-2.',
+    'Nama pemilik rekening seperti tertulis di bank, yang dicocokkan saat transfer.':
+        'The account holder name as registered at the bank, matched when transferring.',
+    '{vendor} · {code}': '{vendor} · {code}',
+    'Rekening baru {vendor}': 'New bank account for {vendor}',
+    'Rekening vendor diperbarui.': 'Vendor bank account updated.',
+    'Rekening vendor dibuat.': 'Vendor bank account created.',
+    'Rekening vendor belum disimpan.': 'Vendor bank account was not saved.',
+    'Delete rekening {code}?': 'Delete bank account {code}?',
+    'Rekening ini tidak bisa dipilih lagi di pembayaran baru. Pembayaran yang sudah diposting tetap mencatatnya.':
+        'This account can no longer be selected on new payments. Posted payments keep their record of it.',
+    'Rekening vendor dihapus.': 'Vendor bank account deleted.',
+    'Rekening vendor belum dihapus.': 'Vendor bank account was not deleted.',
+    'Rekening vendor belum disimpan': 'Vendor bank account not saved',
+    'Rekening vendor belum dihapus': 'Vendor bank account not deleted',
+    '{number} - {name}': '{number} - {name}',
+    'Rekening bank bisa ditambahkan setelah vendor disimpan.':
+        'Bank accounts can be added after the vendor is saved.',
+    'Rekening vendor belum bisa dimuat.':
+        'Vendor bank accounts could not be loaded.',
+    'Belum ada rekening. Pilih Baru untuk menambahkan.':
+        'No bank accounts yet. Choose New to add one.',
+    'Belum ada rekening.': 'No bank accounts yet.',
+    'Rekening vendor': 'Vendor bank account',
+    'Isi kode rekening.': 'Enter an account code.',
+    'Isi nama bank.': 'Enter the bank name.',
+    'Isi nama pemilik rekening.': 'Enter the account holder name.',
+    'Isi nomor rekening.': 'Enter the account number.',
+    'Kode ini sudah dipakai rekening lain vendor ini.':
+        'This code is already used by another bank account of this vendor.',
+    'Pembayaran tunai tidak memakai rekening tujuan. Kosongkan rekening tujuan, atau pilih cara bayar non tunai.':
+        'Cash payments do not use a recipient bank account. Clear the recipient bank account, or choose a non-cash payment method.',
+    'Pilih rekening tujuan dari daftar.':
+        'Select a recipient bank account from the list.',
+    'Pilih rekening utama dari rekening vendor ini.':
+        "Select the preferred bank account from this vendor's bank accounts.",
+    'Pilih vendor dari daftar.': 'Select a vendor from the list.',
+    'Rekening ini dipakai pembayaran draf. Ganti rekening tujuan pembayaran itu dulu.':
+        "This account is used by a draft payment. Change that payment's recipient bank account first.",
+    'Rekening ini milik vendor lain. Pilih rekening vendor pembayaran ini.':
+        "This account belongs to another vendor. Select a bank account of this payment's vendor.",
+    'Vendor rekening ini tidak bisa diganti. Hapus rekening ini, lalu buat di vendor yang benar.':
+        'The vendor of this bank account cannot be changed. Delete this account, then create it under the correct vendor.',
 } as const satisfies Catalog;

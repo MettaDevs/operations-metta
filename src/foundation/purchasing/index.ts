@@ -6,12 +6,14 @@ import { purchaseReturnRoutes } from './purchase-return/purchase-return.routes.t
 import { receiptRoutes } from './receipt/receipt.routes.ts';
 import { requisitionRoutes } from './requisition/requisition.routes.ts';
 import { vendorLedgerRoutes } from './vendor-ledger/vendor-ledger.routes.ts';
+import { vendorBankAccountRoutes } from './vendor-bank-account/vendor-bank-account.routes.ts';
 import { vendorPaymentRoutes } from './vendor-payment/vendor-payment.routes.ts';
 import { vendorRoutes } from './vendor/vendor.routes.ts';
 
 export function purchasingRoutes() {
     return {
         ...vendorRoutes(),
+        ...vendorBankAccountRoutes(),
         ...paymentTermsRoutes(),
         ...requisitionRoutes(),
         ...purchaseOrderRoutes(),

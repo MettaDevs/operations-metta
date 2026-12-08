@@ -211,6 +211,16 @@ Sistem lama tidak punya master rekening. `SIMmClaimBank` kosong di Adapotek, Ser
 - **Izin.** `core.bank-account.read` dan `.update`, dengan duty `core.bank-account.inquire` dan `core.bank-account.manage`, pola yang sama dengan faktur pembelian. Duty pembayaran ke vendor ikut melihat rekening.
 - **Yang belum ada.** Mutasi rekening (Bank Account Ledger Entry), saldo, rekonsiliasi, dan Bank Account Posting Group. Semuanya menunggu feed posting finance. Kasir belum memakai rekening: merchan menyimpan bank penerbit EDC dan biaya kartu, sedangkan rekening tujuan setoran adalah Bal. Account di Payment Method BC, perubahan di jenis bayar yang belum dikerjakan.
 
+## Rekening bank vendor
+
+Tabel `rekening_bank_vendor`, padanan Vendor Bank Account BC (table 288): rekening milik vendor, tujuan transfer pembayaran. Berbeda dengan [Rekening bank](#rekening-bank), yang rekening milik legal entity sendiri. Kodenya di `src/foundation/purchasing/vendor-bank-account/`, dan layarnya bagian Rekening bank di kartu vendor, seperti Vendor Card › Bank Accounts.
+
+- **Isian.** Kode (Code), nama bank, nomor rekening (Bank Account No.), dan atas nama (Name), nama pemilik rekening yang dicocokkan bank saat transfer. Kode pendek diketik pengguna dan unik per vendor tanpa membedakan huruf besar; vendor lain boleh memakai kode yang sama. Mata uang tidak ikut, karena pembayaran ke vendor hanya dalam mata uang lokal.
+- **Rekening utama** (`vendors.rekening_utama_id`, Preferred Bank Account Code) dipilih di kartu vendor dari rekening vendor itu sendiri; foreign key `(tenant_id, id, rekening_utama_id)` ke `(tenant_id, vendor_id, id)` menjaga hal yang sama di database.
+- **Rekening tujuan di pembayaran** (`ap_tr_pembayaran.rekening_vendor_id`, Recipient Bank Account di Payment Journal). Hanya untuk cara bayar non tunai, dan boleh kosong seperti di BC. Pembayaran baru, termasuk dari Saran pembayaran, mendapat rekening utama vendornya bila rekening tujuan tidak dikirim; draf yang diganti vendornya mendapat rekening utama vendor baru. Rekening vendor lain ditolak saat simpan dan saat posting. Bukti pembayaran mencetak rekening tujuan.
+- **Hapus.** Penghapusan lunak, jadi pembayaran yang sudah diposting tetap mencatat rekeningnya. Rekening yang dipakai pembayaran draf ditolak. Vendor yang rekening utamanya dihapus dibaca tanpa rekening utama; kolomnya tidak diubah, supaya versi kartu vendor yang sedang terbuka tidak ikut berubah.
+- **Izin.** Ikut vendor: `core.vendor.read` untuk melihat dan `core.vendor.update` untuk mengubah.
+
 ## Yang belum ada
 
 - **Kas dan bank di buku besar.** Pembayaran ke vendor hanya mengurangi utang. Di BC baris jurnalnya juga menulis Bal. Account (rekening bank atau akun kas) dan G/L Entry utang lawan kas. Rekening banknya sudah dicatat di pembayaran. Yang ditunggu pemetaan akun utang (Vendor Posting Group) dan feed posting finance untuk pembelian.
