@@ -462,75 +462,86 @@ function LabOrderDetailPage(): ReactNode {
                 title={t('Pemeriksaan Lab · {orderNumber}', {
                     orderNumber: order.order_number,
                 })}
-            >
-                <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                        void navigate({ to: '/healthcare/laboratory/orders' })
-                    }
-                >
-                    <ArrowLeft className="mr-1.5 size-4" />
-                    {t('Kembali')}
-                </Button>
-                {editable && order.status === 'menunggu' && (
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => void startOrder()}
-                    >
-                        <Play className="mr-1.5 size-4" />
-                        {t('Mulai Periksa')}
-                    </Button>
-                )}
-                {editable && (
-                    <ActionButton
-                        action="save"
-                        type="button"
-                        disabled={busy}
-                        pending={busy}
-                        onClick={() => void saveOrder(false)}
-                    />
-                )}
-                {editable && order.status !== 'selesai' && (
-                    <Button
-                        type="button"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void saveOrder(true)}
-                    >
-                        <CheckCircle2 className="mr-1.5 size-4" />
-                        {t('Selesai')}
-                    </Button>
-                )}
-                {editable && !order.charges_sent_at && (
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => void sendCharges()}
-                    >
-                        <Receipt className="mr-1.5 size-4" />
-                        {t('Kirim Tagihan ke Kasir')}
-                    </Button>
-                )}
-                {editable && order.status !== 'selesai' && (
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="destructive"
-                        disabled={busy}
-                        onClick={() => void cancelWholeOrder()}
-                    >
-                        <XCircle className="mr-1.5 size-4" />
-                        {t('Batalkan Order')}
-                    </Button>
-                )}
-            </RecordActionBar>
+                preferenceKey="healthcare.lab-order"
+                defaultPinned={false}
+                groups={[
+                    {
+                        id: 'home',
+                        label: t('Home'),
+                        actions: [
+                            {
+                                id: 'back',
+                                label: t('Kembali'),
+                                icon: <ArrowLeft aria-hidden="true" />,
+                                onSelect: () =>
+                                    void navigate({
+                                        to: '/healthcare/laboratory/orders',
+                                    }),
+                            },
+                            ...(editable && !order.charges_sent_at
+                                ? [
+                                      {
+                                          id: 'send-charges',
+                                          label: t('Kirim Tagihan ke Kasir'),
+                                          icon: <Receipt aria-hidden="true" />,
+                                          disabled: busy,
+                                          onSelect: () => void sendCharges(),
+                                      },
+                                  ]
+                                : []),
+                        ],
+                    },
+                ]}
+                trailing={
+                    <>
+                        {editable && order.status === 'menunggu' && (
+                            <Button
+                                type="button"
+                                size="command"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => void startOrder()}
+                            >
+                                <Play aria-hidden="true" />
+                                {t('Mulai Periksa')}
+                            </Button>
+                        )}
+                        {editable && (
+                            <ActionButton
+                                action="save"
+                                type="button"
+                                disabled={busy}
+                                pending={busy}
+                                onClick={() => void saveOrder(false)}
+                            />
+                        )}
+                        {editable && order.status !== 'selesai' && (
+                            <Button
+                                type="button"
+                                size="command"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => void saveOrder(true)}
+                            >
+                                <CheckCircle2 aria-hidden="true" />
+                                {t('Selesai')}
+                            </Button>
+                        )}
+                        {editable && order.status !== 'selesai' && (
+                            <Button
+                                type="button"
+                                size="command"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => void cancelWholeOrder()}
+                            >
+                                <XCircle aria-hidden="true" />
+                                {t('Batalkan Order')}
+                            </Button>
+                        )}
+                    </>
+                }
+            />
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">
                 <div className="space-y-6">

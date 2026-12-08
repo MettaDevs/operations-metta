@@ -20,6 +20,16 @@ import { api, errorText, orpc } from '@core/platform/shell/index.ts';
 import { LabPicker } from './lab-picker.tsx';
 import { isLabPriority, type LabPriority } from './lab-order.statuses.ts';
 
+export function useVisitLabOrderCount(visitId: string): number {
+    const { data: orders } = useQuery(
+        orpc.healthcareLabVisitOrders.queryOptions({
+            input: { params: { visitId } },
+            select: (response) => response.body.data,
+        }),
+    );
+    return orders?.length ?? 0;
+}
+
 export function LabToolbarButton({
     visitId,
     onClick,
@@ -28,13 +38,7 @@ export function LabToolbarButton({
     onClick: () => void;
 }): ReactNode {
     const t = useT();
-    const { data: orders } = useQuery(
-        orpc.healthcareLabVisitOrders.queryOptions({
-            input: { params: { visitId } },
-            select: (response) => response.body.data,
-        }),
-    );
-    const count = orders?.length ?? 0;
+    const count = useVisitLabOrderCount(visitId);
 
     return (
         <Button type="button" variant="ghost" size="command" onClick={onClick}>

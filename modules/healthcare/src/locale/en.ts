@@ -294,6 +294,7 @@ export const healthcareEnCatalog = {
     'ACSN: {acsn}': 'ACSN: {acsn}',
     'Ambil: {time}': 'Collected: {time}',
     'Antrean laboratorium': 'Laboratory queue',
+    'Antrean poli': 'Polyclinic queue',
     Asal: 'Source',
     'Asal Order': 'Order Source',
     'Baik / Layak': 'Good / Acceptable',
@@ -347,6 +348,8 @@ export const healthcareEnCatalog = {
     'Dirujuk ke Vendor / Lab Lain': 'Referred to External Lab / Vendor',
     'Durasi Puasa (Jam)': 'Fasting Duration (Hours)',
     'g/dL': 'g/dL',
+    Form: 'Form',
+    Home: 'Home',
     'Gagal memulai pemeriksaan lab.': 'Failed to start lab examination.',
     'Gagal mengirim tagihan ke Kasir.': 'Failed to send charges to Cashier.',
     'Hanya Jasa yang sudah memiliki parameter di tab Detail Lab yang muncul di sini.':
