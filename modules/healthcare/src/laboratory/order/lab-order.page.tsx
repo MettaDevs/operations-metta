@@ -23,6 +23,7 @@ import {
     ChevronUp,
     Play,
     Receipt,
+    Trash2,
     XCircle,
 } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -687,26 +688,30 @@ function LabOrderDetailPage(): ReactNode {
         unifiedColumns.push({
             id: 'actions',
             header: t('Aksi'),
-            width: 108,
+            width: 64,
             cell: (entry) => {
                 if (entry.kind !== 'item' || entry.item.status === 'batal') {
                     return null;
                 }
                 return (
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() =>
-                            void cancelItem(
-                                entry.item.id,
-                                entry.item.procedure_name,
-                            )
-                        }
-                    >
-                        {t('Batalkan item')}
-                    </Button>
+                    <div className="flex justify-center">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy}
+                            aria-label={t('Batalkan item')}
+                            title={t('Batalkan item')}
+                            onClick={() =>
+                                void cancelItem(
+                                    entry.item.id,
+                                    entry.item.procedure_name,
+                                )
+                            }
+                        >
+                            <Trash2 className="size-4 text-destructive" />
+                        </Button>
+                    </div>
                 );
             },
         });
@@ -1135,11 +1140,28 @@ function LabOrderDetailPage(): ReactNode {
                             />
                         ) : (
                             <div className="space-y-6">
-                                <p className="text-xs text-muted-foreground">
-                                    {t(
-                                        'Daftar pemeriksaan di bawah ini berasal dari order Registrasi atau Poli. Penambahan pemeriksaan baru hanya dilakukan dari Registrasi atau Poli.',
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs text-muted-foreground">
+                                        {t(
+                                            'Daftar pemeriksaan di bawah ini berasal dari order Registrasi atau Poli. Penambahan pemeriksaan baru hanya dilakukan dari Registrasi atau Poli.',
+                                        )}
+                                    </p>
+                                    {editable && order.status !== 'selesai' && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                                            disabled={busy}
+                                            onClick={() =>
+                                                void cancelWholeOrder()
+                                            }
+                                        >
+                                            <Trash2 className="mr-1.5 size-4" />
+                                            {t('Batalkan Semua')}
+                                        </Button>
                                     )}
-                                </p>
+                                </div>
 
                                 <DataTable
                                     data={unifiedRows}

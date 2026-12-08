@@ -543,6 +543,7 @@ export const healthcareEnCatalog = {
     'Waktu kirim tagihan Lab ke Kasir': 'When to send Lab charges to Cashier',
     'Waktu Pengambilan': 'Collection Time',
     'Waktu Pengiriman (TransportedTime)': 'Transport Time (TransportedTime)',
+    'Batalkan Semua': 'Cancel All',
     'Cari jenis spesimen…': 'Search specimen type…',
     'Dokter / Peminta': 'Doctor / Requester',
     'Kesimpulan / Saran': 'Conclusion / Advice',
