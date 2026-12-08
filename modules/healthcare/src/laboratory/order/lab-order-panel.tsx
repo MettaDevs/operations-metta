@@ -16,7 +16,7 @@ import {
 import { Select } from '@operations-metta/ui/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ChevronDown, ChevronRight, FlaskConical } from 'lucide-react';
+import { ChevronDown, ChevronRight, FlaskConical, Send } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -284,6 +284,7 @@ export function LabOrderPanel({
                             disabled={busy || selectedIds.length === 0}
                             onClick={() => void submitOrder()}
                         >
+                            <Send aria-hidden="true" />
                             {busy ? t('Mengirim...') : t('Kirim Order Lab')}
                         </Button>
                     )}
