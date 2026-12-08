@@ -42,7 +42,11 @@ import { useRecordTransition } from '@operations-metta/ui/use-record-transition'
 import { cn } from '@operations-metta/ui/utils';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Ban, CheckCircle2, Save, UserPlus } from 'lucide-react';
+import { Ban, CheckCircle2, Save, Search, UserPlus } from 'lucide-react';
+import {
+    SatusehatPatientSearch,
+    type SatusehatPatientCandidate,
+} from '../../patient/patient/patient-satusehat-search.tsx';
 import { useCallback, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -1530,6 +1534,8 @@ export function VisitRegistration({
     const [message, setMessage] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [creatingPatient, setCreatingPatient] = useState(false);
+    const [findingSatusehat, setFindingSatusehat] = useState(false);
+    const [patientSeed, setPatientSeed] = useState<SatusehatPatientCandidate>();
     const [cancelling, setCancelling] = useState(false);
     const [patientBusy, setPatientBusy] = useState(false);
     const [patientDirty, setPatientDirty] = useState(false);
@@ -1711,8 +1717,18 @@ export function VisitRegistration({
 
     const openNewPatient =
         !locked && patientMetadata.data?.permissions.create
-            ? () => setCreatingPatient(true)
+            ? () => {
+                  setPatientSeed(undefined);
+                  setCreatingPatient(true);
+              }
             : undefined;
+    const patientLookupUnit = metadata.sections.find(
+        (section) => section.id === draft.sectionId,
+    )?.operating_unit_id;
+    const canSearchSatusehat =
+        !locked &&
+        (patientMetadata.data?.permissions.create ||
+            patientMetadata.data?.permissions.update);
 
     const canCancel =
         visit !== null &&
@@ -1747,6 +1763,18 @@ export function VisitRegistration({
                     </>
                 ) : (
                     <>
+                        {canSearchSatusehat && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="command"
+                                disabled={busy}
+                                onClick={() => setFindingSatusehat(true)}
+                            >
+                                <Search aria-hidden="true" /> Cari Pasien
+                                SATUSEHAT
+                            </Button>
+                        )}
                         {openNewPatient && (
                             <Button
                                 type="button"
@@ -1961,6 +1989,33 @@ export function VisitRegistration({
                     </div>
                 </div>
             </div>
+            {findingSatusehat && (
+                <SatusehatPatientSearch
+                    unitId={patientLookupUnit}
+                    onClose={() => setFindingSatusehat(false)}
+                    localPatient={
+                        patient && patientMetadata.data?.permissions.update
+                            ? { id: patient.id, name: patient.name }
+                            : undefined
+                    }
+                    onLinked={
+                        patient && patientMetadata.data?.permissions.update
+                            ? () => {
+                                  void patientQuery.refetch();
+                              }
+                            : undefined
+                    }
+                    onNew={
+                        openNewPatient
+                            ? (selected) => {
+                                  setPatientSeed(selected);
+                                  setFindingSatusehat(false);
+                                  setCreatingPatient(true);
+                              }
+                            : undefined
+                    }
+                />
+            )}
             {creatingPatient && patientMetadata.data && (
                 <PageDialog
                     open
@@ -1984,6 +2039,8 @@ export function VisitRegistration({
                     >
                         <PatientCard
                             patientId={null}
+                            satusehatCandidate={patientSeed}
+                            satusehatUnitId={patientLookupUnit}
                             metadata={patientMetadata.data}
                             portalContainer={dialogRef}
                             onBusyChange={setPatientBusy}

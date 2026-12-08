@@ -24,7 +24,7 @@ export async function readSatusehatIdentity(
     const table = type === 'Patient' ? 'sim_m_pasien' : 'sim_m_nakes';
     return db.one(
         identitySourceSchema,
-        `select s.id, p.name, p.birth_date::text, nik.number as nik
+        `select s.id, p.name, p.birth_date::text, p.gender, nik.number as nik
          from ${table} s join parties p on p.tenant_id = s.tenant_id and p.id = s.party_id
          left join lateral (
             select number from party_identifications

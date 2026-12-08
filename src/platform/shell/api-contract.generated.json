@@ -3355,6 +3355,30 @@
             }
         }
     },
+    "healthcarePatientSatusehatSearch": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "POST",
+                "path": "/api/modules/healthcare/v1/patients/satusehat/search",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
+    "healthcarePatientSatusehatLink": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "POST",
+                "path": "/api/modules/healthcare/v1/patients/{id}/satusehat",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
     "healthcarePatientCreate": {
         "~orpc": {
             "errorMap": {},

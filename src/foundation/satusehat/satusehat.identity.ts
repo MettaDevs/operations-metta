@@ -14,10 +14,11 @@ export const identitySourceSchema = z.object({
     nik: z.string().nullable(),
     name: z.string(),
     birth_date: z.string().nullable(),
+    gender: z.string().nullable().optional(),
 });
 export type IdentitySource = z.infer<typeof identitySourceSchema>;
-const nikSystem = 'https://fhir.kemkes.go.id/id/nik';
-const normalized = (value: string) =>
+export const nikSystem = 'https://fhir.kemkes.go.id/id/nik';
+export const normalized = (value: string) =>
     value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
 
 function hasMatchingDemographics(found: FhirResource, local: IdentitySource) {
@@ -60,20 +61,7 @@ export async function checkIdentity(
     } = {},
 ) {
     const params = [...facilityArgs(scope), type, source.id];
-    const hashParams =
-        scope.facilityId && scope.facilityId !== scope.legalEntityId
-            ? params
-            : [scope.tenantId, scope.legalEntityId, type, source.id];
-    const sourceHash = createHmac('sha256', key)
-        .update(
-            JSON.stringify([
-                hashParams,
-                source.nik,
-                source.name,
-                source.birth_date,
-            ]),
-        )
-        .digest('hex');
+    const sourceHash = identityHash(scope, key, type, source);
     const verified = await db.one(
         z.object({ ihs: z.string(), source_hash: z.string() }),
         `select ihs, source_hash from satusehat_identities where tenant_id = $1 and legal_entity_id = $2
@@ -139,7 +127,41 @@ export async function checkIdentity(
     }
     if (selected.active === false)
         return { status: 'needs_verification' as const };
-    // Lindungi asosiasi terhadap perubahan serentak. Worker/lookup biasa tidak boleh mengganti IHS yang sudah ditautkan.
+    return storeVerifiedIdentity(db, scope, key, type, source, selected.id);
+}
+
+function identityHash(
+    scope: Scope,
+    key: Uint8Array,
+    type: IdentityType,
+    source: IdentitySource,
+) {
+    const params = [...facilityArgs(scope), type, source.id];
+    const hashParams =
+        scope.facilityId && scope.facilityId !== scope.legalEntityId
+            ? params
+            : [scope.tenantId, scope.legalEntityId, type, source.id];
+    return createHmac('sha256', key)
+        .update(
+            JSON.stringify([
+                hashParams,
+                source.nik,
+                source.name,
+                source.birth_date,
+            ]),
+        )
+        .digest('hex');
+}
+
+export async function storeVerifiedIdentity(
+    db: Database,
+    scope: Scope,
+    key: Uint8Array,
+    type: IdentityType,
+    source: IdentitySource,
+    ihs: string,
+) {
+    // Worker, sysadmin, dan petugas pendaftaran tidak boleh mengganti IHS yang sudah ditautkan.
     const binding = await db.one(
         z.object({ ihs: z.string() }),
         `insert into satusehat_identities (tenant_id, legal_entity_id, facility_id, resource_type, local_id, source_hash, ihs)
@@ -148,7 +170,13 @@ export async function checkIdentity(
          set source_hash = excluded.source_hash, ihs = excluded.ihs, verified_at = now()
          where satusehat_identities.ihs = excluded.ihs
          returning ihs`,
-        [...params, sourceHash, selected.id],
+        [
+            ...facilityArgs(scope),
+            type,
+            source.id,
+            identityHash(scope, key, type, source),
+            ihs,
+        ],
     );
     return binding
         ? { status: 'verified' as const, ihs: binding.ihs }

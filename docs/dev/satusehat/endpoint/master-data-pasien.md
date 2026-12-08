@@ -26,6 +26,10 @@ Pada sebagian bagian MPI path ditulis `Patient:id` atau `Patient:`. Bentuk reque
 
 ## Pencarian dan keputusan pemetaan
 
+Di Metta, buka **Cari Pasien SATUSEHAT** dari registrasi kunjungan atau dari kartu master pasien. Di loket, pilih pasien lokal terlebih dahulu jika hasil akan ditautkan ke rekam yang sudah ada. **Isi form pasien baru** menyalin nama, tanggal lahir, jenis kelamin, dan NIK yang tersedia bagi petugas. Alamat kiriman yang mungkin disamarkan tidak disalin. IHS ditautkan saat identitas lokal lolos pencocokan dan pasien baru disimpan.
+
+Pencarian memakai koneksi fasyankes menurut unit yang dipilih. Izin master pasien menentukan siapa yang boleh mencari, menautkan, atau membuat pasien baru. Metta mengirim permintaan dari server, lalu mengembalikan kandidat beserta pilihan berjangka pendek yang mengikat sesi tenant, unit, dan identitas. API lokal tersedia melalui `POST /api/modules/healthcare/v1/patients/satusehat/search` untuk pencarian, `POST /api/modules/healthcare/v1/patients/{id}/satusehat` untuk tautan, dan properti `satusehat_candidate` opsional pada pembuatan master pasien.
+
 | Data tersedia | Query | Keputusan |
 | --- | --- | --- |
 | IHS sudah dikenal | Baca `GET /Patient/{id}`. | Cocokkan ID, pasien lokal, dan scope. Data demografi pada respons dapat terbatas. |
