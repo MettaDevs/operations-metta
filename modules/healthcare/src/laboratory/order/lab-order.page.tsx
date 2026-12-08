@@ -12,7 +12,9 @@ import { InlineLookup } from '@operations-metta/ui/inline-lookup';
 import { Input } from '@operations-metta/ui/input';
 import {
     PageDialog,
+    PageDialogBody,
     PageDialogContent,
+    PageDialogToolbar,
 } from '@operations-metta/ui/page-dialog';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
 import { Switch } from '@operations-metta/ui/switch';
@@ -26,12 +28,17 @@ import {
     ChevronDown,
     ChevronUp,
     Play,
+    Plus,
     Receipt,
     Trash2,
     XCircle,
 } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type {
+    KeyboardEvent as ReactKeyboardEvent,
+    PointerEvent as ReactPointerEvent,
+    ReactNode,
+} from 'react';
 import { toast } from 'sonner';
 import {
     api,
@@ -40,11 +47,108 @@ import {
     orpc,
     type ApiBody,
 } from '@core/platform/shell/index.ts';
+import { LabPicker } from './lab-picker.tsx';
 import { LabSpecimenTab } from './lab-specimen-tab.tsx';
 import { isLabInterpretation, type LabPriority } from './lab-order.statuses.ts';
 
 type LabMeta = ApiBody<'healthcareLabMetadata'>;
 type LabOrderDetail = ApiBody<'healthcareLabOrderShow'>['data'];
+
+const LAB_SIDEBAR_WIDTH_KEY = 'metta.lab.sidebarWidth';
+const DEFAULT_SIDEBAR_WIDTH = 320;
+const MIN_SIDEBAR_WIDTH = 240;
+const MAX_SIDEBAR_WIDTH = 480;
+
+function clampSidebarWidth(value: number): number {
+    return Math.min(
+        MAX_SIDEBAR_WIDTH,
+        Math.max(MIN_SIDEBAR_WIDTH, Math.round(value)),
+    );
+}
+
+function readSidebarWidth(): number {
+    if (typeof window === 'undefined') return DEFAULT_SIDEBAR_WIDTH;
+    try {
+        const raw = Number(window.localStorage.getItem(LAB_SIDEBAR_WIDTH_KEY));
+        return Number.isFinite(raw) && raw > 0
+            ? clampSidebarWidth(raw)
+            : DEFAULT_SIDEBAR_WIDTH;
+    } catch {
+        return DEFAULT_SIDEBAR_WIDTH;
+    }
+}
+
+function pickGenderReferenceClause(
+    referenceRaw: string,
+    gender: string | null,
+): string {
+    const trimmed = referenceRaw.trim();
+    const isFemale = gender !== null && /^(f|p|w)/i.test(gender.trim());
+    const lpMatch = trimmed.match(/^(?:L\/P|L\s*\/\s*P)\s+(.+?)\s*\/\s*(.+)$/i);
+    if (lpMatch) {
+        return (isFemale ? lpMatch[2] : lpMatch[1])?.trim() ?? trimmed;
+    }
+    const colonMatch = trimmed.match(
+        /L\s*[:=]\s*([^/;]+)[/;]\s*P\s*[:=]\s*(.+)$/i,
+    );
+    if (colonMatch) {
+        return (isFemale ? colonMatch[2] : colonMatch[1])?.trim() ?? trimmed;
+    }
+    return trimmed;
+}
+
+function evaluateLabInterpretation(
+    valueRaw: string,
+    referenceRaw: string,
+    gender: string | null,
+): 'normal' | 'tidak_normal' | '__none__' | null {
+    const valTrim = valueRaw.trim();
+    if (!valTrim) return '__none__';
+    const refTrim = referenceRaw.trim();
+    if (!refTrim) return null;
+
+    const num = Number(valTrim.replace(',', '.'));
+    if (Number.isFinite(num)) {
+        const clause = pickGenderReferenceClause(refTrim, gender).replace(
+            /,/g,
+            '.',
+        );
+        const rangeMatch = clause.match(
+            /^(-?\d+(?:\.\d+)?)\s*[-–]\s*(-?\d+(?:\.\d+)?)$/,
+        );
+        if (rangeMatch && rangeMatch[1] && rangeMatch[2]) {
+            const low = Number(rangeMatch[1]);
+            const high = Number(rangeMatch[2]);
+            return num >= low && num <= high ? 'normal' : 'tidak_normal';
+        }
+        const ltMatch = clause.match(/^(<=|<)\s*(-?\d+(?:\.\d+)?)$/);
+        if (ltMatch && ltMatch[2]) {
+            const bound = Number(ltMatch[2]);
+            const ok = ltMatch[1] === '<=' ? num <= bound : num < bound;
+            return ok ? 'normal' : 'tidak_normal';
+        }
+        const gtMatch = clause.match(/^(>=|>)\s*(-?\d+(?:\.\d+)?)$/);
+        if (gtMatch && gtMatch[2]) {
+            const bound = Number(gtMatch[2]);
+            const ok = gtMatch[1] === '>=' ? num >= bound : num > bound;
+            return ok ? 'normal' : 'tidak_normal';
+        }
+        return null;
+    }
+
+    const lowerVal = valTrim.toLowerCase();
+    const lowerRef = refTrim.toLowerCase();
+    if (lowerRef === 'negatif' || lowerRef === 'non reaktif') {
+        if (lowerVal === lowerRef) return 'normal';
+        if (
+            lowerVal === 'positif' ||
+            lowerVal === 'reaktif' ||
+            lowerVal === '+'
+        )
+            return 'tidak_normal';
+    }
+    return null;
+}
 
 function PatientFactRow({
     label,
@@ -151,6 +255,71 @@ function LabOrderDetailPage(): ReactNode {
     const [patientCardOpen, setPatientCardOpen] = useState(true);
     const [specimenDialogOpen, setSpecimenDialogOpen] = useState(false);
     const specimenDialogRef = useRef<HTMLDivElement>(null);
+    const [addItemsDialogOpen, setAddItemsDialogOpen] = useState(false);
+    const [pickedProcedureIds, setPickedProcedureIds] = useState<string[]>([]);
+    const splitContainerRef = useRef<HTMLDivElement>(null);
+    const [sidebarWidth, setSidebarWidth] = useState<number>(readSidebarWidth);
+    const [resizing, setResizing] = useState(false);
+    const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
+    useEffect(() => {
+        splitContainerRef.current?.style.setProperty(
+            '--lab-sidebar-w',
+            `${String(sidebarWidth)}px`,
+        );
+        try {
+            window.localStorage.setItem(
+                LAB_SIDEBAR_WIDTH_KEY,
+                String(sidebarWidth),
+            );
+        } catch {
+            // Abaikan bila localStorage tidak tersedia.
+        }
+    }, [sidebarWidth]);
+
+    const handleSplitterPointerDown = (
+        event: ReactPointerEvent<HTMLDivElement>,
+    ) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        dragRef.current = { startX: event.clientX, startWidth: sidebarWidth };
+        setResizing(true);
+    };
+
+    const handleSplitterPointerMove = (
+        event: ReactPointerEvent<HTMLDivElement>,
+    ) => {
+        if (!dragRef.current) return;
+        const delta = event.clientX - dragRef.current.startX;
+        setSidebarWidth(clampSidebarWidth(dragRef.current.startWidth + delta));
+    };
+
+    const handleSplitterPointerUp = (
+        event: ReactPointerEvent<HTMLDivElement>,
+    ) => {
+        if (!dragRef.current) return;
+        dragRef.current = null;
+        setResizing(false);
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+    };
+
+    const handleSplitterKeyDown = (
+        event: ReactKeyboardEvent<HTMLDivElement>,
+    ) => {
+        if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            setSidebarWidth((w) => clampSidebarWidth(w - 16));
+        } else if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            setSidebarWidth((w) => clampSidebarWidth(w + 16));
+        } else if (event.key === 'Home') {
+            event.preventDefault();
+            setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+        }
+    };
 
     const editable = metadata.permissions.manage && order.status !== 'batal';
 
@@ -253,21 +422,69 @@ function LabOrderDetailPage(): ReactNode {
         .filter(Boolean)
         .join(' / ');
 
-    const patchResult = (resultId: string, patch: Partial<ResultDraft>) => {
-        setResultDrafts((prev) => ({
-            ...prev,
-            [resultId]: {
-                ...(prev[resultId] ?? {
-                    value: '',
-                    reference_value: '',
-                    unit: '',
-                    interpretation: '__none__',
-                    specimen_id: '__none__',
-                    note: '',
-                }),
-                ...patch,
-            },
-        }));
+    const draftOf = (r: LabOrderDetail['results'][number]): ResultDraft =>
+        resultDrafts[r.id] ?? {
+            value: r.value ?? '',
+            reference_value: r.reference_value ?? '',
+            unit: r.unit ?? '',
+            interpretation: r.interpretation ?? '__none__',
+            specimen_id: r.specimen_id ?? '__none__',
+            note: r.note ?? '',
+        };
+
+    const patchResult = (
+        result: LabOrderDetail['results'][number],
+        patch: Partial<ResultDraft>,
+    ) => {
+        setResultDrafts((prev) => {
+            const current = prev[result.id] ?? {
+                value: result.value ?? '',
+                reference_value: result.reference_value ?? '',
+                unit: result.unit ?? '',
+                interpretation: result.interpretation ?? '__none__',
+                specimen_id: result.specimen_id ?? '__none__',
+                note: result.note ?? '',
+            };
+            const next: ResultDraft = { ...current, ...patch };
+            if (
+                patch.value !== undefined ||
+                patch.reference_value !== undefined
+            ) {
+                const auto = evaluateLabInterpretation(
+                    next.value,
+                    next.reference_value,
+                    order.patient_gender,
+                );
+                if (auto !== null) {
+                    next.interpretation = auto;
+                }
+            }
+            return { ...prev, [result.id]: next };
+        });
+    };
+
+    const addProceduresToOrder = async () => {
+        if (pickedProcedureIds.length === 0) return;
+        setBusy(true);
+        try {
+            await api.healthcareLabOrderAddItems({
+                params: { id: order.id },
+                body: {
+                    procedure_ids: pickedProcedureIds,
+                    version: order.version,
+                },
+            });
+            toast.success(t('Pemeriksaan laboratorium ditambahkan.'));
+            setPickedProcedureIds([]);
+            setAddItemsDialogOpen(false);
+            await refetch();
+        } catch (caught) {
+            toast.error(
+                errorText(caught, t('Gagal menambahkan pemeriksaan lab.')),
+            );
+        } finally {
+            setBusy(false);
+        }
     };
 
     const buildSaveBody = () => ({
@@ -283,21 +500,20 @@ function LabOrderDetailPage(): ReactNode {
         results: order.results
             .filter((r) => !r.is_parent)
             .map((r) => {
-                const draft = resultDrafts[r.id];
+                const draft = draftOf(r);
                 return {
                     id: r.id,
-                    value: draft?.value ?? null,
-                    reference_value: draft?.reference_value ?? null,
-                    unit: draft?.unit ?? null,
-                    interpretation:
-                        !draft || !isLabInterpretation(draft.interpretation)
-                            ? null
-                            : draft.interpretation,
+                    value: draft.value,
+                    reference_value: draft.reference_value,
+                    unit: draft.unit,
+                    interpretation: !isLabInterpretation(draft.interpretation)
+                        ? null
+                        : draft.interpretation,
                     specimen_id:
-                        !draft || draft.specimen_id === '__none__'
+                        draft.specimen_id === '__none__'
                             ? null
                             : draft.specimen_id,
-                    note: draft?.note || null,
+                    note: draft.note || null,
                 };
             }),
         version: order.version,
@@ -449,7 +665,7 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'pemeriksaan',
             header: t('Pemeriksaan'),
-            width: 260,
+            minWidth: 160,
             cell: (entry) => {
                 if (entry.kind === 'item') {
                     const { item } = entry;
@@ -501,7 +717,7 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'tarif',
             header: t('Tarif'),
-            width: 112,
+            width: 82,
             cell: (entry) => {
                 if (entry.kind !== 'item') return null;
                 return (
@@ -518,20 +734,20 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'value',
             header: t('Hasil'),
-            width: 132,
+            width: 84,
             cell: (entry) => {
                 if (entry.kind !== 'result' || entry.result.is_parent) {
                     return null;
                 }
                 const { result } = entry;
-                const draft = resultDrafts[result.id];
+                const draft = draftOf(result);
                 return (
                     <Input
                         aria-label={t('Hasil {name}', { name: result.name })}
-                        value={draft?.value ?? ''}
+                        value={draft.value}
                         readOnly={!editable}
                         onChange={(e) =>
-                            patchResult(result.id, { value: e.target.value })
+                            patchResult(result, { value: e.target.value })
                         }
                     />
                 );
@@ -540,22 +756,22 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'reference_value',
             header: t('Nilai Rujukan'),
-            width: 150,
+            width: 106,
             cell: (entry) => {
                 if (entry.kind !== 'result' || entry.result.is_parent) {
                     return null;
                 }
                 const { result } = entry;
-                const draft = resultDrafts[result.id];
+                const draft = draftOf(result);
                 return (
                     <Input
                         aria-label={t('Nilai rujukan {name}', {
                             name: result.name,
                         })}
-                        value={draft?.reference_value ?? ''}
+                        value={draft.reference_value}
                         readOnly={!editable}
                         onChange={(e) =>
-                            patchResult(result.id, {
+                            patchResult(result, {
                                 reference_value: e.target.value,
                             })
                         }
@@ -566,20 +782,18 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'unit',
             header: t('Satuan'),
-            width: 136,
+            width: 96,
             cell: (entry) => {
                 if (entry.kind !== 'result' || entry.result.is_parent) {
                     return null;
                 }
                 const { result } = entry;
-                const draft = resultDrafts[result.id];
+                const draft = draftOf(result);
                 const selectedUnit =
                     metadata.units.find(
                         (u) =>
-                            u.name.toLowerCase() ===
-                                (draft?.unit ?? '').toLowerCase() ||
-                            u.code.toLowerCase() ===
-                                (draft?.unit ?? '').toLowerCase(),
+                            u.name.toLowerCase() === draft.unit.toLowerCase() ||
+                            u.code.toLowerCase() === draft.unit.toLowerCase(),
                     ) ?? null;
                 return editable ? (
                     <InlineLookup
@@ -587,9 +801,9 @@ function LabOrderDetailPage(): ReactNode {
                         aria-label={t('Satuan {name}', { name: result.name })}
                         items={metadata.units}
                         value={selectedUnit}
-                        displayValue={draft?.unit ?? ''}
+                        displayValue={draft.unit}
                         onValueChange={(item) =>
-                            patchResult(result.id, { unit: item.name })
+                            patchResult(result, { unit: item.name })
                         }
                         getItemValue={(item) => item.id}
                         getItemLabel={(item) => item.name}
@@ -600,24 +814,23 @@ function LabOrderDetailPage(): ReactNode {
                         columns={unitColumns}
                     />
                 ) : (
-                    <span>{draft?.unit || '-'}</span>
+                    <span>{draft.unit || '-'}</span>
                 );
             },
         },
         {
             id: 'specimen',
             header: t('Sampel'),
-            width: 196,
+            width: 144,
             cell: (entry) => {
                 if (entry.kind !== 'result' || entry.result.is_parent) {
                     return null;
                 }
                 const { result } = entry;
-                const draft = resultDrafts[result.id];
+                const draft = draftOf(result);
                 const selectedSpecimen =
-                    specimenOptions.find(
-                        (s) => s.id === (draft?.specimen_id ?? '__none__'),
-                    ) ?? null;
+                    specimenOptions.find((s) => s.id === draft.specimen_id) ??
+                    null;
                 return editable ? (
                     <InlineLookup
                         label=""
@@ -626,7 +839,7 @@ function LabOrderDetailPage(): ReactNode {
                         value={selectedSpecimen}
                         displayValue={selectedSpecimen?.sample_number ?? '-'}
                         onValueChange={(item) =>
-                            patchResult(result.id, {
+                            patchResult(result, {
                                 specimen_id: item.id,
                             })
                         }
@@ -651,41 +864,68 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'interpretation',
             header: t('Status'),
-            width: 144,
+            width: 120,
             cell: (entry) => {
                 if (entry.kind !== 'result' || entry.result.is_parent) {
                     return null;
                 }
                 const { result } = entry;
-                const draft = resultDrafts[result.id];
+                const draft = draftOf(result);
                 const selectedInterpretation =
                     interpretationItems.find(
-                        (i) =>
-                            i.value === (draft?.interpretation ?? '__none__'),
+                        (i) => i.value === draft.interpretation,
                     ) ?? null;
+                const dotClass =
+                    draft.interpretation === 'normal'
+                        ? 'bg-emerald-500'
+                        : draft.interpretation === 'tidak_normal' ||
+                            draft.interpretation === 'kritis'
+                          ? 'bg-destructive'
+                          : 'bg-muted-foreground/30';
                 return editable ? (
-                    <InlineLookup
-                        label=""
-                        aria-label={t('Status hasil {name}', {
-                            name: result.name,
-                        })}
-                        items={interpretationItems}
-                        value={selectedInterpretation}
-                        displayValue={selectedInterpretation?.label ?? '-'}
-                        onValueChange={(item) =>
-                            patchResult(result.id, {
-                                interpretation: item.value,
-                            })
-                        }
-                        getItemValue={(item) => item.value}
-                        getItemLabel={(item) => item.label}
-                        getSearchText={(item) => item.label}
-                        showDetails={false}
-                        showFullList={false}
-                        columns={interpretationColumns}
-                    />
+                    <div className="flex items-center gap-1.5">
+                        <span
+                            aria-hidden="true"
+                            className={`size-2 shrink-0 rounded-full ${dotClass}`}
+                        />
+                        <div className="min-w-0 flex-1">
+                            <InlineLookup
+                                label=""
+                                aria-label={t('Status hasil {name}', {
+                                    name: result.name,
+                                })}
+                                items={interpretationItems}
+                                value={selectedInterpretation}
+                                displayValue={
+                                    selectedInterpretation?.label ?? '-'
+                                }
+                                onValueChange={(item) =>
+                                    patchResult(result, {
+                                        interpretation: item.value,
+                                    })
+                                }
+                                getItemValue={(item) => item.value}
+                                getItemLabel={(item) => item.label}
+                                getSearchText={(item) => item.label}
+                                showDetails={false}
+                                showFullList={false}
+                                columns={interpretationColumns}
+                            />
+                        </div>
+                    </div>
                 ) : (
-                    <span>{selectedInterpretation?.label ?? '-'}</span>
+                    <Badge
+                        variant={
+                            draft.interpretation === 'normal'
+                                ? 'default'
+                                : draft.interpretation === 'tidak_normal' ||
+                                    draft.interpretation === 'kritis'
+                                  ? 'destructive'
+                                  : 'secondary'
+                        }
+                    >
+                        {selectedInterpretation?.label ?? '-'}
+                    </Badge>
                 );
             },
         },
@@ -695,7 +935,7 @@ function LabOrderDetailPage(): ReactNode {
         unifiedColumns.push({
             id: 'actions',
             header: t('Aksi'),
-            width: 64,
+            width: 44,
             cell: (entry) => {
                 if (entry.kind !== 'item' || entry.item.status === 'batal') {
                     return null;
@@ -809,8 +1049,11 @@ function LabOrderDetailPage(): ReactNode {
             </RecordActionBar>
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-                <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-                    <aside className="w-full shrink-0 rounded-lg border bg-card lg:w-80 xl:w-96">
+                <div
+                    ref={splitContainerRef}
+                    className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-0"
+                >
+                    <aside className="w-full shrink-0 rounded-lg border bg-card lg:w-[var(--lab-sidebar-w,320px)]">
                         <button
                             type="button"
                             className="flex w-full items-center justify-between border-b px-4 py-3 text-left text-xs font-semibold tracking-wide uppercase"
@@ -922,6 +1165,37 @@ function LabOrderDetailPage(): ReactNode {
                             </div>
                         )}
                     </aside>
+
+                    <div
+                        role="separator"
+                        tabIndex={0}
+                        aria-orientation="vertical"
+                        aria-label={t('Ubah lebar panel kiri')}
+                        aria-valuemin={MIN_SIDEBAR_WIDTH}
+                        aria-valuemax={MAX_SIDEBAR_WIDTH}
+                        aria-valuenow={sidebarWidth}
+                        title={t(
+                            'Geser untuk mengubah lebar panel, klik ganda untuk reset',
+                        )}
+                        onPointerDown={handleSplitterPointerDown}
+                        onPointerMove={handleSplitterPointerMove}
+                        onPointerUp={handleSplitterPointerUp}
+                        onPointerCancel={handleSplitterPointerUp}
+                        onDoubleClick={() =>
+                            setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
+                        }
+                        onKeyDown={handleSplitterKeyDown}
+                        className="group hidden focus-visible:outline-none lg:flex lg:w-4 lg:shrink-0 lg:cursor-col-resize lg:items-stretch lg:justify-center lg:self-stretch lg:select-none"
+                    >
+                        <span
+                            aria-hidden="true"
+                            className={
+                                resizing
+                                    ? 'my-1 w-0.5 rounded-full bg-primary/60'
+                                    : 'my-1 w-0.5 rounded-full bg-transparent transition-colors group-hover:bg-border/80 group-focus-visible:bg-primary/60'
+                            }
+                        />
+                    </div>
 
                     <div className="min-w-0 flex-1 space-y-6">
                         <div className="space-y-4 rounded-lg border bg-card p-4">
@@ -1151,28 +1425,51 @@ function LabOrderDetailPage(): ReactNode {
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <p className="text-xs text-muted-foreground">
                                             {t(
-                                                'Daftar pemeriksaan di bawah ini berasal dari order Registrasi atau Poli. Penambahan pemeriksaan baru hanya dilakukan dari Registrasi atau Poli.',
+                                                'Daftar pemeriksaan di bawah ini berasal dari order Registrasi atau Poli.',
                                             )}
                                         </p>
                                         {editable &&
                                             order.status !== 'selesai' && (
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    className="border-destructive/30 text-destructive hover:bg-destructive/10"
-                                                    disabled={busy}
-                                                    onClick={() =>
-                                                        void cancelWholeOrder()
-                                                    }
-                                                >
-                                                    <Trash2 className="mr-1.5 size-4" />
-                                                    {t('Batalkan Semua')}
-                                                </Button>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        disabled={busy}
+                                                        onClick={() => {
+                                                            setPickedProcedureIds(
+                                                                [],
+                                                            );
+                                                            setAddItemsDialogOpen(
+                                                                true,
+                                                            );
+                                                        }}
+                                                    >
+                                                        <Plus className="mr-1.5 size-4" />
+                                                        {t(
+                                                            'Tambah Pemeriksaan',
+                                                        )}
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            void cancelWholeOrder()
+                                                        }
+                                                    >
+                                                        <Trash2 className="mr-1.5 size-4" />
+                                                        {t('Batalkan Semua')}
+                                                    </Button>
+                                                </div>
                                             )}
                                     </div>
 
                                     <DataTable
+                                        flush
+                                        showRowNumbers={false}
                                         data={unifiedRows}
                                         columns={unifiedColumns}
                                         getRowKey={(entry) => entry.id}
@@ -1278,6 +1575,32 @@ function LabOrderDetailPage(): ReactNode {
                     </div>
                 </div>
             </div>
+            <PageDialog
+                open={addItemsDialogOpen}
+                onOpenChange={setAddItemsDialogOpen}
+            >
+                <PageDialogContent title={t('Tambah Pemeriksaan Lab')}>
+                    <PageDialogToolbar>
+                        <ActionButton
+                            action="save"
+                            type="button"
+                            pending={busy}
+                            disabled={pickedProcedureIds.length === 0}
+                            onClick={() => void addProceduresToOrder()}
+                        />
+                    </PageDialogToolbar>
+                    <PageDialogBody className="py-3">
+                        <LabPicker
+                            sectionId={order.section_id}
+                            visitId={order.visit_id}
+                            patientTypeId={order.patient_type_id ?? undefined}
+                            selectedIds={pickedProcedureIds}
+                            onChange={setPickedProcedureIds}
+                            disabled={busy}
+                        />
+                    </PageDialogBody>
+                </PageDialogContent>
+            </PageDialog>
             <PageDialog
                 open={specimenDialogOpen}
                 onOpenChange={setSpecimenDialogOpen}

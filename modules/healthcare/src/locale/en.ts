@@ -552,6 +552,15 @@ export const healthcareEnCatalog = {
     'Waktu Diterima Lab': 'Lab Received Time',
     'Waktu Pengiriman': 'Transport Time',
     'Simpan Spesimen': 'Save Specimen',
+    'Daftar pemeriksaan di bawah ini berasal dari order Registrasi atau Poli.':
+        'The examinations below come from the Registration or Clinic order.',
+    'Gagal menambahkan pemeriksaan lab.': 'Failed to add lab examinations.',
+    'Pemeriksaan laboratorium ditambahkan.': 'Lab examinations added.',
+    'Tambah Pemeriksaan': 'Add Examination',
+    'Tambah Pemeriksaan Lab': 'Add Lab Examination',
+    'Geser untuk mengubah lebar panel, klik ganda untuk reset':
+        'Drag to resize panel width, double-click to reset',
+    'Ubah lebar panel kiri': 'Resize left panel width',
     'Cari jenis spesimen…': 'Search specimen type…',
     'Dokter / Peminta': 'Doctor / Requester',
     'Kesimpulan / Saran': 'Conclusion / Advice',

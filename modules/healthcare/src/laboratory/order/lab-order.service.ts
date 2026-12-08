@@ -29,6 +29,7 @@ import { publishLabOrderCharges } from './lab-order.charges.ts';
 import {
     labCatalogPackageSchema,
     labCatalogProcedureSchema,
+    labOrderAddItemsInputSchema,
     labOrderCancelInputSchema,
     labOrderCancelItemInputSchema,
     labOrderCreateInputSchema,
@@ -674,6 +675,7 @@ export class LabOrders {
                 patient_family_status_code: z.string().nullable(),
                 patient_nationality_name: z.string().nullable(),
                 patient_type_name: z.string().nullable(),
+                patient_type_id: z.string().nullable(),
                 version: z.number(),
             }),
             `select o.id, o.no_order as order_number, o.registrasi_id as visit_id,
@@ -711,7 +713,7 @@ export class LabOrders {
                     oc.name as patient_occupation_name,
                     ps.status_keluarga as patient_family_status_code,
                     cr.name as patient_nationality_name,
-                    tp.nama as patient_type_name, o.version
+                    tp.nama as patient_type_name, r.tipe_pasien_id as patient_type_id, o.version
              from sim_tr_lab_order o
              join sim_tr_registrasi r on r.tenant_id = o.tenant_id and r.id = o.registrasi_id
              join sim_m_pasien ps on ps.tenant_id = r.tenant_id and ps.id = r.pasien_id
@@ -1038,35 +1040,69 @@ export class LabOrders {
             updated_at: stamp,
         });
 
-        const priceLookup = new ProcedurePrices(this.db, tenantId);
-        for (const [idx, procedureId] of uniqueProcedureIds.entries()) {
+        await this.insertOrderItems({
+            tenantId,
+            orderId,
+            procedureIds: uniqueProcedureIds,
+            patientTypeId: visit.patient_type_id,
+            ktpPatient: visit.ktp_patient,
+            startSortOrder: 1,
+            stamp,
+        });
+
+        if (sendNow) {
+            await publishLabOrderCharges(this.db, tenantId, orderId);
+            if (
+                input.source === 'registrasi' &&
+                !policy.holdCashierUntilComplete
+            ) {
+                await publishVisitCompleted(this.db, tenantId, visit.id);
+            }
+        }
+
+        return orderId;
+    }
+
+    private async insertOrderItems(input: {
+        tenantId: string;
+        orderId: string;
+        procedureIds: string[];
+        patientTypeId: string | null;
+        ktpPatient: boolean;
+        startSortOrder: number;
+        stamp: string;
+    }) {
+        const priceLookup = new ProcedurePrices(this.db, input.tenantId);
+        for (const [idx, procedureId] of input.procedureIds.entries()) {
             const itemId = Bun.randomUUIDv7();
-            const tariffResult = await priceLookup.lookup({
-                procedureId,
-                patientTypeId: visit.patient_type_id,
-                practitionerId: null,
-                careClassId: null,
-                ktpPatient: visit.ktp_patient,
-                location: 'RJ',
-            });
+            const tariffResult = input.patientTypeId
+                ? await priceLookup.lookup({
+                      procedureId,
+                      patientTypeId: input.patientTypeId,
+                      practitionerId: null,
+                      careClassId: null,
+                      ktpPatient: input.ktpPatient,
+                      location: 'RJ',
+                  })
+                : null;
             await this.db.insert('sim_tr_lab_order_item', {
                 id: itemId,
-                tenant_id: tenantId,
-                lab_order_id: orderId,
-                urutan: idx + 1,
+                tenant_id: input.tenantId,
+                lab_order_id: input.orderId,
+                urutan: input.startSortOrder + idx,
                 tindakan_id: procedureId,
                 tarif: tariffResult?.price?.price ?? '0',
                 jenis_tarif: tariffResult?.tariff ?? 'none',
                 kelompok_harga_id: tariffResult?.priceGroupId ?? null,
                 tindakan_harga_id: tariffResult?.price?.priceRowId ?? null,
                 status: 'aktif',
-                created_at: stamp,
-                updated_at: stamp,
+                created_at: input.stamp,
+                updated_at: input.stamp,
             });
             for (const comp of tariffResult?.price?.components ?? []) {
                 await this.db.insert('sim_tr_lab_order_item_komponen', {
                     id: Bun.randomUUIDv7(),
-                    tenant_id: tenantId,
+                    tenant_id: input.tenantId,
                     lab_order_item_id: itemId,
                     komponen_biaya_id: comp.chargeComponentId,
                     qty: comp.quantity,
@@ -1075,8 +1111,8 @@ export class LabOrders {
                     persen_insentif: comp.incentivePercent,
                     include_insentif: comp.includesIncentive,
                     harga: comp.price,
-                    created_at: stamp,
-                    updated_at: stamp,
+                    created_at: input.stamp,
+                    updated_at: input.stamp,
                 });
             }
 
@@ -1104,7 +1140,7 @@ export class LabOrders {
                  from sim_m_tindakan_lab_parameter
                  where tenant_id = $1 and tindakan_id = $2 and aktif and deleted_at is null
                  order by level, urutan, kode, id`,
-                [tenantId, procedureId],
+                [input.tenantId, procedureId],
             );
 
             const parentParamIds = new Set(
@@ -1121,8 +1157,8 @@ export class LabOrders {
                 if (!resultId) continue;
                 await this.db.insert('sim_tr_lab_hasil', {
                     id: resultId,
-                    tenant_id: tenantId,
-                    lab_order_id: orderId,
+                    tenant_id: input.tenantId,
+                    lab_order_id: input.orderId,
                     lab_order_item_id: itemId,
                     parameter_id: p.id,
                     parent_hasil_id: p.parent_id
@@ -1140,23 +1176,11 @@ export class LabOrders {
                     rujukan_atas: p.reference_high,
                     tipe_hasil: p.result_type,
                     kode_loinc: p.loinc_code,
-                    created_at: stamp,
-                    updated_at: stamp,
+                    created_at: input.stamp,
+                    updated_at: input.stamp,
                 });
             }
         }
-
-        if (sendNow) {
-            await publishLabOrderCharges(this.db, tenantId, orderId);
-            if (
-                input.source === 'registrasi' &&
-                !policy.holdCashierUntilComplete
-            ) {
-                await publishVisitCompleted(this.db, tenantId, visit.id);
-            }
-        }
-
-        return orderId;
     }
 
     async create(body: unknown) {
@@ -1415,6 +1439,98 @@ export class LabOrders {
                 current.id,
             );
         });
+        return this.show(id);
+    }
+
+    async addItems(request: Request, id: string, body: unknown) {
+        this.workspace.guard('laboratory', 'manage');
+        const current = (await this.show(id)).data;
+        if (!isLabOrderEditableClinically(current.status))
+            validation({
+                status: 'Order laboratorium yang sudah dibatalkan tidak bisa ditambah.',
+            });
+        const parsed = labOrderAddItemsInputSchema.safeParse(body);
+        if (!parsed.success)
+            validation({
+                procedure_ids: 'Pilih minimal satu pemeriksaan laboratorium.',
+            });
+
+        const existingIds = new Set(
+            current.items
+                .filter((i) => i.status === 'aktif')
+                .map((i) => i.procedure_id),
+        );
+        const newIds = Array.from(new Set(parsed.data.procedure_ids)).filter(
+            (pid) => lookupId(pid) && !existingIds.has(pid),
+        );
+        if (newIds.length === 0)
+            validation({
+                procedure_ids:
+                    'Semua pemeriksaan yang dipilih sudah ada di order ini.',
+            });
+
+        const tenantId = this.workspace.tenantId;
+        const placeholders = newIds.map((_, i) => `$${i + 2}`).join(', ');
+        const validProcedures = await this.db.rows(
+            z.object({ id: z.string() }),
+            `select id from sim_m_tindakan
+             where tenant_id = $1 and id in (${placeholders}) and jenis = 'laboratorium'
+               and aktif and deleted_at is null`,
+            [tenantId, ...newIds],
+        );
+        if (validProcedures.length !== newIds.length)
+            validation({
+                procedure_ids:
+                    'Sebagian pemeriksaan laboratorium tidak ditemukan atau tidak aktif.',
+            });
+
+        const visitInfo = await this.db.one(
+            z.object({
+                patient_type_id: z.string().nullable(),
+                ktp_patient: z.boolean(),
+            }),
+            `select r.tipe_pasien_id as patient_type_id,
+                    coalesce(pp.nationality_country_code = 'ID', false) as ktp_patient
+             from sim_tr_registrasi r
+             join sim_m_pasien ps on ps.tenant_id = r.tenant_id and ps.id = r.pasien_id
+             join parties pp on pp.id = ps.party_id
+             where r.tenant_id = $1 and r.id = $2`,
+            [tenantId, current.visit_id],
+        );
+
+        const stamp = nowSql();
+        const updated = await this.db.transaction(async () => {
+            if (current.charges_sent_at !== null) {
+                await lockChargeForChange(this.db, this.workspace, {
+                    documentId: current.visit_id,
+                    message:
+                        'Kunjungan ini sudah dibayar di kasir. Batalkan pembayarannya dulu untuk menambah pemeriksaan lab.',
+                });
+            }
+            const count = await this.db.execute(
+                `update sim_tr_lab_order set updated_at = $1
+                 where tenant_id = $2 and id = $3 and version = $4 and deleted_at is null`,
+                [stamp, tenantId, current.id, expectedVersion(request, body)],
+            );
+            if (!count) return 0;
+
+            await this.insertOrderItems({
+                tenantId,
+                orderId: current.id,
+                procedureIds: newIds,
+                patientTypeId: visitInfo?.patient_type_id ?? null,
+                ktpPatient: visitInfo?.ktp_patient ?? false,
+                startSortOrder: current.items.length + 1,
+                stamp,
+            });
+
+            if (current.charges_sent_at !== null) {
+                await publishLabOrderCharges(this.db, tenantId, current.id);
+            }
+            return count;
+        });
+
+        if (!updated) coded(409, 'stale_version', staleMessage);
         return this.show(id);
     }
 

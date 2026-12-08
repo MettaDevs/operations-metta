@@ -185,6 +185,11 @@ export const labOrderCancelInputSchema = z.object({
     version: z.number(),
 });
 
+export const labOrderAddItemsInputSchema = z.object({
+    procedure_ids: z.array(z.string()).min(1),
+    version: z.number(),
+});
+
 export const labSpecimenInputSchema = z.object({
     specimen_type_id: z.string().nullable().optional(),
     specimen_type_name: z.string().optional(),
