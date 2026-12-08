@@ -1,7 +1,8 @@
 import { ActionButton } from '@operations-metta/ui/action-button';
 import { Button } from '@operations-metta/ui/button';
 import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
-import { DatePicker, displayDate } from '@operations-metta/ui/date-picker';
+import { displayDate } from '@operations-metta/ui/date-picker';
+import { DateRangePicker } from '@operations-metta/ui/date-range-picker';
 import { FilterPane } from '@operations-metta/ui/filter-pane';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
 import { ListPageLayout } from '@operations-metta/ui/list-page-layout';
@@ -271,31 +272,22 @@ function VisitsPage(): ReactNode {
                         <div className="p-4">
                             <FormGrid columns={1}>
                                 <FormControl>
-                                    <DatePicker
-                                        label="Tanggal dari"
-                                        value={from}
-                                        onValueChange={(value) =>
+                                    <DateRangePicker
+                                        label="Tanggal"
+                                        value={{ from, to }}
+                                        onValueChange={(next) => {
+                                            const isDefault =
+                                                next.from === metadata.date &&
+                                                next.to === metadata.date;
                                             setSearch({
-                                                from:
-                                                    value === metadata.date
-                                                        ? undefined
-                                                        : value || undefined,
-                                            })
-                                        }
-                                    />
-                                </FormControl>
-                                <FormControl>
-                                    <DatePicker
-                                        label="Tanggal sampai"
-                                        value={to}
-                                        onValueChange={(value) =>
-                                            setSearch({
-                                                to:
-                                                    value === from
-                                                        ? undefined
-                                                        : value || undefined,
-                                            })
-                                        }
+                                                from: isDefault
+                                                    ? undefined
+                                                    : next.from || undefined,
+                                                to: isDefault
+                                                    ? undefined
+                                                    : next.to || undefined,
+                                            });
+                                        }}
                                     />
                                 </FormControl>
                                 <FormControl>

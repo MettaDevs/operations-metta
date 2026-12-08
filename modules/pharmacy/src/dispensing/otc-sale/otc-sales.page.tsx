@@ -1,6 +1,6 @@
 import { Button } from '@operations-metta/ui/button';
 import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
-import { DatePicker } from '@operations-metta/ui/date-picker';
+import { DateRangePicker } from '@operations-metta/ui/date-range-picker';
 import { displayNumber } from '@operations-metta/ui/display-number';
 import { FilterPane } from '@operations-metta/ui/filter-pane';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
@@ -123,23 +123,14 @@ function OtcSalesPage(): ReactNode {
                             <div className="p-4">
                                 <FormGrid columns={1}>
                                     <FormControl>
-                                        <DatePicker
-                                            label="Dari tanggal"
-                                            value={from}
-                                            onValueChange={(value) =>
+                                        <DateRangePicker
+                                            label="Tanggal"
+                                            value={{ from, to }}
+                                            onValueChange={(next) =>
                                                 setSearch({
-                                                    from: value || undefined,
-                                                })
-                                            }
-                                        />
-                                    </FormControl>
-                                    <FormControl>
-                                        <DatePicker
-                                            label="Sampai tanggal"
-                                            value={to}
-                                            onValueChange={(value) =>
-                                                setSearch({
-                                                    to: value || undefined,
+                                                    from:
+                                                        next.from || undefined,
+                                                    to: next.to || undefined,
                                                 })
                                             }
                                         />
