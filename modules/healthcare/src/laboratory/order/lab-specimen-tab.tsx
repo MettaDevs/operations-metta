@@ -664,7 +664,7 @@ export function LabSpecimenTab({
                 </div>
             )}
 
-            <div className="space-y-2">
+            <div className="space-y-2 rounded-lg border bg-card p-4">
                 <h3 className="text-sm font-semibold">
                     {t('Daftar Spesimen ({count})', {
                         count: order.specimens.length,
