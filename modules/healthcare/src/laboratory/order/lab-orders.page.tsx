@@ -8,6 +8,7 @@ import { useT, type TranslateFn } from '@operations-metta/ui/i18n';
 import { ListPageLayout } from '@operations-metta/ui/list-page-layout';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
 import { Select } from '@operations-metta/ui/select';
+import { cn } from '@operations-metta/ui/utils';
 import { useIncrementalList } from '@operations-metta/ui/use-incremental-list';
 import type { ListLoader } from '@operations-metta/ui/use-incremental-list';
 import { useSuspenseQuery } from '@tanstack/react-query';
@@ -55,6 +56,29 @@ const statusVariant: Record<
     selesai: 'default',
     batal: 'destructive',
 };
+
+function statusDotClass(status: LabOrderStatus): string {
+    switch (status) {
+        case 'menunggu':
+            return 'bg-muted-foreground';
+        case 'diproses':
+            return 'bg-sky-600';
+        case 'selesai':
+            return 'bg-emerald-600';
+        case 'batal':
+            return 'bg-destructive';
+    }
+}
+
+const labStatuses: readonly {
+    status: LabOrderStatus;
+    key: 'waiting' | 'in_progress' | 'done' | 'cancelled';
+}[] = [
+    { status: 'menunggu', key: 'waiting' },
+    { status: 'diproses', key: 'in_progress' },
+    { status: 'selesai', key: 'done' },
+    { status: 'batal', key: 'cancelled' },
+];
 
 function LabOrdersPage(): ReactNode {
     const t = useT();
@@ -138,68 +162,66 @@ function LabOrdersPage(): ReactNode {
                         active: Boolean(activeSection || activeStatus),
                         controls: filterPanelId,
                     }}
-                >
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                                activeStatus === undefined
-                                    ? 'default'
-                                    : 'outline'
-                            }
-                            onClick={() => setSearch({ status: undefined })}
+                    trailing={
+                        <div
+                            role="group"
+                            aria-label={t('Saring menurut status')}
+                            className="flex flex-wrap items-center gap-1 text-xs"
                         >
-                            {t('Semua')} ({counts.total})
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                                activeStatus === 'menunggu'
-                                    ? 'default'
-                                    : 'outline'
-                            }
-                            onClick={() => setSearch({ status: 'menunggu' })}
-                        >
-                            {t('Menunggu')} ({counts.waiting})
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                                activeStatus === 'diproses'
-                                    ? 'default'
-                                    : 'outline'
-                            }
-                            onClick={() => setSearch({ status: 'diproses' })}
-                        >
-                            {t('Diproses')} ({counts.in_progress})
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                                activeStatus === 'selesai'
-                                    ? 'default'
-                                    : 'outline'
-                            }
-                            onClick={() => setSearch({ status: 'selesai' })}
-                        >
-                            {t('Selesai')} ({counts.done})
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                                activeStatus === 'batal' ? 'default' : 'outline'
-                            }
-                            onClick={() => setSearch({ status: 'batal' })}
-                        >
-                            {t('Batal')} ({counts.cancelled})
-                        </Button>
-                    </div>
-                </RecordActionBar>
+                            {labStatuses.map(({ status, key }) => (
+                                <Button
+                                    key={status}
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    aria-pressed={activeStatus === status}
+                                    onClick={() =>
+                                        setSearch({
+                                            status:
+                                                activeStatus === status
+                                                    ? undefined
+                                                    : status,
+                                        })
+                                    }
+                                    className={cn(
+                                        'gap-1.5 rounded-full font-normal',
+                                        activeStatus === status &&
+                                            'bg-accent font-semibold',
+                                    )}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className={cn(
+                                            'size-1.5 shrink-0 rounded-full',
+                                            statusDotClass(status),
+                                        )}
+                                    />
+                                    {statusLabel(status, t)}
+                                    <span className="font-semibold tabular-nums">
+                                        {counts[key]}
+                                    </span>
+                                </Button>
+                            ))}
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                aria-pressed={activeStatus === undefined}
+                                onClick={() => setSearch({ status: undefined })}
+                                className={cn(
+                                    'gap-1.5 rounded-full font-normal',
+                                    activeStatus === undefined &&
+                                        'bg-accent font-semibold',
+                                )}
+                            >
+                                {t('Total')}
+                                <span className="font-semibold tabular-nums">
+                                    {counts.total}
+                                </span>
+                            </Button>
+                        </div>
+                    }
+                />
             }
             filterPanel={
                 filtersOpen ? (

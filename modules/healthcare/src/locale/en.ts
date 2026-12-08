@@ -473,6 +473,7 @@ export const healthcareEnCatalog = {
     'Rp {amount}': 'Rp {amount}',
     'Rujuk Laboratorium Eksternal': 'External Laboratory Referral',
     Rutin: 'Routine',
+    'Saring menurut status': 'Filter by status',
     'Saat order dibuat (Registrasi / Poli)':
         'When order is created (Registration / Polyclinic)',
     'Saat pemeriksaan Lab selesai': 'When Lab examination is completed',
@@ -523,6 +524,7 @@ export const healthcareEnCatalog = {
     'Tidak Urgen (Rutin)': 'Non-urgent (Routine)',
     Tipe: 'Type',
     'Tipe hasil': 'Result type',
+    Total: 'Total',
     Urgen: 'Urgent',
     'Urgen (STAT)': 'Urgent (STAT)',
     Urutan: 'Order',
