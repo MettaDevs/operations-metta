@@ -544,6 +544,7 @@ export const healthcareEnCatalog = {
     'Waktu Pengambilan': 'Collection Time',
     'Waktu Pengiriman (TransportedTime)': 'Transport Time (TransportedTime)',
     'Batalkan Semua': 'Cancel All',
+    'Pengambilan Spesimen': 'Specimen Collection',
     'Cari jenis spesimen…': 'Search specimen type…',
     'Dokter / Peminta': 'Doctor / Requester',
     'Kesimpulan / Saran': 'Conclusion / Advice',

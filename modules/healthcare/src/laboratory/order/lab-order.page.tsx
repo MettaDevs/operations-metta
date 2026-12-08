@@ -10,6 +10,10 @@ import { FormControl } from '@operations-metta/ui/form-control';
 import { useI18n, useT } from '@operations-metta/ui/i18n';
 import { InlineLookup } from '@operations-metta/ui/inline-lookup';
 import { Input } from '@operations-metta/ui/input';
+import {
+    PageDialog,
+    PageDialogContent,
+} from '@operations-metta/ui/page-dialog';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
 import { Switch } from '@operations-metta/ui/switch';
 import { Textarea } from '@operations-metta/ui/textarea';
@@ -26,7 +30,7 @@ import {
     Trash2,
     XCircle,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
@@ -145,6 +149,8 @@ function LabOrderDetailPage(): ReactNode {
     );
 
     const [patientCardOpen, setPatientCardOpen] = useState(true);
+    const [specimenDialogOpen, setSpecimenDialogOpen] = useState(false);
+    const specimenDialogRef = useRef<HTMLDivElement>(null);
 
     const editable = metadata.permissions.manage && order.status !== 'batal';
 
@@ -632,6 +638,7 @@ function LabOrderDetailPage(): ReactNode {
                         placeholder="-"
                         showDetails={false}
                         showFullList={false}
+                        onCreate={() => setSpecimenDialogOpen(true)}
                         columns={specimenColumns}
                     />
                 ) : (
@@ -1262,6 +1269,22 @@ function LabOrderDetailPage(): ReactNode {
                     </div>
                 </div>
             </div>
+            <PageDialog
+                open={specimenDialogOpen}
+                onOpenChange={setSpecimenDialogOpen}
+            >
+                <PageDialogContent title={t('Pengambilan Spesimen')}>
+                    <div ref={specimenDialogRef}>
+                        <LabSpecimenTab
+                            order={order}
+                            metadata={metadata}
+                            editable={editable}
+                            portalContainer={specimenDialogRef}
+                            onUpdated={() => void refetch()}
+                        />
+                    </div>
+                </PageDialogContent>
+            </PageDialog>
             {confirmation}
         </div>
     );

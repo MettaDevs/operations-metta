@@ -13,7 +13,7 @@ import { Select } from '@operations-metta/ui/select';
 import { Textarea } from '@operations-metta/ui/textarea';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { toast } from 'sonner';
 import { api, errorText, type ApiBody } from '@core/platform/shell/index.ts';
 import {
@@ -31,11 +31,13 @@ export function LabSpecimenTab({
     metadata,
     editable,
     onUpdated,
+    portalContainer,
 }: {
     order: OrderDetail;
     metadata: LabMeta;
     editable: boolean;
     onUpdated: () => void;
+    portalContainer?: RefObject<HTMLDivElement | null>;
 }): ReactNode {
     const t = useT();
     const [busy, setBusy] = useState(false);
@@ -387,6 +389,7 @@ export function LabSpecimenTab({
                                 placeholder={t('Cari jenis spesimen…')}
                                 showDetails={false}
                                 showFullList={false}
+                                portalContainer={portalContainer}
                                 columns={specimenTypeColumns}
                             />
                         </FormControl>
@@ -441,6 +444,7 @@ export function LabSpecimenTab({
                                 placeholder={t('Pilih satuan…')}
                                 showDetails={false}
                                 showFullList={false}
+                                portalContainer={portalContainer}
                                 columns={unitColumns}
                             />
                         </FormControl>
@@ -476,6 +480,7 @@ export function LabSpecimenTab({
                                 placeholder={t('Belum dipilih')}
                                 showDetails={false}
                                 showFullList={false}
+                                portalContainer={portalContainer}
                                 columns={practitionerColumns}
                             />
                         </FormControl>
@@ -576,6 +581,7 @@ export function LabSpecimenTab({
                                 placeholder={t('Belum dipilih')}
                                 showDetails={false}
                                 showFullList={false}
+                                portalContainer={portalContainer}
                                 columns={practitionerColumns}
                             />
                         </FormControl>
@@ -624,6 +630,7 @@ export function LabSpecimenTab({
                                 placeholder={t('Belum dipilih')}
                                 showDetails={false}
                                 showFullList={false}
+                                portalContainer={portalContainer}
                                 columns={practitionerColumns}
                             />
                         </FormControl>
