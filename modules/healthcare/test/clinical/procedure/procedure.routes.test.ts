@@ -299,7 +299,7 @@ describe.skipIf(!process.env.DB_HOST)('procedures', () => {
             ),
         ).toEqual({
             id: [
-                'Tindakan ini sudah dipakai di pemeriksaan. Nonaktifkan saja supaya tidak dipilih lagi.',
+                'Jasa ini sudah dipakai di pemeriksaan atau order laboratorium. Nonaktifkan saja supaya tidak dipilih lagi.',
             ],
         });
     });

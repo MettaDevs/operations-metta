@@ -175,7 +175,7 @@ export class SatusehatClient {
             )
                 ? expression
                 : undefined;
-        const rule = /\brule\s*(?:number|no\.?|#)?\s*[:=\-]?\s*(\d{5})\b/i.exec(
+        const rule = /\brule\s*(?:number|no\.?|#)?\s*[:=-]?\s*(\d{5})\b/i.exec(
             [issue?.details?.text, issue?.diagnostics].join(' '),
         )?.[1];
         const after = response.headers.get('Retry-After');

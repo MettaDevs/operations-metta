@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { coreWorkspace, type Workspace } from '../../platform/access/index.ts';
-import type { Database } from '../../platform/database/index.ts';
+import { nowIso, type Database } from '../../platform/database/index.ts';
 import {
     abort,
     base,
@@ -152,7 +152,8 @@ async function access(
            and e.status = 'active' and (e.ends_at is null or e.ends_at > current_timestamp)`,
         [workspace.tenantId],
     );
-    if (!installed) abort(403, 'Layanan Kesehatan belum aktif untuk tenant ini.');
+    if (!installed)
+        abort(403, 'Layanan Kesehatan belum aktif untuk tenant ini.');
     if (!workspace.legalEntityId)
         validation({ legal_entity_id: 'Pilih legal entity aktif.' });
     const scope: Scope = {
@@ -423,7 +424,7 @@ export function satusehatRoutes(sources: Sources) {
                     );
                 const updated = await db.execute(
                     `insert into satusehat_connections (tenant_id, legal_entity_id, facility_id, organization_id, client_id, secret_ciphertext, enabled_since)
-                     values ($1, $2, $3, $4, $5, $6, case when $7 then date_trunc('second', now()) else null end)
+                     values ($1, $2, $3, $4, $5, $6, case when $7 then $8::timestamptz else null end)
                      on conflict (tenant_id, legal_entity_id, facility_id) do update set client_id = excluded.client_id,
                        secret_ciphertext = excluded.secret_ciphertext,
                        enabled_since = case when $7 then coalesce(satusehat_connections.enabled_since, excluded.enabled_since) else null end
@@ -434,6 +435,7 @@ export function satusehatRoutes(sources: Sources) {
                         clientId,
                         ciphertext,
                         data.enabled,
+                        nowIso(),
                     ],
                 );
                 if (!updated)

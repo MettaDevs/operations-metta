@@ -146,7 +146,7 @@ function RoleComposer({
         const confirmed = await confirm({
             title: `Delete ${role.name}?`,
             description:
-                'Staf yang memegang role ini kehilangan haknya seketika, dan role tidak lagi ditawarkan.',
+                'User yang memegang role ini kehilangan haknya seketika, dan role tidak lagi ditawarkan.',
             confirmLabel: 'Delete',
             destructive: true,
         });

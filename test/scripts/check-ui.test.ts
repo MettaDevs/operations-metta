@@ -31,14 +31,14 @@ const page = 'src/platform/feature/feature.page.tsx';
 const rules: { name: string; bad: string; good: string; message: string }[] = [
     {
         name: 'list search belongs in the toolbar',
-        bad: `<ListPageLayout header={<RecordActionBar title="Daftar" />}><Input type="search" /></ListPageLayout>;`,
-        good: `<ListPageLayout header={<RecordActionBar title="Daftar" search={{ value: q, onValueChange: setQ }} />} />;`,
+        bad: `<ListPageLayout header={<RecordActionBar title={t('Daftar')} />}><Input type="search" /></ListPageLayout>;`,
+        good: `<ListPageLayout header={<RecordActionBar title={t('Daftar')} search={{ value: q, onValueChange: setQ }} />} />;`,
         message: 'Pencarian daftar halaman ada di toolbar',
     },
     {
         name: 'list filters live in the left filter pane',
         bad: `<ListPageLayout filters={<div><Select items={[]} /></div>} />;`,
-        good: `<ListPageLayout filterPanel={<FilterPane id="f" title="Filter" onClose={close}><Select items={[]} /></FilterPane>} filters={<p role="alert">Gagal</p>} />;`,
+        good: `<ListPageLayout filterPanel={<FilterPane id="f" title={t('Filter')} onClose={close}><Select items={[]} /></FilterPane>} filters={<p role="alert">{t('Gagal')}</p>} />;`,
         message: 'Isian filter masuk FilterPane kiri',
     },
     {
@@ -62,13 +62,13 @@ const rules: { name: string; bad: string; good: string; message: string }[] = [
     {
         name: 'screens show form errors only through FormErrorHeader',
         bad: `import { FormErrorSummary } from '@operations-metta/ui/form-feedback'; <FormErrorSummary feedback={null} />;`,
-        good: `import { FormErrorHeader } from '@core/platform/shell'; <><RecordActionBar title="A" /><FormErrorHeader errors={errors} /></>;`,
+        good: `import { FormErrorHeader } from '@core/platform/shell'; <><RecordActionBar title={t('A')} /><FormErrorHeader errors={errors} /></>;`,
         message: 'jangan memasang FormErrorSummary sendiri',
     },
     {
         name: 'a save button is recognisable as a save attempt',
         bad: `<Button type="button" onClick={save}>{busy ? 'Menyimpan…' : 'Simpan registrasi'}</Button>;`,
-        good: `<><Button type="button" data-action="save" onClick={save}>Simpan registrasi</Button><Button type="submit">Simpan</Button><Button onClick={copy}>Salin</Button></>;`,
+        good: `<><Button type="button" data-action="save" onClick={save}>{t('Simpan registrasi')}</Button><Button type="submit">{t('Simpan')}</Button><Button onClick={copy}>{t('Salin')}</Button></>;`,
         message: 'Tombol Simpan memakai ActionButton',
     },
     {
@@ -79,8 +79,8 @@ const rules: { name: string; bad: string; good: string; message: string }[] = [
     },
     {
         name: 'a caller that holds the form reports unsaved changes on PageDialog',
-        bad: `<PageDialog open onOpenChange={close}><PageDialogContent title="Pekerjaan" editing><Input label="Nama" /></PageDialogContent></PageDialog>;`,
-        good: `<><PageDialog open dirty={name !== ''} onOpenChange={close}><PageDialogContent title="Pekerjaan" editing /></PageDialog><PageDialog open onOpenChange={close}><PageDialogContent title="Mutasi" editing={false} /></PageDialog><PageDialog open onOpenChange={close}><PageDialogContent title="Lokasi"><LocationCard /></PageDialogContent></PageDialog></>;`,
+        bad: `<PageDialog open onOpenChange={close}><PageDialogContent title={t('Pekerjaan')} editing><Input label={t('Nama')} /></PageDialogContent></PageDialog>;`,
+        good: `<><PageDialog open dirty={name !== ''} onOpenChange={close}><PageDialogContent title={t('Pekerjaan')} editing /></PageDialog><PageDialog open onOpenChange={close}><PageDialogContent title={t('Mutasi')} editing={false} /></PageDialog><PageDialog open onOpenChange={close}><PageDialogContent title={t('Lokasi')}><LocationCard /></PageDialogContent></PageDialog></>;`,
         message: 'melaporkan isian yang belum disimpan lewat `dirty`',
     },
     {
@@ -121,14 +121,14 @@ const rules: { name: string; bad: string; good: string; message: string }[] = [
     },
     {
         name: 'form inputs stay left-aligned, numbers too',
-        bad: `<Input label="Nadi" inputMode="decimal" className={numeric ? 'text-right' : undefined} />;`,
-        good: `<Input label="Nadi" inputMode="decimal" />;`,
+        bad: `<Input label={t('Nadi')} inputMode="decimal" className={numeric ? 'text-right' : undefined} />;`,
+        good: `<Input label={t('Nadi')} inputMode="decimal" />;`,
         message: 'Isian form rata kiri',
     },
     {
         name: 'dates use the SDK picker',
         bad: `<Input type="date" />;`,
-        good: `<DatePicker label="Tanggal" />;`,
+        good: `<DatePicker label={t('Tanggal')} />;`,
         message: 'Gunakan DatePicker atau DateTimePicker SDK',
     },
     {
@@ -151,8 +151,8 @@ const rules: { name: string; bad: string; good: string; message: string }[] = [
     },
     {
         name: 'a disabled button still shows the title that explains it',
-        bad: `const buttonVariants = cva('inline-flex disabled:pointer-events-none disabled:opacity-50'); <Button disabled title="Simpan dulu" className="disabled:pointer-events-none">Posting</Button>;`,
-        good: `const buttonVariants = cva('inline-flex disabled:opacity-50'); <Button disabled title="Simpan dulu">Posting</Button>;`,
+        bad: `const buttonVariants = cva('inline-flex disabled:pointer-events-none disabled:opacity-50'); <Button disabled title={t('Simpan dulu')} className="disabled:pointer-events-none">{t('Posting')}</Button>;`,
+        good: `const buttonVariants = cva('inline-flex disabled:opacity-50'); <Button disabled title={t('Simpan dulu')}>{t('Posting')}</Button>;`,
         message: 'jangan pakai disabled:pointer-events-none',
     },
     {
@@ -160,6 +160,12 @@ const rules: { name: string; bad: string; good: string; message: string }[] = [
         bad: `event.returnValue = '';`,
         good: `event.preventDefault();`,
         message: 'popup keluar halaman bawaan browser',
+    },
+    {
+        name: 'screen text and labels go through t(...)',
+        bad: `<Button title="Simpan data" type="submit">Simpan</Button>;`,
+        good: `<Button title={t('Simpan data')} type="submit">{t('Simpan')}<kbd>K</kbd>&nbsp;</Button>;`,
+        message: 'Teks layar harus lewat t(...)',
     },
 ];
 

@@ -6,6 +6,7 @@ import {
 } from '@operations-metta/ui/collapsible-section';
 import { Field, FieldLabel } from '@operations-metta/ui/field';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
+import { useT } from '@operations-metta/ui/i18n';
 import { Input } from '@operations-metta/ui/input';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
 import { Select } from '@operations-metta/ui/select';
@@ -41,6 +42,7 @@ function ConnectionForm({
     facilitySelector: ReactNode;
     onSaved: () => Promise<void>;
 }): ReactNode {
+    const t = useT();
     const saved = settings.data;
     const [organization, setOrganization] = useState(
         saved?.organization_id ?? '',
@@ -93,14 +95,18 @@ function ConnectionForm({
             setOrganization(organization.trim());
             setClientId('');
             setSecret('');
-            toast.success('Pengaturan koneksi disimpan.');
+            toast.success(t('Pengaturan koneksi disimpan.'));
             await onSaved();
         } catch (error) {
             if (error instanceof ApiError && Object.keys(error.errors).length)
                 setErrors(error.errors);
             else
                 setMessage(
-                    errorText(error, 'Pengaturan koneksi gagal disimpan.'),
+                    errorText(
+                        error,
+                        t('Pengaturan koneksi gagal disimpan.'),
+                        t,
+                    ),
                 );
         } finally {
             setBusy(null);
@@ -119,11 +125,13 @@ function ConnectionForm({
             const name = body.data.name;
             setResult(
                 name
-                    ? `Koneksi Sandbox berhasil untuk ${name}.`
-                    : 'Koneksi Sandbox berhasil.',
+                    ? t('Koneksi Sandbox berhasil untuk {name}.', { name })
+                    : t('Koneksi Sandbox berhasil.'),
             );
         } catch (error) {
-            setMessage(errorText(error, 'Koneksi Sandbox gagal diperiksa.'));
+            setMessage(
+                errorText(error, t('Koneksi Sandbox gagal diperiksa.'), t),
+            );
         } finally {
             setBusy(null);
         }
@@ -132,7 +140,7 @@ function ConnectionForm({
     const editing = settings.can_manage && busy === null;
     return (
         <div className="flex h-full min-h-0 flex-1 flex-col">
-            <RecordActionBar title="Pengaturan koneksi">
+            <RecordActionBar title={t('Pengaturan koneksi')}>
                 {settings.can_manage && (
                     <>
                         <ActionButton
@@ -154,8 +162,8 @@ function ConnectionForm({
                             onClick={() => void testConnection()}
                         >
                             {busy === 'test'
-                                ? 'Menguji koneksi…'
-                                : 'Tes koneksi'}
+                                ? t('Menguji koneksi…')
+                                : t('Tes koneksi')}
                         </Button>
                     </>
                 )}
@@ -179,7 +187,7 @@ function ConnectionForm({
                     <CollapsibleSectionGroup defaultValue={['sandbox']}>
                         <CollapsibleSection
                             value="sandbox"
-                            title="SATUSEHAT Sandbox"
+                            title={t('SATUSEHAT Sandbox')}
                         >
                             <FormGrid>
                                 <FormControl
@@ -187,7 +195,7 @@ function ConnectionForm({
                                     error={errors.organization_id?.[0]}
                                 >
                                     <Input
-                                        label="Organization ID"
+                                        label={t('Organization ID')}
                                         required
                                         value={organization}
                                         readOnly={Boolean(saved) || !editing}
@@ -203,7 +211,7 @@ function ConnectionForm({
                                             error={errors.client_id?.[0]}
                                         >
                                             <Input
-                                                label="Client ID"
+                                                label={t('Client ID')}
                                                 required={!saved}
                                                 autoComplete="off"
                                                 value={clientId}
@@ -220,12 +228,14 @@ function ConnectionForm({
                                             error={errors.client_secret?.[0]}
                                             hint={
                                                 saved
-                                                    ? 'Isi hanya jika ingin memperbarui Client Secret.'
+                                                    ? t(
+                                                          'Isi hanya jika ingin memperbarui Client Secret.',
+                                                      )
                                                     : undefined
                                             }
                                         >
                                             <Input
-                                                label="Client Secret"
+                                                label={t('Client Secret')}
                                                 type="password"
                                                 required={!saved}
                                                 autoComplete="new-password"
@@ -255,7 +265,9 @@ function ConnectionForm({
                                             onCheckedChange={setEnabled}
                                         />
                                         <FieldLabel htmlFor="satusehat-enabled">
-                                            Aktifkan pengiriman ke Sandbox
+                                            {t(
+                                                'Aktifkan pengiriman ke Sandbox',
+                                            )}
                                         </FieldLabel>
                                     </Field>
                                 </FormControl>
@@ -270,6 +282,7 @@ function ConnectionForm({
 }
 
 function SatusehatSettingsPage(): ReactNode {
+    const t = useT();
     const search = route.useSearch();
     const navigate = route.useNavigate();
     const { data: shell } = useSuspenseQuery(
@@ -300,7 +313,7 @@ function SatusehatSettingsPage(): ReactNode {
                 <FormGrid columns={1}>
                     <FormControl>
                         <Select
-                            label="Fasyankes"
+                            label={t('Fasyankes')}
                             value={unit?.id ?? 'legal'}
                             items={[
                                 ...units.map((item) => ({
@@ -309,11 +322,11 @@ function SatusehatSettingsPage(): ReactNode {
                                 })),
                                 {
                                     value: 'legal',
-                                    label: 'Koneksi legal entity',
+                                    label: t('Koneksi legal entity'),
                                 },
                             ]}
-                            searchPlaceholder="Cari fasyankes…"
-                            emptyMessage="Fasyankes tidak ditemukan."
+                            searchPlaceholder={t('Cari fasyankes…')}
+                            emptyMessage={t('Fasyankes tidak ditemukan.')}
                             onValueChange={(value) => {
                                 if (value)
                                     void navigate({

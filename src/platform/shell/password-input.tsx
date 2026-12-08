@@ -1,3 +1,4 @@
+import { useT } from '@operations-metta/ui/i18n';
 import { Input } from '@operations-metta/ui/input';
 import { cn } from '@operations-metta/ui/utils';
 import { Eye, EyeOff } from 'lucide-react';
@@ -8,6 +9,7 @@ export function PasswordInput({
     className,
     ...props
 }: Omit<ComponentProps<typeof Input>, 'type'>) {
+    const t = useT();
     const [showPassword, setShowPassword] = useState(false);
 
     return (
@@ -23,8 +25,8 @@ export function PasswordInput({
                 className="absolute inset-y-0 right-0 flex items-center rounded-r-md px-3 text-muted-foreground hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
                 aria-label={
                     showPassword
-                        ? 'Sembunyikan kata sandi'
-                        : 'Tampilkan kata sandi'
+                        ? t('Sembunyikan kata sandi')
+                        : t('Tampilkan kata sandi')
                 }
             >
                 {showPassword ? (

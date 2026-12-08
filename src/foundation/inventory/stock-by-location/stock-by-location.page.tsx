@@ -12,7 +12,12 @@ import { Download, FilterX } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
-import { api, definePage, errorText } from '../../../platform/shell/index.ts';
+import {
+    api,
+    definePage,
+    errorText,
+    PrintAction,
+} from '../../../platform/shell/index.ts';
 import {
     ItemCategoryLookup,
     type ItemCategory,
@@ -27,7 +32,7 @@ import { stockByLocationTable } from './stock-by-location-table.ts';
 // Stok per lokasi per tanggal (Inventory - Availability di BC), dengan batch, kedaluwarsa, nilai, dan total per barang.
 // Lokasi transit hanya tampil bila dipilih sebagai saringan lokasi.
 
-const route = getRouteApi('/_app/sysadmin/inventory/stock-by-location');
+const route = getRouteApi('/_app/inventory/stock-by-location');
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const expiryLabels = {
     all: 'Semua',
@@ -185,6 +190,31 @@ function StockByLocationPage(): ReactNode {
                         controls: filterPanelId,
                     }}
                 >
+                    {search.location && (
+                        <PrintAction
+                            report="core.lplpo"
+                            recordId={search.location}
+                            parameters={{
+                                from: `${asOf.slice(0, 7)}-01`,
+                                to: asOf,
+                            }}
+                            label="LPLPO"
+                        />
+                    )}
+                    {search.location && (
+                        <PrintAction
+                            report="core.inventory-value"
+                            recordId={search.location}
+                            parameters={{
+                                from: `${asOf.slice(0, 7)}-01`,
+                                to: asOf,
+                                ...(search.category
+                                    ? { category_id: search.category }
+                                    : {}),
+                            }}
+                            label="Nilai persediaan"
+                        />
+                    )}
                     {table && table.rows.length > 0 && (
                         <Button
                             type="button"
@@ -208,7 +238,6 @@ function StockByLocationPage(): ReactNode {
                     <FilterPane
                         id={filterPanelId}
                         title="Filter"
-                        description="Hasil diperbarui otomatis saat filter diubah."
                         onClose={() => setFiltersOpen(false)}
                     >
                         <div className="p-4">
@@ -221,6 +250,7 @@ function StockByLocationPage(): ReactNode {
                                     }
                                 />
                                 <LocationLookup
+                                    accessible
                                     label="Lokasi"
                                     field="location"
                                     hint="Tanpa pilihan lokasi, semua lokasi tampil kecuali lokasi transit. Pilih lokasi transit untuk melihat barang yang sedang dalam perjalanan."
@@ -345,9 +375,11 @@ function StockByLocationPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/stock-by-location',
+    path: '/inventory/stock-by-location',
+    previousPaths: ['/sysadmin/inventory/stock-by-location'],
     layout: 'app',
     title: 'Stok per lokasi',
+    usageCategory: 'report',
     validateSearch: searchSchema,
     component: StockByLocationPage,
 });

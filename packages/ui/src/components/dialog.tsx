@@ -3,6 +3,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import * as React from 'react';
 import { DocumentLineCellContext } from '../document-line-context';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Button } from './button';
 
@@ -169,6 +170,7 @@ function DialogSurface({
     size?: DialogSize;
     showCloseButton?: boolean;
 }) {
+    const t = useT();
     const isBehind = useStackPosition();
 
     return (
@@ -206,7 +208,7 @@ function DialogSurface({
                 {showCloseButton && (
                     <DialogPrimitive.Close
                         data-slot="dialog-close"
-                        aria-label="Tutup"
+                        aria-label={t('Tutup')}
                         className="absolute top-3.5 right-4 rounded-sm p-1 text-muted-foreground opacity-70 transition-opacity hover:bg-accent hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                         <XIcon className="size-4" />
@@ -320,9 +322,11 @@ function DialogAction({
 /** Penutup dialog bantu; perintah record Batal memakai ActionButton. */
 function DialogCancel({
     className,
-    children = 'Batal',
+    children,
     ...props
 }: React.ComponentProps<typeof Button>) {
+    const t = useT();
+
     return (
         <DialogPrimitive.Close asChild>
             <Button
@@ -333,7 +337,7 @@ function DialogCancel({
                 className={cn('min-w-0', className)}
                 {...props}
             >
-                {children}
+                {children ?? t('Batal')}
             </Button>
         </DialogPrimitive.Close>
     );

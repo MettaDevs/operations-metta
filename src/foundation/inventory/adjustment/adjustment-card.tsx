@@ -28,8 +28,10 @@ import { toast } from 'sonner';
 import {
     api,
     ApiError,
+    type ErrorAction,
     errorText,
     FormErrorHeader,
+    PrintAction,
 } from '../../../platform/shell/index.ts';
 import { CodeEntryCard } from '../code-list/code-list-screen.tsx';
 import { reasonCodes } from '../code-list/code-list-sources.ts';
@@ -210,6 +212,9 @@ function AdjustmentForm({
     const [draft, setDraft] = useState<Draft>(() => draftOf(document));
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState<Record<string, string[]>>({});
+    const [errorActions, setErrorActions] = useState<readonly ErrorAction[]>(
+        [],
+    );
     const [message, setMessage] = useState<string | null>(null);
     const [action, setAction] = useState<Action>('save');
     const [creating, setCreating] = useState<Creating | null>(null);
@@ -241,7 +246,7 @@ function AdjustmentForm({
         editing,
         dirty,
         recordUrl: document
-            ? `/sysadmin/inventory/adjustments?document=${document.id}`
+            ? `/inventory/adjustments?document=${document.id}`
             : undefined,
     });
 
@@ -249,13 +254,15 @@ function AdjustmentForm({
         setAction(next);
         setBusy(true);
         setErrors({});
+        setErrorActions([]);
         setMessage(null);
         try {
             await request();
         } catch (caught) {
-            if (caught instanceof ApiError && caught.status === 422)
+            if (caught instanceof ApiError && caught.status === 422) {
                 setErrors(caught.errors);
-            else setMessage(errorText(caught, `${failedOperations[next]}.`));
+                setErrorActions(caught.actions);
+            } else setMessage(errorText(caught, `${failedOperations[next]}.`));
         } finally {
             setBusy(false);
         }
@@ -365,6 +372,7 @@ function AdjustmentForm({
         }
         setDraft(draftOf(document));
         setErrors({});
+        setErrorActions([]);
         setMessage(null);
     };
 
@@ -537,9 +545,17 @@ function AdjustmentForm({
                                 Batal posting
                             </Button>
                         )}
+                    {document && (
+                        <PrintAction
+                            report="core.inventory-adjustment"
+                            recordId={document.id}
+                            label="Penyesuaian"
+                        />
+                    )}
                 </PageDialogToolbar>
                 <FormErrorHeader
                     errors={errors}
+                    errorActions={errorActions}
                     message={message}
                     operation={failedOperations[action]}
                 />
@@ -621,6 +637,7 @@ function AdjustmentForm({
                                     />
                                 </FormControl>
                                 <LocationLookup
+                                    accessible
                                     label="Lokasi"
                                     required
                                     transit={false}

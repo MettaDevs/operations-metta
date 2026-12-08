@@ -1,6 +1,7 @@
 import { Button } from '@operations-metta/ui/button';
 import { DatePicker, displayDate } from '@operations-metta/ui/date-picker';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
+import { useT } from '@operations-metta/ui/i18n';
 import { Input } from '@operations-metta/ui/input';
 import {
     PageDialog,
@@ -36,6 +37,7 @@ export function SatusehatPatientSearch({
     localPatient?: { id: string; name: string };
     onLinked?: (ihs: string) => void;
 }): ReactNode {
+    const t = useT();
     const content = useRef<HTMLDivElement>(null);
     const [nik, setNik] = useState('');
     const [name, setName] = useState('');
@@ -59,7 +61,7 @@ export function SatusehatPatientSearch({
             Object.keys(caught.errors).length
         )
             setErrors(caught.errors);
-        else setMessage(errorText(caught, fallback));
+        else setMessage(errorText(caught, fallback, t));
     }
 
     async function search() {
@@ -78,7 +80,7 @@ export function SatusehatPatientSearch({
             });
             setResult(response.body);
         } catch (caught) {
-            report(caught, 'Pencarian pasien gagal.');
+            report(caught, t('Pencarian pasien gagal.'));
         } finally {
             setBusy(false);
         }
@@ -94,11 +96,11 @@ export function SatusehatPatientSearch({
                 params: { id: localPatient.id },
                 body: { satusehat_candidate: candidate.token },
             });
-            toast.success('IHS SATUSEHAT berhasil ditautkan.');
+            toast.success(t('IHS SATUSEHAT berhasil ditautkan.'));
             onLinked(body.data.ihs);
             onClose();
         } catch (caught) {
-            report(caught, 'IHS belum dapat ditautkan.');
+            report(caught, t('IHS belum dapat ditautkan.'));
         } finally {
             setBusy(false);
         }
@@ -113,7 +115,7 @@ export function SatusehatPatientSearch({
         >
             <PageDialogContent
                 ref={content}
-                title="Cari Pasien SATUSEHAT"
+                title={t('Cari Pasien SATUSEHAT')}
                 busy={busy}
             >
                 <PageDialogBody className="space-y-4 py-3">
@@ -126,8 +128,9 @@ export function SatusehatPatientSearch({
                         }}
                     >
                         <p className="mb-3 text-sm text-muted-foreground">
-                            Masukkan NIK atau nama, tanggal lahir, dan jenis
-                            kelamin.
+                            {t(
+                                'Masukkan NIK atau nama, tanggal lahir, dan jenis kelamin.',
+                            )}
                         </p>
                         <FormErrorHeader errors={errors} message={message} />
                         <FormGrid>
@@ -136,7 +139,7 @@ export function SatusehatPatientSearch({
                                 data-error-field="nik"
                             >
                                 <Input
-                                    label="NIK"
+                                    label={t('NIK')}
                                     inputMode="numeric"
                                     maxLength={16}
                                     value={nik}
@@ -152,7 +155,7 @@ export function SatusehatPatientSearch({
                                 data-error-field="name"
                             >
                                 <Input
-                                    label="Nama pasien"
+                                    label={t('Nama pasien')}
                                     maxLength={150}
                                     value={name}
                                     disabled={busy}
@@ -167,7 +170,7 @@ export function SatusehatPatientSearch({
                                 data-error-field="birth_date"
                             >
                                 <DatePicker
-                                    label="Tanggal lahir"
+                                    label={t('Tanggal lahir')}
                                     value={birth}
                                     disabled={busy}
                                     portalContainer={content}
@@ -182,12 +185,18 @@ export function SatusehatPatientSearch({
                                 data-error-field="gender"
                             >
                                 <Select
-                                    label="Jenis kelamin"
+                                    label={t('Jenis kelamin')}
                                     value={gender}
                                     portalContainer={content}
                                     items={[
-                                        { value: 'male', label: 'Laki-laki' },
-                                        { value: 'female', label: 'Perempuan' },
+                                        {
+                                            value: 'male',
+                                            label: t('Laki-laki'),
+                                        },
+                                        {
+                                            value: 'female',
+                                            label: t('Perempuan'),
+                                        },
                                     ]}
                                     onValueChange={(value) => {
                                         if (!busy) {
@@ -205,12 +214,12 @@ export function SatusehatPatientSearch({
                         </FormGrid>
                         <Button type="submit" className="mt-3" disabled={busy}>
                             <Search aria-hidden="true" />{' '}
-                            {busy ? 'Memproses…' : 'Cari pasien'}
+                            {busy ? t('Memproses…') : t('Cari pasien')}
                         </Button>
                     </form>
                     {result && (
                         <section
-                            aria-label="Kandidat pasien SATUSEHAT"
+                            aria-label={t('Kandidat pasien SATUSEHAT')}
                             className="space-y-2"
                         >
                             <p
@@ -218,10 +227,12 @@ export function SatusehatPatientSearch({
                                 className="text-sm text-muted-foreground"
                             >
                                 {result.data.length === 0
-                                    ? 'Pasien tidak ditemukan.'
-                                    : `${result.data.length} kandidat ditemukan.`}
+                                    ? t('Pasien tidak ditemukan.')
+                                    : t('{count} kandidat ditemukan.', {
+                                          count: result.data.length,
+                                      })}
                                 {result.incomplete
-                                    ? ' Persempit pencarian untuk melihat hasil yang lebih tepat.'
+                                    ? ` ${t('Persempit pencarian untuk melihat hasil yang lebih tepat.')}`
                                     : ''}
                             </p>
                             {result.data.length > 0 && (
@@ -234,23 +245,31 @@ export function SatusehatPatientSearch({
                                             <div className="min-w-0 text-sm">
                                                 <p className="font-medium break-words">
                                                     {candidate.name ??
-                                                        'Nama tidak tersedia'}
+                                                        t(
+                                                            'Nama tidak tersedia',
+                                                        )}
                                                 </p>
-                                                <p>IHS {candidate.ihs}</p>
+                                                <p>
+                                                    {t('IHS {ihs}', {
+                                                        ihs: candidate.ihs,
+                                                    })}
+                                                </p>
                                                 <p className="text-muted-foreground">
                                                     {[
                                                         candidate.nik_hint &&
-                                                            `NIK ${candidate.nik_hint}`,
+                                                            t('NIK {nik}', {
+                                                                nik: candidate.nik_hint,
+                                                            }),
                                                         candidate.birth_date &&
                                                             displayDate(
                                                                 candidate.birth_date,
                                                             ),
                                                         candidate.gender ===
                                                         'male'
-                                                            ? 'Laki-laki'
+                                                            ? t('Laki-laki')
                                                             : candidate.gender ===
                                                                 'female'
-                                                              ? 'Perempuan'
+                                                              ? t('Perempuan')
                                                               : null,
                                                         candidate.region,
                                                         candidate.marital_status,
@@ -268,12 +287,20 @@ export function SatusehatPatientSearch({
                                                             busy ||
                                                             !candidate.token
                                                         }
-                                                        aria-label={`Tautkan IHS ${candidate.ihs} ke ${localPatient.name}`}
+                                                        aria-label={t(
+                                                            'Tautkan IHS {ihs} ke {name}',
+                                                            {
+                                                                ihs: candidate.ihs,
+                                                                name: localPatient.name,
+                                                            },
+                                                        )}
                                                         onClick={() =>
                                                             void link(candidate)
                                                         }
                                                     >
-                                                        Tautkan ke pasien lokal
+                                                        {t(
+                                                            'Tautkan ke pasien lokal',
+                                                        )}
                                                     </Button>
                                                 )}
                                                 {onNew && (
@@ -289,12 +316,19 @@ export function SatusehatPatientSearch({
                                                                 candidate.gender
                                                             )
                                                         }
-                                                        aria-label={`Isi form pasien baru dari IHS ${candidate.ihs}`}
+                                                        aria-label={t(
+                                                            'Isi form pasien baru dari IHS {ihs}',
+                                                            {
+                                                                ihs: candidate.ihs,
+                                                            },
+                                                        )}
                                                         onClick={() =>
                                                             onNew(candidate)
                                                         }
                                                     >
-                                                        Isi form pasien baru
+                                                        {t(
+                                                            'Isi form pasien baru',
+                                                        )}
                                                     </Button>
                                                 )}
                                             </div>

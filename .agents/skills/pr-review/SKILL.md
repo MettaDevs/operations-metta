@@ -82,7 +82,10 @@ plans into work assigned to a PR author.
   native controls are not defects merely because another screen uses a different form.
 - Check the repository gates the diff touches: `bun run check:boundaries` rules,
   test placement under `test/`, English names in code, soft delete with partial
-  unique indexes, hand-written contracts, and nothing in the public repository
+  unique indexes, hand-written contracts, `operations-metta-i18n` bilingual (`id`+`en`)
+  compliance (`bun run check:ui` + `bun run check:i18n`, no new entries in
+  `scripts/check-ui-i18n-allowlist.json`, `formatRegion` instead of hardcoded `'id-ID'`,
+  service error strings mapped in `en.ts`), and nothing in the public repository
   that names a real server, IP, SSH user, secret, patient, or customer.
 - Length, hook count, casts and repetition guide investigation. Explain the
   specific maintenance or behavior cost; keep optional cleanup P3. Do not demand

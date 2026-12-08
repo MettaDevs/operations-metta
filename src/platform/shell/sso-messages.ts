@@ -1,3 +1,5 @@
+import { defaultTranslator, type TranslateFn } from '@operations-metta/ui/i18n';
+
 // Kalimat untuk kode kegagalan SSO di alamat (`?sso_error=`). Hanya kode yang dikenal yang diterjemahkan; teks dari
 // alamat tidak pernah dicetak ke layar.
 const messages: Record<string, string> = {
@@ -17,9 +19,10 @@ const messages: Record<string, string> = {
 export function ssoErrorMessage(
     code: string | undefined,
     fallback: string,
+    t: TranslateFn = defaultTranslator,
 ): string | null {
     if (!code) return null;
-    return Object.hasOwn(messages, code)
-        ? (messages[code] ?? fallback)
-        : fallback;
+    if (!Object.hasOwn(messages, code)) return fallback;
+    const key = messages[code];
+    return key ? t(key) : fallback;
 }

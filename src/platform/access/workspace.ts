@@ -2,6 +2,8 @@ import { z } from 'zod';
 import type { Database } from '../database/index.ts';
 import { abort, validation } from '../http/index.ts';
 import type { Session } from '../identity/index.ts';
+import { roleDataPolicyCodes } from './role.service.ts';
+import { activeAssignmentSql } from './security.service.ts';
 
 const membershipSchema = z.object({ id: z.string(), tenant_id: z.string() });
 const organizationSchema = z.object({
@@ -127,14 +129,34 @@ export class Workspace {
         return policies;
     }
 
+    // Role tanpa kebijakan data berlaku di seluruh organisasi, jadi satu penugasan role seperti itu membuka semua
+    // organisasi tenant sebagai tempat kerja. Baris yang dilindungi kebijakan data tetap disaring hibahnya sendiri.
+    private static async holdsUnboundedRole(
+        db: Database,
+        membership: Membership,
+    ): Promise<boolean> {
+        const assigned = await db.rows(
+            z.object({ role_id: z.string() }),
+            `select a.role_id from role_assignments a join roles r on r.id=a.role_id and r.is_active=true where a.membership_id=$1 and ${activeAssignmentSql}`,
+            [membership.id],
+        );
+        if (!assigned.length) return false;
+        const policies = await roleDataPolicyCodes(
+            db,
+            membership.tenant_id,
+            assigned.map((row) => row.role_id),
+        );
+        return [...policies.values()].some((codes) => !codes.length);
+    }
+
     private static async organizations(
         db: Database,
         membership: Membership,
         policies: Map<string, Policy>,
     ): Promise<Organization[]> {
-        const all = [...policies.values()].some(
-            (policy) => policy.kind === 'all',
-        );
+        const all =
+            [...policies.values()].some((policy) => policy.kind === 'all') ||
+            (await this.holdsUnboundedRole(db, membership));
         const ids = [
             ...new Set(
                 [...policies.values()].flatMap((policy) =>
@@ -455,8 +477,9 @@ export class Workspace {
             this.policy.grants.some(
                 (grant) =>
                     grant.legalEntityId === legalEntityId &&
-                    orgUnitId !== null &&
-                    grant.operatingUnitIds.includes(orgUnitId),
+                    (grant.operatingUnitIds.length === 0 ||
+                        (orgUnitId !== null &&
+                            grant.operatingUnitIds.includes(orgUnitId))),
             )
         );
     }
@@ -488,10 +511,13 @@ export class Workspace {
         if (this.policy.kind === 'all') return { clause: base, bindings };
         const clauses: string[] = [];
         for (const grant of this.policy.grants) {
-            if (!grant.legalEntityId || !grant.operatingUnitIds.length)
-                continue;
+            if (!grant.legalEntityId) continue;
             const companyPosition = start + bindings.length;
             bindings.push(grant.legalEntityId);
+            if (!grant.operatingUnitIds.length) {
+                clauses.push(`${alias}.legal_entity_id=$${companyPosition}`);
+                continue;
+            }
             const unitPositions = grant.operatingUnitIds.map((id) => {
                 const position = start + bindings.length;
                 bindings.push(id);

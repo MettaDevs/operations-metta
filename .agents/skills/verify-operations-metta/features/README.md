@@ -47,6 +47,21 @@ Urutan di bawah ini urutan satu pasien rawat jalan. `bun scripts/verify.ts journ
 - [Antrean dan pemeriksaan di poli](./pemeriksaan-poli.md): Mulai periksa, periksa fisik wajib, tindakan, Selesai periksa, dan rujuk internal.
 - [Resep ke farmasi](./resep-farmasi.md): e-resep, Kirim ke farmasi, Siapkan dan Serahkan di antrean resep, retur sesudah dibayar ditolak, dan jalan keluarnya: buka pembayaran dari kotak error, Batal Pembayaran, lalu Simpan retur lagi.
 - [Kasir bayar dan batal pembayaran](./kasir-bayar.md): jenis bayar, Clerk Start, Bayar, dan Batal Pembayaran.
-- [Penjualan obat bebas](./penjualan-obat-bebas.md): lokasi penjualan, Simpan dan bayar di loket farmasi.
+- [Penjualan obat bebas](./penjualan-obat-bebas.md): lokasi penjualan, Simpan dan bayar di loket farmasi, dan nota penjualan.
+- [Ubah harga obat per baris](./ubah-harga.md): role yang memegang izin ubah harga, Ubah harga sesudah Siapkan, kasir menagih harga yang dipakai, terkunci sesudah dibayar, dan harga yang diketik di loket.
+- [Cetak dokumen dan layout cetak](./cetak-dokumen.md): kuitansi dan etiket lewat tombol cetak, unggah layout kuitansi lalu cetak lagi, kembali ke bawaan, dan kop surat. `bun scripts/verify.ts journey print` menjalankannya sesudah `journey outpatient`.
+- [Permintaan pembelian](./permintaan-pembelian.md): lokasi mengajukan, petugas pembelian menyetujui, dan Buat dokumen: purchase order per vendor dan lokasi, draf amprah per lokasi asal dan peminta.
+- [Saran pesan ulang](./saran-pesan-ulang.md): cara pesan ulang barang per lokasi, Hitung saran yang tidak menggandakan baris, dan saran yang disetujui menjadi purchase order.
+- [Purchase order](./purchase-order.md): order terbuka ke vendor, Rilis yang menguncinya, dan cetak order.
+- [Terima barang dari purchase order](./terima-dari-order.md): draf penerimaan berisi sisa order, terima sebagian, dan order yang selesai.
+- [Posting dari purchase order](./posting-dari-order.md): Terima, Faktur, atau Terima dan faktur langsung dari order, sampai Utang vendor.
+- [Retur ke vendor](./retur-ke-vendor.md): retur sebagian penerimaan yang sudah diposting, penolakan baris yang barangnya sudah habis, Batal posting penerimaan yang ditolak sesudah diretur, dan Batal retur.
+- [Faktur pembelian dan utang vendor](./faktur-pembelian.md): termin di vendor, Ambil baris penerimaan, posting yang mencatat utang dengan jatuh tempo, penerimaan yang terkunci sesudah difakturkan, dan Batal posting faktur.
+- [Pembayaran ke vendor](./pembayaran-vendor.md): cara bayar dari jenis bayar non tunai, bayar sebagian lalu lunas di Utang vendor, faktur yang terkunci sesudah dibayar, bukti pembayaran lewat mesin cetak, dan Batal posting pembayaran dari yang terakhir.
+- [Nota kredit pembelian](./nota-kredit-pembelian.md): nota atas retur yang langsung mengurangi faktur, retur yang terkunci sesudah dikreditkan, potongan harga sebagai kredit terbuka yang dipakai di pembayaran ke vendor, dan Batal posting nota yang ditolak selama kreditnya dipakai.
+- [Saran pembayaran](./saran-pembayaran.md): draf pembayaran per vendor untuk faktur dan nota kredit yang jatuh tempo sampai tanggal pilihan, dan penolakan bila tidak ada lagi yang bisa disarankan.
+- [Rekening bank](./rekening-bank.md): master rekening per legal entity, rekening asal uang yang wajib sebelum posting pembayaran non tunai, rekening diblokir, dan Delete yang ditolak untuk rekening terpakai.
+- [Kartu stok](./kartu-stok.md): gerak stok satu barang di satu lokasi dengan jenis gerak dalam bahasa sehari-hari, cetak PDF dan Word lewat mesin cetak, dan saldo yang dicocokkan dengan kartu gudang.
+- [LPLPO](./lplpo.md): laporan pemakaian dan lembar permintaan obat satu lokasi dari Stok per lokasi, dicocokkan dengan kartu gudang dan permintaan pembelian.
 
-Belum dipetakan: pasien baru dari layar registrasi, batal registrasi, rujuk eksternal dan meninggal, retur yang berhasil (sebelum bayar) dan batal retur, nota kredit sesudah Clerk End, pembayaran hutang, Clerk End, serta semua layar setup dan Sys Admin.
+Belum dipetakan: pasien baru dari layar registrasi, batal registrasi, rujuk eksternal dan meninggal, retur yang berhasil (sebelum bayar) dan batal retur, nota kredit sesudah Clerk End, pembayaran hutang, Clerk End, serta semua layar setup dan Sys Admin selain Cetak.

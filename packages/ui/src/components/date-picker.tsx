@@ -1,7 +1,8 @@
-import { CalendarIcon } from 'lucide-react';
+import { CalendarIcon, ChevronDownIcon } from 'lucide-react';
 import * as React from 'react';
-import { id as indonesian } from 'react-day-picker/locale';
 
+import { useT } from '../i18n';
+import { cn } from '../utils';
 import { Button } from './button';
 import { Calendar } from './calendar';
 import { Input } from './input';
@@ -108,6 +109,72 @@ export function formatDateInput(
     return { text: formatted, caret: nextCaret };
 }
 
+export type PortalContainer =
+    HTMLElement | null | React.RefObject<HTMLElement | null>;
+
+/** Popover pemilih tanggal di dalam Sheet atau dialog harus dirender di overlay itu, kalau tidak isinya tidak bisa diklik. */
+export function useOverlayContainer(portalContainer?: PortalContainer) {
+    const [host, setHost] = React.useState<HTMLElement | null>(null);
+    const explicit =
+        portalContainer && 'current' in portalContainer
+            ? portalContainer.current
+            : portalContainer;
+    const container =
+        explicit ??
+        host?.closest<HTMLElement>(
+            '[data-slot="page-dialog-content"], [data-slot="sheet-content"], [data-slot="dialog-content"], [data-slot="popover-content"]',
+        );
+
+    return { setHost, container };
+}
+
+/** Label pemicu sejajar dengan label melayang Input, supaya pemilih tanggal tampak sama dengan isian lain di form. */
+export function PickerTrigger({
+    label,
+    required,
+    empty,
+    children,
+    className,
+    ...props
+}: Omit<React.ComponentProps<typeof Button>, 'variant'> & {
+    label?: string;
+    required?: boolean;
+    empty: boolean;
+}) {
+    return (
+        <Button
+            type="button"
+            variant="outline"
+            data-slot="date-picker-trigger"
+            className={cn(
+                'relative h-9 w-full min-w-0 justify-start gap-2 border-control-border bg-control px-3 font-normal text-control-foreground dark:aria-invalid:border-destructive',
+                className,
+            )}
+            {...props}
+        >
+            {children}
+            {label && (
+                <span
+                    data-slot={empty ? undefined : 'floating-label'}
+                    className={cn(
+                        'pointer-events-none text-foreground',
+                        empty
+                            ? 'text-sm text-control-placeholder'
+                            : 'absolute start-3 top-0 z-10 -translate-y-1/2 bg-control px-1 text-xs leading-none',
+                    )}
+                >
+                    {label}
+                    {required && <span className="text-destructive"> *</span>}
+                </span>
+            )}
+            <ChevronDownIcon
+                aria-hidden="true"
+                className="ms-auto shrink-0 text-muted-foreground"
+            />
+        </Button>
+    );
+}
+
 type DatePickerProps = Omit<
     React.ComponentProps<typeof Input>,
     'type' | 'value' | 'defaultValue' | 'onChange' | 'min' | 'max'
@@ -118,7 +185,7 @@ type DatePickerProps = Omit<
     onValueChange?: (value: string) => void;
     min?: string;
     max?: string;
-    portalContainer?: HTMLElement | null | React.RefObject<HTMLElement | null>;
+    portalContainer?: PortalContainer;
 };
 
 /** Input dan Calendar SDK menjaga format tanggal serta portal overlay tetap sama di semua form. */
@@ -136,6 +203,7 @@ export function DatePicker({
     onKeyDown,
     ...props
 }: DatePickerProps) {
+    const t = useT();
     const [internalValue, setInternalValue] = React.useState(defaultValue);
     const committed = value ?? internalValue;
     const [draft, setDraft] = React.useState({
@@ -143,7 +211,7 @@ export function DatePicker({
         text: displayDate(committed),
     });
     const [open, setOpen] = React.useState(false);
-    const [host, setHost] = React.useState<HTMLDivElement | null>(null);
+    const { setHost, container } = useOverlayContainer(portalContainer);
     const inputRef = React.useRef<HTMLInputElement>(null);
     const text =
         draft.source === committed ? draft.text : displayDate(committed);
@@ -154,15 +222,6 @@ export function DatePicker({
     const selected = parseDate(committed);
     const earliest = parseDate(min ?? '');
     const latest = parseDate(max ?? '');
-    const explicitContainer =
-        portalContainer && 'current' in portalContainer
-            ? portalContainer.current
-            : portalContainer;
-    const container =
-        explicitContainer ??
-        host?.closest<HTMLElement>(
-            '[data-slot="page-dialog-content"], [data-slot="sheet-content"], [data-slot="dialog-content"], [data-slot="popover-content"]',
-        );
 
     function commit(next: string) {
         setInternalValue(next);
@@ -173,10 +232,12 @@ export function DatePicker({
     React.useLayoutEffect(() => {
         inputRef.current?.setCustomValidity(
             invalid
-                ? 'Masukkan tanggal yang valid (dd/mm/yyyy) dalam rentang yang diizinkan.'
+                ? t(
+                      'Masukkan tanggal yang valid (dd/mm/yyyy) dalam rentang yang diizinkan.',
+                  )
                 : '',
         );
-    }, [invalid]);
+    }, [invalid, t]);
 
     return (
         <Popover open={open && !disabled && !readOnly} onOpenChange={setOpen}>
@@ -191,8 +252,8 @@ export function DatePicker({
                         ref={inputRef}
                         type="text"
                         inputMode="numeric"
-                        placeholder="dd/mm/yyyy"
-                        focusedPlaceholder="dd/mm/yyyy"
+                        placeholder={t('dd/mm/yyyy')}
+                        focusedPlaceholder={t('dd/mm/yyyy')}
                         autoComplete="off"
                         disabled={disabled}
                         readOnly={readOnly}
@@ -291,7 +352,13 @@ export function DatePicker({
                             size="icon-sm"
                             className="absolute end-1 top-1/2 -translate-y-1/2"
                             disabled={disabled || readOnly}
-                            aria-label={`Pilih tanggal${props.label ? `: ${props.label}` : ''}`}
+                            aria-label={
+                                props.label
+                                    ? t('Pilih tanggal: {label}', {
+                                          label: props.label,
+                                      })
+                                    : t('Pilih tanggal')
+                            }
                         >
                             <CalendarIcon aria-hidden="true" />
                         </Button>
@@ -305,7 +372,7 @@ export function DatePicker({
             >
                 <Calendar
                     mode="single"
-                    locale={indonesian}
+                    captionLayout="dropdown"
                     selected={selected}
                     defaultMonth={selected}
                     autoFocus

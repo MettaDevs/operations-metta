@@ -1449,6 +1449,7 @@ describe.skipIf(!process.env.DB_HOST)('patient master', () => {
             ['patient', 'users'],
             ['registration', 'clipboard-list'],
             ['examination', 'stethoscope'],
+            ['laboratory', 'flask-conical'],
             ['setup', 'settings'],
         ]);
         expect(
@@ -1490,6 +1491,7 @@ describe.skipIf(!process.env.DB_HOST)('patient master', () => {
             ['patient', 'Pasien'],
             ['registration', 'Pendaftaran'],
             ['examination', 'Pemeriksaan'],
+            ['laboratory', 'Laboratorium'],
             ['setup', 'Setup'],
         ]);
         // Judul bagian yang sudah diketahui wajib menunjuk foldernya. Bagian yang ditambah migration lain cukup konsisten:
@@ -1556,14 +1558,16 @@ describe.skipIf(!process.env.DB_HOST)('patient master', () => {
             ['dashboard', ['/healthcare/dashboard']],
             ['patient', ['/healthcare/patient/patients']],
         ]);
-        // Admin melihat Sys Admin lebih dulu, lalu area module dengan kedua kelompoknya.
+        // Admin melihat Sys Admin, SATUSEHAT (karena healthcare terpasang), lalu area module dengan kelompoknya.
         const adminMenu = await menu(admin);
         expect(adminMenu.map((area) => area.id)).toEqual([
             'sysadmin',
+            'satusehat',
             'healthcare',
         ]);
         expect(adminMenu[0]?.href).toBe('/sysadmin/dashboard');
-        expect(adminMenu[1]?.groups.map((group) => group.id)).toEqual([
+        const healthcareMenu = adminMenu[2];
+        expect(healthcareMenu?.groups.map((group) => group.id)).toEqual([
             'dashboard',
             'patient',
             'registration',
@@ -1571,8 +1575,8 @@ describe.skipIf(!process.env.DB_HOST)('patient master', () => {
             'setup',
         ]);
         // Shell meneruskan ikon area dan grup dari data module.
-        expect(adminMenu[1]?.icon).toBe('heart-pulse');
-        expect(adminMenu[1]?.groups.map((group) => group.icon)).toEqual([
+        expect(healthcareMenu?.icon).toBe('heart-pulse');
+        expect(healthcareMenu?.groups.map((group) => group.icon)).toEqual([
             'layout-dashboard',
             'users',
             'clipboard-list',

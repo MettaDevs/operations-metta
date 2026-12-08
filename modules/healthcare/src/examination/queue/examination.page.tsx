@@ -1,13 +1,7 @@
 import { ActionButton } from '@operations-metta/ui/action-button';
 import { Alert, AlertDescription } from '@operations-metta/ui/alert';
 import { Button } from '@operations-metta/ui/button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@operations-metta/ui/card';
-import { displayDate } from '@operations-metta/ui/date-picker';
+import { useT } from '@operations-metta/ui/i18n';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
 import { Select } from '@operations-metta/ui/select';
 import {
@@ -18,13 +12,19 @@ import {
 import { getRouteApi } from '@tanstack/react-router';
 import {
     CheckCircle2,
+    History,
     ListOrdered,
     Save,
+    ShieldCheck,
     Stethoscope,
     Volume2,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type {
+    KeyboardEvent as ReactKeyboardEvent,
+    PointerEvent as ReactPointerEvent,
+    ReactNode,
+} from 'react';
 import { toast } from 'sonner';
 import {
     api,
@@ -38,25 +38,25 @@ import {
     type ApiBody,
 } from '@core/platform/shell/index.ts';
 import {
+    LabOrderPanel,
+    LabToolbarButton,
+} from '../../laboratory/order/lab-order-panel.tsx';
+import {
     MedicalRecordPanels,
     type MedicalRecordDraft,
     type MedicalRecordMetadata,
     type MedicalRecordShown,
 } from '../medical-record/medical-record-panels.tsx';
+import {
+    buildDirtyPanelSavePayload,
+    computeDirtyPanels,
+    mergeNonDirtyPanels,
+} from '../medical-record/medical-record-sync.ts';
 import { DiagnosisPanels } from '../medical-record/diagnosis-panels.tsx';
 import { OrderPanels } from '../medical-record/order-panels.tsx';
-import { CpptPanel } from '../cppt/cppt-panel.tsx';
-import {
-    DischargePanel,
-    type ReferralRequest,
-} from '../discharge/discharge-panel.tsx';
-import {
-    ageText,
-    DestinationStatusText,
-    examinationNotFound,
-    Loading,
-    timeText,
-} from './queue-display.tsx';
+import type { ReferralRequest } from '../discharge/discharge-panel.tsx';
+import { ExaminationSidebar } from '../sidebar/examination-sidebar.tsx';
+import { examinationNotFound, Loading } from './queue-display.tsx';
 import { placeRoom, readPlace, rememberPlace } from './queue-place.ts';
 import {
     isDestinationStatus,
@@ -64,38 +64,43 @@ import {
     recordLockedMessage,
 } from './queue.statuses.ts';
 
-// Pemeriksaan satu tujuan kunjungan, di alamat NoReg lalu kode section seperti poly/outpatient/form/{NoReg}/{SectionID}
-// sistem lama, supaya nakes bisa mengirim tautannya. Isinya pasien dan kunjungannya, Panggil dan Mulai periksa seperti
-// panel Status Pasien sistem lama, isi tab Rekam Medis dengan satu Simpan untuk seluruh tab, dan Selesai periksa. Isinya
-// bisa diubah sesudah Mulai periksa, dan sesudah Selesai periksa Simpan menjadi Update seperti sistem lama.
+// Pemeriksaan rekam medis satu tujuan kunjungan, memakai token URL terenkripsi (rm_...) agar tidak membocorkan
+// NoReg maupun kode poli di alamat browser.
 
-const route = getRouteApi(
-    '/_app/healthcare/examination/queue/$registrationNumber/$sectionCode',
-);
+const route = getRouteApi('/_app/healthcare/examination/medical-record/$token');
 
-type Entry = ApiBody<'healthcareExaminationFind'>['data'];
-type Errors = Record<string, string[]>;
+const SIDEBAR_WIDTH_KEY = 'metta.exam.sidebarWidth';
+const DEFAULT_SIDEBAR_WIDTH = 336;
+const MIN_SIDEBAR_WIDTH = 260;
+const MAX_SIDEBAR_WIDTH = 520;
 
-function Fact({
-    label,
-    children,
-}: {
-    label: string;
-    children: ReactNode;
-}): ReactNode {
-    return (
-        <div className="min-w-0">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd>{children || '—'}</dd>
-        </div>
+function clampSidebarWidth(value: number): number {
+    return Math.min(
+        MAX_SIDEBAR_WIDTH,
+        Math.max(MIN_SIDEBAR_WIDTH, Math.round(value)),
     );
 }
 
+function readSidebarWidth(): number {
+    if (typeof window === 'undefined') return DEFAULT_SIDEBAR_WIDTH;
+    try {
+        const raw = Number(window.localStorage.getItem(SIDEBAR_WIDTH_KEY));
+        return Number.isFinite(raw) && raw > 0
+            ? clampSidebarWidth(raw)
+            : DEFAULT_SIDEBAR_WIDTH;
+    } catch {
+        return DEFAULT_SIDEBAR_WIDTH;
+    }
+}
+
+type Entry = ApiBody<'healthcareExaminationShow'>['data'];
+type Errors = Record<string, string[]>;
+
 function ExaminationPage(): ReactNode {
-    const { registrationNumber, sectionCode } = route.useParams();
+    const { token } = route.useParams();
     const entry = useQuery(
-        orpc.healthcareExaminationFind.queryOptions({
-            input: { params: { registrationNumber, sectionCode } },
+        orpc.healthcareExaminationShow.queryOptions({
+            input: { params: { id: token } },
             select: (response) => response.body.data,
         }),
     );
@@ -201,13 +206,11 @@ function ExaminationRecord({
     carried: MedicalRecordDraft | null;
     setCarried: (draft: MedicalRecordDraft | null) => void;
 }): ReactNode {
+    const t = useT();
     const navigate = route.useNavigate();
     const queryClient = useQueryClient();
-    const patientMetadata = useQuery(
-        orpc.healthcarePatientMetadata.queryOptions({
-            select: (response) => response.body,
-        }),
-    );
+    const [cpptOpen, setCpptOpen] = useState(false);
+    const [labOpen, setLabOpen] = useState(false);
     const [draft, setDraft] = useState<MedicalRecordDraft>(
         carried ?? shown.data,
     );
@@ -221,10 +224,73 @@ function ExaminationRecord({
     const leaveGuard = useUnsavedChangesGuard(dirty, () =>
         setDraft(shown.data),
     );
-    const { registrationNumber, sectionCode } = route.useParams();
-    const entryOptions = orpc.healthcareExaminationFind.queryOptions({
-        input: { params: { registrationNumber, sectionCode } },
+    const { token } = route.useParams();
+    const entryOptions = orpc.healthcareExaminationShow.queryOptions({
+        input: { params: { id: token } },
     });
+    const splitContainerRef = useRef<HTMLDivElement>(null);
+    const [sidebarWidth, setSidebarWidth] = useState<number>(readSidebarWidth);
+    const [resizing, setResizing] = useState(false);
+    const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
+    useEffect(() => {
+        splitContainerRef.current?.style.setProperty(
+            '--exam-sidebar-w',
+            `${String(sidebarWidth)}px`,
+        );
+        try {
+            window.localStorage.setItem(
+                SIDEBAR_WIDTH_KEY,
+                String(sidebarWidth),
+            );
+        } catch {
+            // Abaikan bila localStorage tidak tersedia.
+        }
+    }, [sidebarWidth]);
+
+    const handleSplitterPointerDown = (
+        event: ReactPointerEvent<HTMLDivElement>,
+    ) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        dragRef.current = { startX: event.clientX, startWidth: sidebarWidth };
+        setResizing(true);
+    };
+
+    const handleSplitterPointerMove = (
+        event: ReactPointerEvent<HTMLDivElement>,
+    ) => {
+        if (!dragRef.current) return;
+        const delta = event.clientX - dragRef.current.startX;
+        setSidebarWidth(clampSidebarWidth(dragRef.current.startWidth + delta));
+    };
+
+    const handleSplitterPointerUp = (
+        event: ReactPointerEvent<HTMLDivElement>,
+    ) => {
+        if (!dragRef.current) return;
+        dragRef.current = null;
+        setResizing(false);
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+    };
+
+    const handleSplitterKeyDown = (
+        event: ReactKeyboardEvent<HTMLDivElement>,
+    ) => {
+        if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            setSidebarWidth((w) => clampSidebarWidth(w - 16));
+        } else if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            setSidebarWidth((w) => clampSidebarWidth(w + 16));
+        } else if (event.key === 'Home') {
+            event.preventDefault();
+            setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+        }
+    };
     const recordOptions = orpc.healthcareMedicalRecordShow.queryOptions({
         input: { params: { id: entry.id } },
     });
@@ -235,7 +301,10 @@ function ExaminationRecord({
         });
 
     const [place, setPlace] = useState(readPlace);
-    const roomId = placeRoom(place, entry.section_id, rooms);
+    const usesRoom = entry.uses_room;
+    const roomId = usesRoom
+        ? placeRoom(place, entry.section_id, rooms)
+        : undefined;
     const status = isDestinationStatus(entry.status) ? entry.status : null;
     // Pasien yang belum terikat ruangan dipanggil atau diperiksa di ruangan pemanggil; yang lain memakai ruangannya.
     const unplaced = status !== null && nextStatus('panggil', status) !== null;
@@ -286,30 +355,32 @@ function ExaminationRecord({
         }
     };
     const call = () => {
-        if (unplaced && !roomId) {
+        if (usesRoom && unplaced && !roomId) {
             setRefusal('Pilih ruangan tempat memanggil lebih dulu.');
             return;
         }
         void perform(
             () =>
-                unplaced && roomId
+                unplaced
                     ? api.healthcareExaminationCall({
                           params: { id: entry.id },
-                          body: { room_id: roomId },
+                          body: usesRoom && roomId ? { room_id: roomId } : {},
                       })
                     : api.healthcareExaminationRecall({
                           params: { id: entry.id },
                           body: {},
                       }),
             (row) =>
-                `${row.queue_code} ${row.patient_name} dipanggil ke ${row.room_name ?? 'ruangan'}.`,
+                row.room_name
+                    ? `${row.queue_code} ${row.patient_name} dipanggil ke ${row.room_name}.`
+                    : `${row.queue_code} ${row.patient_name} dipanggil.`,
             'Pasien belum dipanggil.',
         );
     };
     // Pesan berhasil sistem lama untuk Mulai dan Selesai (statuspasien_helper::update_statuspasien).
     const start = async () => {
         const room = roomId ?? entry.room_id;
-        if (unplaced && !room) {
+        if (usesRoom && unplaced && !room) {
             setRefusal('Pilih ruangan pemeriksaan lebih dulu.');
             return;
         }
@@ -318,7 +389,7 @@ function ExaminationRecord({
                 () =>
                     api.healthcareExaminationStart({
                         params: { id: entry.id },
-                        body: unplaced ? { room_id: room } : {},
+                        body: unplaced && usesRoom ? { room_id: room } : {},
                     }),
                 () => 'Data berhasil diperbarui.',
                 'Pemeriksaan belum dimulai.',
@@ -356,13 +427,51 @@ function ExaminationRecord({
             headers: {},
             body,
         });
+    const [conflictDetected, setConflictDetected] = useState(false);
+    const reloadLatestRecord = async () => {
+        setBusy(true);
+        try {
+            const latest = await api.healthcareMedicalRecordShow({
+                params: { id: entry.id },
+            });
+            showRecord(latest.body);
+            setDraft(latest.body.data);
+            setConflictDetected(false);
+            setMessage(null);
+            setErrors({});
+            toast.success('Data terbaru berhasil dimuat.');
+        } catch (caught) {
+            fail(caught, 'Data terbaru belum dapat dimuat.');
+        } finally {
+            setBusy(false);
+        }
+    };
+    const idempotencyRef = useRef<{ signature: string; key: string } | null>(
+        null,
+    );
     const save = async (): Promise<boolean> => {
         setBusy(true);
         try {
+            const payload = buildDirtyPanelSavePayload(draft, shown.data);
+            const signature = JSON.stringify(payload);
+            if (
+                !idempotencyRef.current ||
+                idempotencyRef.current.signature !== signature
+            ) {
+                idempotencyRef.current = {
+                    signature,
+                    key: `mr-${crypto.randomUUID()}`,
+                };
+            }
             const { body } = await api.healthcareMedicalRecordSave({
                 params: { id: entry.id },
-                body: draft,
+                body: payload,
+                headers: {
+                    'idempotency-key': idempotencyRef.current.key,
+                },
             });
+            idempotencyRef.current = null;
+            setConflictDetected(false);
             setErrors({});
             setErrorActions([]);
             setMessage(null);
@@ -373,6 +482,25 @@ function ExaminationRecord({
             });
             return true;
         } catch (caught) {
+            if (caught instanceof ApiError && caught.status === 409) {
+                setConflictDetected(true);
+                // Konflik panel nyata: tarik versi terbaru untuk panel lain yang tidak sedang diedit.
+                try {
+                    const latest = await api.healthcareMedicalRecordShow({
+                        params: { id: entry.id },
+                    });
+                    const dirtyPanels = computeDirtyPanels(draft, shown.data);
+                    setDraft((current) =>
+                        mergeNonDirtyPanels(
+                            current,
+                            latest.body.data,
+                            dirtyPanels,
+                        ),
+                    );
+                } catch {
+                    // Abaikan jika refresh latar gagal.
+                }
+            }
             fail(caught, 'Terjadi kesalahan saat menyimpan data.');
             return false;
         } finally {
@@ -481,11 +609,6 @@ function ExaminationRecord({
         }
     };
 
-    const gender = entry.gender
-        ? (patientMetadata.data?.reference_values.gender?.find(
-              (value) => value.code === entry.gender,
-          )?.name ?? entry.gender)
-        : null;
     const notice =
         recordLockedMessage(shown.context.status) ??
         (canManage
@@ -505,6 +628,34 @@ function ExaminationRecord({
                     <ListOrdered aria-hidden="true" />
                     Antrean poli
                 </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="command"
+                    onClick={() => setCpptOpen(true)}
+                >
+                    <History aria-hidden="true" />
+                    {t('Riwayat')}
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="command"
+                    onClick={() =>
+                        toast.info(
+                            t(
+                                'Integrasi BPJS i-Care belum dikonfigurasi untuk klinik ini.',
+                            ),
+                        )
+                    }
+                >
+                    <ShieldCheck aria-hidden="true" />
+                    {t('Icare')}
+                </Button>
+                <LabToolbarButton
+                    visitId={entry.visit_id}
+                    onClick={() => setLabOpen(true)}
+                />
                 {canCall && (
                     <Button
                         type="button"
@@ -571,6 +722,26 @@ function ExaminationRecord({
                         message={message}
                         operation="Rekam medis belum disimpan"
                     />
+                    {conflictDetected && (
+                        <Alert>
+                            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                                <span>
+                                    Perubahan pada panel lain sudah digabungkan
+                                    otomatis. Muat data terbaru untuk melihat
+                                    perubahan pada kolom yang bentrok.
+                                </span>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() => void reloadLatestRecord()}
+                                >
+                                    Muat data terbaru
+                                </Button>
+                            </AlertDescription>
+                        </Alert>
+                    )}
                     {refusal && (
                         <Alert variant="destructive">
                             <AlertDescription>{refusal}</AlertDescription>
@@ -581,7 +752,7 @@ function ExaminationRecord({
                             <AlertDescription>{notice}</AlertDescription>
                         </Alert>
                     )}
-                    {canManage && unplaced && (
+                    {canManage && unplaced && usesRoom && (
                         <div className="w-56">
                             <Select
                                 label="Ruangan saya"
@@ -597,107 +768,53 @@ function ExaminationRecord({
                             />
                         </div>
                     )}
-                    <div className="grid items-start gap-4 lg:grid-cols-12">
-                        <div className="min-w-0 space-y-4 lg:col-span-4">
-                            {shown.data.discharge && (
-                                <DischargePanel
-                                    destinationId={entry.id}
-                                    visitDate={entry.date}
-                                    startedAt={entry.started_at}
-                                    finishedAt={entry.finished_at}
-                                    discharge={
-                                        draft.discharge ?? shown.data.discharge
-                                    }
-                                    setDischarge={(discharge) =>
-                                        setDraft((current) => ({
-                                            ...current,
-                                            discharge,
-                                        }))
-                                    }
-                                    metadata={recordMetadata}
-                                    errors={errors}
-                                    disabled={!editable || busy}
-                                    onRefer={editable ? refer : null}
-                                />
-                            )}
-                            <Card>
-                                <CardHeader>
-                                    <CardTitle className="flex flex-wrap items-baseline gap-3">
-                                        <span className="text-2xl font-bold tabular-nums">
-                                            {entry.queue_code}
-                                        </span>
-                                        <span className="text-base">
-                                            {entry.patient_name}
-                                        </span>
-                                        <DestinationStatusText
-                                            status={entry.status}
-                                        />
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent>
-                                    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-2">
-                                        <Fact label="NRM">
-                                            {entry.patient_nrm}
-                                        </Fact>
-                                        <Fact label="Jenis kelamin">
-                                            {gender}
-                                        </Fact>
-                                        <Fact label="Tanggal lahir">
-                                            {entry.birth_date &&
-                                                displayDate(entry.birth_date)}
-                                        </Fact>
-                                        <Fact label="Umur">
-                                            {ageText(entry)}
-                                        </Fact>
-                                        <Fact label="Tipe pasien">
-                                            {entry.guarantor_name
-                                                ? `${entry.patient_type_name} · ${entry.guarantor_name}`
-                                                : entry.patient_type_name}
-                                        </Fact>
-                                        <Fact label="Klaster / siklus hidup">
-                                            {entry.cluster_code &&
-                                                `${entry.cluster_code} ${entry.cluster_name ?? ''} · ${entry.life_cycle_name ?? ''}`}
-                                        </Fact>
-                                        <Fact label="Kunjungan">
-                                            {entry.visit_kind === 'lama'
-                                                ? 'Lama'
-                                                : 'Baru'}
-                                        </Fact>
-                                        <Fact label="Skrining">
-                                            {entry.screening_category_name}
-                                        </Fact>
-                                        <Fact label="Poli">
-                                            {entry.section_name}
-                                        </Fact>
-                                        <Fact label="Ruangan">
-                                            {entry.room_name}
-                                        </Fact>
-                                        <Fact label="Nakes">
-                                            {entry.practitioner_name}
-                                        </Fact>
-                                        <Fact label="Tanggal kunjungan">
-                                            {displayDate(entry.date)}{' '}
-                                            {timeText(entry.registered_at)}
-                                        </Fact>
-                                        <Fact label="NoReg">
-                                            {entry.registration_number}
-                                        </Fact>
-                                        <Fact label="NoBukti">
-                                            {entry.examination_number}
-                                        </Fact>
-                                        {entry.referrer_section_name && (
-                                            <Fact label="Rujukan dari">
-                                                {entry.referrer_section_name}
-                                            </Fact>
-                                        )}
-                                    </dl>
-                                </CardContent>
-                            </Card>
-                            {shown.context.panels.includes('cppt') && (
-                                <CpptPanel destinationId={entry.id} />
-                            )}
+                    <div
+                        ref={splitContainerRef}
+                        className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-0"
+                    >
+                        <ExaminationSidebar
+                            destinationId={entry.id}
+                            entry={entry}
+                            shown={shown}
+                            recordMetadata={recordMetadata}
+                            draft={draft}
+                            setDraft={setDraft}
+                            errors={errors}
+                            editable={editable}
+                            busy={busy}
+                            onRefer={editable ? refer : null}
+                            cpptOpen={cpptOpen}
+                            onCpptOpenChange={setCpptOpen}
+                        />
+                        <div
+                            role="separator"
+                            tabIndex={0}
+                            aria-orientation="vertical"
+                            aria-label="Ubah lebar panel kiri"
+                            aria-valuemin={MIN_SIDEBAR_WIDTH}
+                            aria-valuemax={MAX_SIDEBAR_WIDTH}
+                            aria-valuenow={sidebarWidth}
+                            title="Geser untuk mengubah lebar panel, klik ganda untuk reset"
+                            onPointerDown={handleSplitterPointerDown}
+                            onPointerMove={handleSplitterPointerMove}
+                            onPointerUp={handleSplitterPointerUp}
+                            onPointerCancel={handleSplitterPointerUp}
+                            onDoubleClick={() =>
+                                setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
+                            }
+                            onKeyDown={handleSplitterKeyDown}
+                            className="group hidden focus-visible:outline-none lg:flex lg:w-4 lg:shrink-0 lg:cursor-col-resize lg:items-stretch lg:justify-center lg:self-stretch lg:select-none"
+                        >
+                            <span
+                                aria-hidden="true"
+                                className={
+                                    resizing
+                                        ? 'my-1 w-0.5 rounded-full bg-primary/60'
+                                        : 'my-1 w-0.5 rounded-full bg-transparent transition-colors group-hover:bg-border/80 group-focus-visible:bg-primary/60'
+                                }
+                            />
                         </div>
-                        <div className="min-w-0 space-y-4 lg:col-span-8">
+                        <div className="min-w-0 flex-1 space-y-4">
                             <fieldset
                                 disabled={!editable || busy}
                                 className="min-w-0 rounded-lg border bg-card disabled:opacity-90"
@@ -729,6 +846,17 @@ function ExaminationRecord({
                                     onSend={() => void send()}
                                 />
                             </fieldset>
+                            <LabOrderPanel
+                                visitId={entry.visit_id}
+                                sourceDestinationId={entry.id}
+                                requesterPractitionerId={
+                                    draft.anamnesis?.doctor_id ??
+                                    entry.practitioner_id
+                                }
+                                canOrder={editable && !busy}
+                                open={labOpen}
+                                onOpenChange={setLabOpen}
+                            />
                             {editable && (
                                 <Button
                                     type="button"
@@ -755,8 +883,8 @@ function ExaminationRecord({
 }
 
 export const page = definePage({
-    path: '/healthcare/examination/queue/$registrationNumber/$sectionCode',
+    path: '/healthcare/examination/medical-record/$token',
     layout: 'app',
-    title: 'Pemeriksaan',
+    title: 'Rekam Medis',
     component: ExaminationPage,
 });

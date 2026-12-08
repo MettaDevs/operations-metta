@@ -2,6 +2,7 @@ import { ActionButton } from '@operations-metta/ui/action-button';
 import { Button } from '@operations-metta/ui/button';
 import { Field, FieldLabel } from '@operations-metta/ui/field';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
+import { InlineLookup } from '@operations-metta/ui/inline-lookup';
 import { Input } from '@operations-metta/ui/input';
 import {
     codeColumn,
@@ -11,7 +12,6 @@ import {
     type Reference,
 } from '@operations-metta/ui/master-lookup';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
-import { Select } from '@operations-metta/ui/select';
 import { Switch } from '@operations-metta/ui/switch';
 import {
     keepPreviousData,
@@ -29,9 +29,15 @@ import {
     errorText,
     FormErrorHeader,
     orpc,
+    PrintAction,
     useUnsavedChangesGuard,
 } from '@core/platform/shell/index.ts';
-import { newLine, OtcSaleLines, type SaleLine } from './otc-sale-lines.tsx';
+import {
+    newLine,
+    OtcSaleLines,
+    typedPrices,
+    type SaleLine,
+} from './otc-sale-lines.tsx';
 import {
     emptyTender,
     OtcSaleTender,
@@ -56,6 +62,8 @@ type Header = {
     buyerName: string;
     ktp: boolean;
     withoutPrescription: boolean;
+    // Alasan harga, diskon, atau biaya resep yang diubah pemegang izin ubah harga.
+    priceReason: string;
 };
 
 const quoteDelay = 300;
@@ -155,6 +163,7 @@ function OtcSaleCounter({
         buyerName: '',
         ktp: true,
         withoutPrescription: true,
+        priceReason: '',
     });
     const [header, setHeader] = useState<Header>(() => {
         const stored = readLocation(userId);
@@ -169,6 +178,10 @@ function OtcSaleCounter({
     const [errors, setErrors] = useState<Record<string, string[]>>({});
     const [message, setMessage] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [lastSale, setLastSale] = useState<{
+        id: string;
+        number: string;
+    } | null>(null);
 
     const quoted = lines.flatMap((line, row) =>
         line.drug && line.unitId && line.quantity.trim() ? [{ row, line }] : [],
@@ -179,10 +192,14 @@ function OtcSaleCounter({
               price_group_id: header.priceGroup?.id ?? null,
               ktp_patient: header.ktp,
               without_prescription: header.withoutPrescription,
+              ...(header.priceReason.trim()
+                  ? { price_reason: header.priceReason.trim() }
+                  : {}),
               lines: quoted.map(({ line }) => ({
                   item_id: line.drug?.id ?? '',
                   unit_id: line.unitId,
                   quantity: typed(line.quantity),
+                  ...typedPrices(line, typed),
               })),
           }
         : null;
@@ -266,6 +283,9 @@ function OtcSaleCounter({
                     price_group_id: header.priceGroup?.id ?? null,
                     ktp_patient: header.ktp,
                     without_prescription: header.withoutPrescription,
+                    ...(header.priceReason.trim()
+                        ? { price_reason: header.priceReason.trim() }
+                        : {}),
                     buyer_party_id: header.buyer?.id ?? null,
                     buyer_name: header.buyerName.trim() || null,
                     lines: sent.map(({ line }) => ({
@@ -273,6 +293,7 @@ function OtcSaleCounter({
                         unit_id: line.unitId,
                         quantity: typed(line.quantity),
                         batch_id: line.batch?.id ?? null,
+                        ...typedPrices(line, typed),
                     })),
                     expected_total: current.total,
                     payment: tenderPayload(options, tender),
@@ -282,6 +303,7 @@ function OtcSaleCounter({
                 `Penjualan ${body.data.number} tersimpan dengan pembayaran ${body.data.payment.number}. Kembalian ${change}.`,
             );
             reset();
+            setLastSale({ id: body.data.id, number: body.data.number });
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(
@@ -331,6 +353,13 @@ function OtcSaleCounter({
             }}
         >
             <RecordActionBar title="Penjualan obat bebas">
+                {lastSale && (
+                    <PrintAction
+                        report="pharmacy.otc-sale-note"
+                        recordId={lastSale.id}
+                        label={`Nota ${lastSale.number}`}
+                    />
+                )}
                 <Button
                     type="submit"
                     variant="ghost"
@@ -365,18 +394,27 @@ function OtcSaleCounter({
                             error={shownErrors.location_id?.[0]}
                             data-error-field="location_id"
                         >
-                            <Select
+                            <InlineLookup<Reference>
                                 label="Lokasi"
                                 required
-                                items={options.locations.map((location) => ({
-                                    value: location.id,
-                                    label: `${location.code} · ${location.name}`,
-                                }))}
-                                value={header.locationId}
-                                onValueChange={(value) => {
-                                    if (value) chooseLocation(value);
-                                }}
+                                items={options.locations}
+                                value={
+                                    options.locations.find(
+                                        (location) =>
+                                            location.id === header.locationId,
+                                    ) ?? null
+                                }
+                                onValueChange={(location) =>
+                                    chooseLocation(location.id)
+                                }
+                                getItemValue={(location) => location.id}
+                                getItemLabel={(location) =>
+                                    `${location.code} · ${location.name}`
+                                }
+                                placeholder="Cari kode atau nama lokasi…"
+                                emptyMessage="Lokasi tidak ditemukan."
                                 portalContainer={portalContainer}
+                                columns={[codeColumn(), nameColumn(220)]}
                             />
                         </FormControl>
                         <MasterLookup<Reference>
@@ -473,11 +511,39 @@ function OtcSaleCounter({
                         locationId={header.locationId}
                         priced={priced}
                         pricesCurrent={current !== null}
-                        fees={shown?.fees ?? []}
+                        fees={(shown?.fees ?? []).map((fee) => ({
+                            ...fee,
+                            lineKey:
+                                fee.line_index === null
+                                    ? null
+                                    : (shown?.rowKeys[fee.line_index] ?? null),
+                        }))}
                         total={total}
                         errors={shownErrors}
                         portalContainer={portalContainer}
+                        canOverridePrice={options.can_override_price}
                     />
+                    {options.can_override_price && (
+                        <FormGrid columns={1}>
+                            <FormControl
+                                error={shownErrors.price_reason?.[0]}
+                                hint="Wajib bila harga, diskon, atau biaya resep berbeda dengan hitungan sistem. Tercatat bersama nama Anda dan waktunya."
+                            >
+                                <Input
+                                    label="Alasan ubah harga"
+                                    maxLength={200}
+                                    data-error-field="price_reason"
+                                    value={header.priceReason}
+                                    onChange={(event) =>
+                                        setHeader((now) => ({
+                                            ...now,
+                                            priceReason: event.target.value,
+                                        }))
+                                    }
+                                />
+                            </FormControl>
+                        </FormGrid>
+                    )}
                     <section className="space-y-3">
                         <h3 className="text-sm font-semibold">Pembayaran</h3>
                         <OtcSaleTender
@@ -500,5 +566,6 @@ export const page = definePage({
     path: '/pharmacy/dispensing/otc-sale',
     layout: 'app',
     title: 'Penjualan obat bebas',
+    usageCategory: 'task',
     component: OtcSalePage,
 });

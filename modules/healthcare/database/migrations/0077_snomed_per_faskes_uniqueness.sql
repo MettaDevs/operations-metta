@@ -1,0 +1,153 @@
+-- 0077_snomed_per_faskes_uniqueness.sql
+-- Glosarium hasil mining per-faskes (tanpa pemotongan global Top-600, >= 5x per faskes)
+-- di 148 database klinis prod1 untuk menangkap keunikan tiap poli/spesialis/daerah.
+-- Seluruh kode SNOMED CT terverifikasi terhadap operations_terminology (0 orphan).
+
+INSERT INTO sim_ref_snomed_id_glossary (phrase_id, term_id, snomed_code, snomed_display, assertion_override, priority, active)
+VALUES
+    -- Poli Gigi & Dokter Gigi (METTA_DRG_*, SANATA_KLINIK_POLDABALI, BMC, MUTIARAHATI)
+    ('gigi bertumpuk', 'Gigi bertumpuk (crowding)', '12351004', 'Crowding of teeth', 'present', 200, TRUE),
+    ('bertumpuk', 'Gigi bertumpuk (crowding)', '12351004', 'Crowding of teeth', 'present', 175, TRUE),
+    ('pericoronitis', 'Perikoronitis', '22240003', 'Pericoronitis', 'present', 200, TRUE),
+    ('gingivitis', 'Gingivitis / radang gusi', '66383009', 'Gingivitis', 'present', 195, TRUE),
+    ('gigi pecah', 'Gigi patah / fraktur gigi', '36202009', 'Fracture of tooth', 'present', 200, TRUE),
+    ('fraktur mahkota', 'Fraktur mahkota gigi', '36202009', 'Fracture of tooth', 'present', 200, TRUE),
+    ('gigi fraktur', 'Gigi patah / fraktur gigi', '36202009', 'Fracture of tooth', 'present', 200, TRUE),
+    ('calculus', 'Karang gigi (kalkulus)', '17552000', 'Dental calculus', 'present', 190, TRUE),
+    ('kalkulus', 'Karang gigi (kalkulus)', '17552000', 'Dental calculus', 'present', 190, TRUE),
+    ('karang gigi', 'Karang gigi (kalkulus)', '17552000', 'Dental calculus', 'present', 195, TRUE),
+    ('gigi ra rb terasa kotor', 'Plak / kotoran gigi', '1172607006', 'Dental plaque on teeth', 'present', 200, TRUE),
+    ('gigi ra/rb terasa kotor', 'Plak / kotoran gigi', '1172607006', 'Dental plaque on teeth', 'present', 200, TRUE),
+    ('sakit gusi', 'Sakit gusi', '27355003', 'Toothache', 'present', 190, TRUE),
+    ('gigi sering sakit', 'Sakit gigi', '27355003', 'Toothache', 'present', 195, TRUE),
+    ('gigi masih sakit', 'Sakit gigi', '27355003', 'Toothache', 'present', 195, TRUE),
+    ('gigi susu goyang', 'Gigi goyang', '283021003', 'Loose tooth', 'present', 195, TRUE),
+    ('gigi goyang', 'Gigi goyang', '283021003', 'Loose tooth', 'present', 195, TRUE),
+    ('giginya goyang', 'Gigi goyang', '283021003', 'Loose tooth', 'present', 195, TRUE),
+    ('gigi depan bawah goyang', 'Gigi goyang', '283021003', 'Loose tooth', 'present', 200, TRUE),
+    ('gigi depan atas goyang', 'Gigi goyang', '283021003', 'Loose tooth', 'present', 200, TRUE),
+    ('gigi kanan bawah goyang', 'Gigi goyang', '283021003', 'Loose tooth', 'present', 200, TRUE),
+    ('gigi kiri bawah goyang', 'Gigi goyang', '283021003', 'Loose tooth', 'present', 200, TRUE),
+    ('gigi kotor', 'Karang / kotoran gigi', '17552000', 'Dental calculus', 'present', 195, TRUE),
+    ('rahang atas dan rahang bawah kotor', 'Karang / kotoran gigi', '17552000', 'Dental calculus', 'present', 200, TRUE),
+    ('gigi bungsu tumbuh miring', 'Gigi impaksi', '235104008', 'Impacted tooth', 'present', 200, TRUE),
+    ('abrasi', 'Luka lecet (abrasi)', '399963005', 'Abrasion', 'present', 190, TRUE),
+    ('fraktur', 'Patah tulang (fraktur)', '125605004', 'Fracture of bone', 'present', 190, TRUE),
+    ('penglihatan kurang jelas', 'Penglihatan kabur', '111516008', 'Blurred vision', 'present', 200, TRUE),
+
+    -- Poli Umum, Anak, THT, Mata, & Istilah Daerah Bali/Lokal
+    ('low back pain', 'Nyeri punggung bawah', '279039007', 'Low back pain', 'present', 200, TRUE),
+    ('lbp', 'Nyeri punggung bawah (LBP)', '279039007', 'Low back pain', 'present', 190, TRUE),
+    ('post kll', 'Pasca kecelakaan lalu lintas (cedera)', '417746004', 'Traumatic injury', 'present', 195, TRUE),
+    ('isk', 'Infeksi saluran kemih (ISK)', '68566005', 'Urinary tract infectious disease', 'present', 195, TRUE),
+    ('infeksi saluran kemih', 'Infeksi saluran kemih (ISK)', '68566005', 'Urinary tract infectious disease', 'present', 200, TRUE),
+    ('sakit sendi', 'Nyeri sendi', '57676002', 'Joint pain', 'present', 195, TRUE),
+    ('radang telinga', 'Radang telinga (otitis)', '43275000', 'Otitis', 'present', 195, TRUE),
+    ('sakit ditelinga', 'Sakit telinga', '301354004', 'Pain of ear', 'present', 195, TRUE),
+    ('sakit pada telinga', 'Sakit telinga', '301354004', 'Pain of ear', 'present', 195, TRUE),
+    ('amandel', 'Radang amandel (tonsilitis)', '90176007', 'Tonsillitis', 'present', 190, TRUE),
+    ('mata bintilan', 'Bintitan (hordeolum)', '397513003', 'Hordeolum', 'present', 200, TRUE),
+    ('mata sakit', 'Sakit mata', '41652007', 'Pain in eye', 'present', 195, TRUE),
+    ('pandangan kurang jelas', 'Penglihatan kabur', '111516008', 'Blurred vision', 'present', 200, TRUE),
+    ('perut sakit', 'Sakit perut', '21522001', 'Abdominal pain', 'present', 195, TRUE),
+    ('perut gak enak', 'Perut tidak nyaman', '21522001', 'Abdominal pain', 'present', 190, TRUE),
+    ('sakit uluhati', 'Nyeri ulu hati', '79922009', 'Epigastric pain', 'present', 195, TRUE),
+    ('nek uluhati', 'Mual / eneg ulu hati', '422587007', 'Nausea', 'present', 195, TRUE),
+    ('ulu hati perih', 'Nyeri ulu hati', '79922009', 'Epigastric pain', 'present', 195, TRUE),
+    ('lutut sakit', 'Nyeri lutut', '1003722009', 'Pain of knee region', 'present', 195, TRUE),
+    ('sakit di lutut kanan', 'Nyeri lutut', '1003722009', 'Pain of knee region', 'present', 200, TRUE),
+    ('sakit pada kaki', 'Nyeri kaki', '10601006', 'Leg pain', 'present', 195, TRUE),
+    ('pinggang sakit', 'Nyeri pinggang', '279039007', 'Low back pain', 'present', 195, TRUE),
+    ('tenggorokan sakit', 'Sakit tenggorokan', '267102003', 'Throat soreness', 'present', 195, TRUE),
+    ('kencing sakit', 'Nyeri saat berkemih (disuria)', '49650001', 'Dysuria', 'present', 195, TRUE),
+    ('sulit kencing', 'Sulit berkemih (disuria)', '49650001', 'Dysuria', 'present', 195, TRUE),
+    ('kaku pada tengkuk', 'Leher / tengkuk kaku', '161882006', 'Stiff neck', 'present', 200, TRUE),
+    ('kaku tengkuk', 'Leher / tengkuk kaku', '161882006', 'Stiff neck', 'present', 195, TRUE),
+    ('kaku otot', 'Nyeri / kaku otot', '68962001', 'Myalgia', 'present', 190, TRUE),
+    ('sakit badan', 'Pegal / nyeri badan', '68962001', 'Myalgia', 'present', 190, TRUE),
+    ('lesu', 'Lemas / lesu', '84229001', 'Fatigue', 'present', 185, TRUE),
+    ('lempuyengan', 'Pusing (lempuyengan)', '404640003', 'Dizziness', 'present', 195, TRUE),
+    ('nafas grok grok', 'Napas berbunyi (grok-grok)', '248573009', 'Noisy respiration', 'present', 200, TRUE),
+    ('nafas gerok-gerok', 'Napas berbunyi (grok-grok)', '248573009', 'Noisy respiration', 'present', 200, TRUE),
+    ('bab encer', 'Diare / BAB cair', '62315008', 'Diarrhea', 'present', 195, TRUE),
+    ('batuk2', 'Batuk', '49727002', 'Cough', 'present', 185, TRUE),
+    ('muntah muntah', 'Muntah', '422400008', 'Vomiting', 'present', 195, TRUE),
+    ('perdarahan', 'Perdarahan', '131148009', 'Bleeding', 'present', 190, TRUE),
+    ('bintik - bintik di badan', 'Ruam / bintik kulit', '271807003', 'Eruption', 'present', 195, TRUE),
+    ('bintik'' merah', 'Ruam / bintik merah', '271807003', 'Eruption', 'present', 195, TRUE),
+    ('elergi', 'Alergi', '609328004', 'Allergy', 'present', 180, TRUE),
+
+    -- Penyakit Kronis / PRB yang sering ditulis di Keluhan (Polres/Klinik)
+    ('pjk', 'Penyakit jantung koroner (PJK)', '53741008', 'Coronary arteriosclerosis', 'present', 190, TRUE),
+    ('bph', 'Pembesaran prostat jinak (BPH)', '266569009', 'Benign prostatic hyperplasia', 'present', 195, TRUE),
+    ('ppok', 'PPOK (Penyakit paru obstruktif kronis)', '13645005', 'Chronic obstructive lung disease', 'present', 195, TRUE),
+    ('rhd', 'Penyakit jantung rematik (RHD)', '23685000', 'Rheumatic heart disease', 'present', 190, TRUE),
+    ('diabetes', 'Diabetes melitus', '73211009', 'Diabetes mellitus', 'present', 185, TRUE),
+    ('anxiety disorder', 'Gangguan kecemasan', '197480006', 'Anxiety disorder', 'present', 195, TRUE),
+    ('batu ginjal', 'Batu ginjal', '95570007', 'Kidney stone', 'present', 195, TRUE),
+    ('b24', 'Infeksi HIV', '86406008', 'Human immunodeficiency virus infection', 'present', 190, TRUE),
+    ('hipertiroid', 'Hipertiroidisme', '34486009', 'Hyperthyroidism', 'present', 195, TRUE),
+    ('skizofrenia', 'Skizofrenia', '58214004', 'Schizophrenia', 'present', 195, TRUE),
+    ('gout atritis', 'Artritis gout', '48440001', 'Articular gout', 'present', 195, TRUE),
+    ('hepatitis b', 'Hepatitis B', '66071002', 'Type B viral hepatitis', 'present', 195, TRUE),
+
+    -- Variasi typo keyboard "keluhan (-)" di faskes
+    ('keluhan 9-)', 'Tidak ada keluhan', '248264000', 'No complaints', 'present', 195, TRUE),
+    ('keluhan (-0', 'Tidak ada keluhan', '248264000', 'No complaints', 'present', 195, TRUE),
+    ('keluhan -', 'Tidak ada keluhan', '248264000', 'No complaints', 'present', 195, TRUE),
+    ('kel-', 'Tidak ada keluhan', '248264000', 'No complaints', 'present', 195, TRUE),
+    ('buram', 'Penglihatan kabur / buram', '111516008', 'Blurred vision', 'present', 185, TRUE),
+    ('berjerawat', 'Jerawat', '11381005', 'Acne', 'present', 185, TRUE),
+    ('perut kencang', 'Perut kencang', '41931001', 'Abdominal distension', 'present', 195, TRUE),
+    ('pendengaran berkurang', 'Pendengaran berkurang', '15188001', 'Hearing loss', 'present', 200, TRUE),
+    ('kencing bernanah', 'Kencing bernanah (piuria)', '4800001', 'Pyuria', 'present', 200, TRUE),
+    ('gangren radix', 'Gangren akar gigi (karies)', '80967001', 'Dental caries', 'present', 200, TRUE)
+ON CONFLICT (phrase_id, snomed_code) DO UPDATE SET
+    term_id = EXCLUDED.term_id,
+    snomed_display = EXCLUDED.snomed_display,
+    assertion_override = EXCLUDED.assertion_override,
+    priority = GREATEST(sim_ref_snomed_id_glossary.priority, EXCLUDED.priority),
+    active = TRUE;
+
+INSERT INTO sim_ref_snomed_domain_glossary (domain, phrase_id, term_id, snomed_code, assertion_override, priority, active)
+VALUES
+    ('personal_history', 'asam urat tinggi', 'Hiperurisemia / asam urat tinggi', '35885006', 'present', 200, TRUE),
+    ('personal_history', 'hnp', 'Hernia nukleus pulposus (HNP)', '73589001', 'present', 195, TRUE),
+    ('personal_history', 'hernia inguinalis', 'Hernia inguinalis', '396232000', 'present', 200, TRUE),
+    ('education', 'mcu', 'Pemeriksaan kesehatan (MCU)', '275926002', 'present', 195, TRUE),
+    ('education', 'rujukan', 'Rujukan pasien', '3457005', 'present', 185, TRUE),
+    ('education', 'pencabutan', 'Pencabutan gigi', '55162003', 'present', 190, TRUE),
+    ('education', 'restorasi', 'Penambalan / restorasi gigi', '173307000', 'present', 190, TRUE),
+    ('education', 'anc', 'Pemeriksaan kehamilan (ANC)', '424525001', 'present', 190, TRUE),
+    ('education', 'cyclofem', 'KB suntik 1 bulan (Cyclofem)', '389095005', 'present', 195, TRUE),
+    ('education', 'rujukan ke poli penyakit dalam', 'Rujukan ke poli penyakit dalam', '306110004', 'present', 210, TRUE),
+    ('education', 'pemeriksaan tekanan darah', 'Pemeriksaan tekanan darah', '46973005', 'present', 200, TRUE),
+    ('education', 'pemeriksaan kehamilan (anc)', 'Pemeriksaan kehamilan (ANC)', '424525001', 'present', 200, TRUE),
+    ('education', 'konseling program hamil', 'Konseling program hamil', '737360004', 'present', 200, TRUE),
+    ('education', 'pemeriksaan / perawatan gigi', 'Pemeriksaan / perawatan gigi', '122856003', 'present', 200, TRUE),
+    ('education', 'pemeriksaan mata', 'Pemeriksaan mata', '36228007', 'present', 200, TRUE),
+    ('education', 'pemeriksaan telinga', 'Pemeriksaan telinga', '225670007', 'present', 200, TRUE),
+    ('education', 'pemeriksaan kesehatan (mcu)', 'Pemeriksaan kesehatan (MCU)', '275926002', 'present', 200, TRUE),
+    ('education', 'pengambilan / perpanjangan resep obat', 'Pengambilan / perpanjangan resep obat', '103742009', 'present', 200, TRUE),
+    ('education', 'penyerahan obat', 'Penyerahan obat', '373784005', 'present', 200, TRUE),
+    ('education', 'konsultasi medis', 'Konsultasi medis', '11429006', 'present', 200, TRUE),
+    ('education', 'kunjungan kontrol / lanjutan', 'Kunjungan kontrol / lanjutan', '185389009', 'present', 200, TRUE),
+    ('education', 'pemeriksaan tht', 'Pemeriksaan THT', '113028003', 'present', 205, TRUE),
+    ('education', 'tindik telinga', 'Tindik telinga', '177594004', 'present', 205, TRUE),
+    ('education', 'tindakan injeksi', 'Tindakan injeksi', '59108006', 'present', 200, TRUE)
+ON CONFLICT (domain, phrase_id) DO UPDATE SET
+    term_id = EXCLUDED.term_id,
+    snomed_code = EXCLUDED.snomed_code,
+    assertion_override = EXCLUDED.assertion_override,
+    priority = GREATEST(sim_ref_snomed_domain_glossary.priority, EXCLUDED.priority),
+    active = TRUE;
+
+INSERT INTO sim_ref_snomed_abbreviation (short_form, expanded_form, active)
+VALUES
+    ('ba-pil', 'batuk pilek', TRUE),
+    ('ba pil', 'batuk pilek', TRUE),
+    ('gg', 'gigi', TRUE),
+    ('kpl', 'kepala', TRUE)
+ON CONFLICT (short_form) DO UPDATE SET
+    expanded_form = EXCLUDED.expanded_form,
+    active = TRUE;

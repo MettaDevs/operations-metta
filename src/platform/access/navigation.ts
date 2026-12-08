@@ -5,7 +5,8 @@ import { z } from 'zod';
 // bawahnya rail berisi grup menu aplikasi yang sedang dibuka, satu grup per folder fitur di kode, jadi pembaca menu dan
 // pembaca kode memakai susunan yang sama; sidebar berisi halaman grup yang dipilih. Di kode dan di `/api/v1/shell`
 // aplikasi itu disebut area. URL halaman berawalan area: `/sysadmin/<folder>/...` untuk Core, `/<module>/<folder>/...`
-// untuk module. Core memegang satu aplikasi lagi selain Sys Admin, yaitu Kasir (`/billing/...`).
+// untuk module. Selain Sys Admin, Core memegang Kasir (`/billing/...`) yang selalu aktif serta aplikasi Core
+// ber-entitlement (`entitledCoreApps`: Inventory `/inventory/...`, Pembelian `/purchasing/...`).
 //
 // Setiap area dibuka dengan dashboard-nya sendiri sebagai grup pertama; tidak ada dashboard bersama. Dashboard tidak
 // membawa permission dan tidak membuat areanya tampil: area hanya tampil bila anggota boleh membuka salah satu halaman
@@ -36,6 +37,7 @@ export const navigationGroupSchema = z.object({
             href: z.string(),
             section: z.string().optional(),
             permission: z.string().optional(),
+            keywords: z.array(z.string()).optional(),
         }),
     ),
 });
@@ -45,6 +47,13 @@ type NavigationAreaEntry = {
     label: string;
     icon: string | null;
     groups: NavigationGroupEntry[];
+};
+
+export type EntitledCoreAppDefinition = {
+    readonly id: string;
+    readonly name: string;
+    readonly description: string;
+    readonly area: NavigationAreaEntry;
 };
 
 // Halaman Core. Satu kelompok per folder kemampuan di src/platform/ dan src/foundation/.
@@ -113,6 +122,20 @@ export const sysAdminArea: NavigationAreaEntry = {
                     href: '/sysadmin/address-book/duplicate-check',
                     permission: 'core.organization.read',
                 },
+                {
+                    id: 'vendors',
+                    label: 'Vendor',
+                    href: '/sysadmin/address-book/vendors',
+                    section: 'Vendor',
+                    permission: 'core.vendor.read',
+                },
+                {
+                    id: 'payment-terms',
+                    label: 'Termin pembayaran',
+                    href: '/purchasing/payment-terms',
+                    section: 'Vendor',
+                    permission: 'core.payment-terms.read',
+                },
             ],
         },
         {
@@ -122,7 +145,7 @@ export const sysAdminArea: NavigationAreaEntry = {
             items: [
                 {
                     id: 'staff',
-                    label: 'Staf',
+                    label: 'User',
                     href: '/sysadmin/access/staff',
                     permission: 'core.access.read',
                 },
@@ -167,6 +190,25 @@ export const sysAdminArea: NavigationAreaEntry = {
             ],
         },
         {
+            id: 'reporting',
+            label: 'Cetak',
+            icon: 'file-text',
+            items: [
+                {
+                    id: 'report-layouts',
+                    label: 'Layout cetak',
+                    href: '/sysadmin/reporting/report-layouts',
+                    permission: 'core.report-layout.read',
+                },
+                {
+                    id: 'letterheads',
+                    label: 'Kop surat',
+                    href: '/sysadmin/reporting/letterheads',
+                    permission: 'core.report-layout.read',
+                },
+            ],
+        },
+        {
             id: 'data-sharing',
             label: 'Data sharing',
             icon: 'share-2',
@@ -176,149 +218,6 @@ export const sysAdminArea: NavigationAreaEntry = {
                     label: 'Data sharing',
                     href: '/sysadmin/data-sharing',
                     permission: 'core.data-sharing.read',
-                },
-            ],
-        },
-        {
-            id: 'inventory',
-            label: 'Persediaan',
-            icon: 'boxes',
-            items: [
-                {
-                    id: 'items',
-                    label: 'Barang',
-                    href: '/sysadmin/inventory/items',
-                    permission: 'core.inventory-item.read',
-                },
-                {
-                    id: 'item-units',
-                    label: 'Satuan barang',
-                    href: '/sysadmin/inventory/item-units',
-                    permission: 'core.inventory-item.read',
-                },
-                {
-                    id: 'adjustments',
-                    label: 'Penyesuaian stok',
-                    href: '/sysadmin/inventory/adjustments',
-                    permission: 'core.inventory-adjustment.read',
-                },
-                {
-                    id: 'transfer-orders',
-                    label: 'Amprah',
-                    href: '/sysadmin/inventory/transfer-orders',
-                    permission: 'core.inventory-transfer.read',
-                },
-                {
-                    id: 'transfer-shipments',
-                    label: 'Mutasi',
-                    href: '/sysadmin/inventory/transfer-shipments',
-                    permission: 'core.inventory-transfer.read',
-                },
-                {
-                    id: 'transfer-receipts',
-                    label: 'Penerimaan mutasi',
-                    href: '/sysadmin/inventory/transfer-receipts',
-                    permission: 'core.inventory-transfer.read',
-                },
-                {
-                    id: 'stock-counts',
-                    label: 'Opname stok',
-                    href: '/sysadmin/inventory/stock-counts',
-                    permission: 'core.inventory-count.read',
-                },
-                {
-                    id: 'item-ledger-entries',
-                    label: 'Kartu stok',
-                    href: '/sysadmin/inventory/item-ledger-entries',
-                    permission: 'core.inventory-stock.read',
-                },
-                {
-                    id: 'stock-by-location',
-                    label: 'Stok per lokasi',
-                    href: '/sysadmin/inventory/stock-by-location',
-                    permission: 'core.inventory-report.read',
-                },
-                {
-                    id: 'setup',
-                    label: 'Setelan persediaan',
-                    href: '/sysadmin/inventory/setup',
-                    section: 'Setup',
-                    permission: 'core.inventory-setup.read',
-                },
-                {
-                    id: 'inventory-periods',
-                    label: 'Periode persediaan',
-                    href: '/sysadmin/inventory/periods',
-                    section: 'Setup',
-                    permission: 'core.inventory-period.read',
-                },
-                {
-                    id: 'locations',
-                    label: 'Lokasi',
-                    href: '/sysadmin/inventory/locations',
-                    section: 'Setup',
-                    permission: 'core.inventory-location.read',
-                },
-                {
-                    id: 'item-categories',
-                    label: 'Kategori barang',
-                    href: '/sysadmin/inventory/item-categories',
-                    section: 'Setup',
-                    permission: 'core.inventory-category.read',
-                },
-                {
-                    id: 'item-tracking-codes',
-                    label: 'Profil pelacakan',
-                    href: '/sysadmin/inventory/item-tracking-codes',
-                    section: 'Setup',
-                    permission: 'core.inventory-tracking.read',
-                },
-                {
-                    id: 'units-of-measure',
-                    label: 'Satuan',
-                    href: '/sysadmin/inventory/units-of-measure',
-                    section: 'Setup',
-                    permission: 'core.inventory-unit.read',
-                },
-                {
-                    id: 'reason-codes',
-                    label: 'Alasan penyesuaian',
-                    href: '/sysadmin/inventory/reason-codes',
-                    section: 'Setup',
-                    permission: 'core.inventory-reason.read',
-                },
-                {
-                    id: 'funding-sources',
-                    label: 'Sumber dana',
-                    href: '/sysadmin/inventory/funding-sources',
-                    section: 'Setup',
-                    permission: 'core.inventory-funding-source.read',
-                },
-                {
-                    id: 'procurement-programs',
-                    label: 'Program pengadaan',
-                    href: '/sysadmin/inventory/procurement-programs',
-                    section: 'Setup',
-                    permission: 'core.inventory-procurement-program.read',
-                },
-            ],
-        },
-        {
-            id: 'purchasing',
-            label: 'Pembelian',
-            icon: 'truck',
-            items: [
-                {
-                    id: 'receipts',
-                    label: 'Penerimaan barang',
-                    href: '/sysadmin/purchasing/receipts',
-                    permission: 'core.purchase-receipt.read',
-                },
-                {
-                    id: 'vendors',
-                    label: 'Vendor',
-                    href: '/sysadmin/purchasing/vendors',
-                    permission: 'core.vendor.read',
                 },
             ],
         },
@@ -357,6 +256,19 @@ export const sysAdminArea: NavigationAreaEntry = {
                     label: 'Kurs',
                     href: '/sysadmin/currency/exchange-rates',
                     permission: 'core.reference-data.read',
+                },
+            ],
+        },
+        {
+            id: 'bank',
+            label: 'Bank',
+            icon: 'landmark',
+            items: [
+                {
+                    id: 'bank-accounts',
+                    label: 'Rekening bank',
+                    href: '/sysadmin/bank/bank-accounts',
+                    permission: 'core.bank-account.read',
                 },
             ],
         },
@@ -520,6 +432,344 @@ export const satusehatArea: NavigationAreaEntry = {
     ],
 };
 
+export const inventoryArea: NavigationAreaEntry = {
+    id: 'inventory',
+    label: 'Inventory',
+    icon: 'package',
+    groups: [
+        {
+            id: 'dashboard',
+            label: 'Dashboard',
+            icon: 'layout-dashboard',
+            items: [
+                {
+                    id: 'dashboard',
+                    label: 'Dashboard',
+                    href: '/inventory/dashboard',
+                },
+            ],
+        },
+        {
+            id: 'item',
+            label: 'Barang',
+            icon: 'package',
+            items: [
+                {
+                    id: 'items',
+                    label: 'Barang',
+                    href: '/inventory/items',
+                    permission: 'core.inventory-item.read',
+                },
+                {
+                    id: 'item-units',
+                    label: 'Satuan barang',
+                    href: '/inventory/item-units',
+                    permission: 'core.inventory-item.read',
+                },
+            ],
+        },
+        {
+            id: 'transaction',
+            label: 'Transaksi',
+            icon: 'clipboard-list',
+            items: [
+                {
+                    id: 'transfer-orders',
+                    label: 'Amprah',
+                    href: '/inventory/transfer-orders',
+                    permission: 'core.inventory-transfer.read',
+                },
+                {
+                    id: 'transfer-shipments',
+                    label: 'Mutasi',
+                    href: '/inventory/transfer-shipments',
+                    permission: 'core.inventory-transfer.read',
+                },
+                {
+                    id: 'transfer-receipts',
+                    label: 'Penerimaan mutasi',
+                    href: '/inventory/transfer-receipts',
+                    permission: 'core.inventory-transfer.read',
+                },
+                {
+                    id: 'adjustments',
+                    label: 'Penyesuaian stok',
+                    href: '/inventory/adjustments',
+                    permission: 'core.inventory-adjustment.read',
+                },
+                {
+                    id: 'stock-counts',
+                    label: 'Opname stok',
+                    href: '/inventory/stock-counts',
+                    permission: 'core.inventory-count.read',
+                },
+            ],
+        },
+        {
+            id: 'stock',
+            label: 'Stok',
+            icon: 'file-text',
+            items: [
+                {
+                    id: 'item-ledger-entries',
+                    label: 'Kartu stok',
+                    href: '/inventory/item-ledger-entries',
+                    permission: 'core.inventory-stock.read',
+                },
+                {
+                    id: 'stock-by-location',
+                    label: 'Stok per lokasi',
+                    href: '/inventory/stock-by-location',
+                    permission: 'core.inventory-report.read',
+                },
+            ],
+        },
+        {
+            id: 'setup',
+            label: 'Setup',
+            icon: 'settings',
+            items: [
+                {
+                    id: 'setup',
+                    label: 'Setelan persediaan',
+                    href: '/inventory/setup',
+                    section: 'Umum',
+                    permission: 'core.inventory-setup.read',
+                },
+                {
+                    id: 'inventory-periods',
+                    label: 'Periode persediaan',
+                    href: '/inventory/periods',
+                    section: 'Umum',
+                    permission: 'core.inventory-period.read',
+                },
+                {
+                    id: 'locations',
+                    label: 'Lokasi',
+                    href: '/inventory/locations',
+                    section: 'Lokasi',
+                    permission: 'core.inventory-location.read',
+                },
+                {
+                    id: 'warehouse-employees',
+                    label: 'Petugas lokasi',
+                    href: '/inventory/warehouse-employees',
+                    section: 'Lokasi',
+                    permission: 'core.inventory-location.read',
+                },
+                {
+                    id: 'item-categories',
+                    label: 'Kategori barang',
+                    href: '/inventory/item-categories',
+                    section: 'Master barang',
+                    permission: 'core.inventory-category.read',
+                },
+                {
+                    id: 'item-tracking-codes',
+                    label: 'Profil pelacakan',
+                    href: '/inventory/item-tracking-codes',
+                    section: 'Master barang',
+                    permission: 'core.inventory-tracking.read',
+                },
+                {
+                    id: 'units-of-measure',
+                    label: 'Satuan',
+                    href: '/inventory/units-of-measure',
+                    section: 'Master barang',
+                    permission: 'core.inventory-unit.read',
+                },
+                {
+                    id: 'reason-codes',
+                    label: 'Alasan penyesuaian',
+                    href: '/inventory/reason-codes',
+                    section: 'Master barang',
+                    permission: 'core.inventory-reason.read',
+                },
+                {
+                    id: 'funding-sources',
+                    label: 'Sumber dana',
+                    href: '/inventory/funding-sources',
+                    section: 'Anggaran',
+                    permission: 'core.inventory-funding-source.read',
+                },
+                {
+                    id: 'procurement-programs',
+                    label: 'Program pengadaan',
+                    href: '/inventory/procurement-programs',
+                    section: 'Anggaran',
+                    permission: 'core.inventory-procurement-program.read',
+                },
+            ],
+        },
+    ],
+};
+
+export const purchasingArea: NavigationAreaEntry = {
+    id: 'purchasing',
+    label: 'Pembelian',
+    icon: 'truck',
+    groups: [
+        {
+            id: 'dashboard',
+            label: 'Dashboard',
+            icon: 'layout-dashboard',
+            items: [
+                {
+                    id: 'dashboard',
+                    label: 'Dashboard',
+                    href: '/purchasing/dashboard',
+                },
+            ],
+        },
+        {
+            id: 'order',
+            label: 'Pengadaan',
+            icon: 'clipboard-list',
+            items: [
+                {
+                    id: 'requisitions',
+                    label: 'Permintaan pembelian',
+                    href: '/purchasing/requisitions',
+                    permission: 'core.purchase-requisition.read',
+                },
+                {
+                    id: 'orders',
+                    label: 'Purchase order',
+                    href: '/purchasing/orders',
+                    permission: 'core.purchase-order.read',
+                },
+                {
+                    id: 'receipts',
+                    label: 'Penerimaan barang',
+                    href: '/purchasing/receipts',
+                    permission: 'core.purchase-receipt.read',
+                },
+            ],
+        },
+        {
+            id: 'payable',
+            label: 'Faktur & Utang',
+            icon: 'receipt',
+            items: [
+                {
+                    id: 'invoices',
+                    label: 'Faktur pembelian',
+                    href: '/purchasing/invoices',
+                    permission: 'core.purchase-invoice.read',
+                },
+                {
+                    id: 'credit-memos',
+                    label: 'Nota kredit pembelian',
+                    href: '/purchasing/credit-memos',
+                    permission: 'core.purchase-credit-memo.read',
+                },
+                {
+                    id: 'vendor-ledger',
+                    label: 'Utang vendor',
+                    href: '/purchasing/vendor-ledger',
+                    permission: 'core.purchase-invoice.read',
+                },
+                {
+                    id: 'vendor-payments',
+                    label: 'Pembayaran ke vendor',
+                    href: '/purchasing/vendor-payments',
+                    permission: 'core.vendor-payment.read',
+                },
+            ],
+        },
+        {
+            id: 'setup',
+            label: 'Setup',
+            icon: 'settings',
+            items: [
+                {
+                    id: 'vendors',
+                    label: 'Vendor',
+                    href: '/sysadmin/address-book/vendors',
+                    section: 'Vendor',
+                    permission: 'core.vendor.read',
+                },
+                {
+                    id: 'payment-terms',
+                    label: 'Termin pembayaran',
+                    href: '/purchasing/payment-terms',
+                    section: 'Vendor',
+                    permission: 'core.payment-terms.read',
+                },
+                {
+                    id: 'items',
+                    label: 'Barang',
+                    href: '/inventory/items',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-item.read',
+                },
+                {
+                    id: 'item-units',
+                    label: 'Satuan barang',
+                    href: '/inventory/item-units',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-item.read',
+                },
+                {
+                    id: 'locations',
+                    label: 'Lokasi',
+                    href: '/inventory/locations',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-location.read',
+                },
+                {
+                    id: 'units-of-measure',
+                    label: 'Satuan',
+                    href: '/inventory/units-of-measure',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-unit.read',
+                },
+                {
+                    id: 'funding-sources',
+                    label: 'Sumber dana',
+                    href: '/inventory/funding-sources',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-funding-source.read',
+                },
+                {
+                    id: 'procurement-programs',
+                    label: 'Program pengadaan',
+                    href: '/inventory/procurement-programs',
+                    section: 'Master barang & lokasi',
+                    permission: 'core.inventory-procurement-program.read',
+                },
+            ],
+        },
+    ],
+};
+
+export const sharedMasterPaths: ReadonlySet<string> = new Set([
+    '/sysadmin/address-book/vendors',
+    '/purchasing/payment-terms',
+    '/inventory/items',
+    '/inventory/item-units',
+    '/inventory/locations',
+    '/inventory/units-of-measure',
+    '/inventory/funding-sources',
+    '/inventory/procurement-programs',
+]);
+
+export const entitledCoreApps: readonly EntitledCoreAppDefinition[] = [
+    {
+        id: 'inventory',
+        name: 'Inventory',
+        description:
+            'Pengelolaan barang, stok per lokasi, mutasi, penyesuaian, dan opname stok.',
+        area: inventoryArea,
+    },
+    {
+        id: 'purchasing',
+        name: 'Pembelian',
+        description:
+            'Permintaan pembelian, purchase order, penerimaan barang, faktur, nota kredit, dan pembayaran ke vendor.',
+        area: purchasingArea,
+    },
+];
 // Aplikasi milik Core di katalog, berurutan seperti di rail.
 export const coreAreas: NavigationAreaEntry[] = [
     sysAdminArea,
@@ -532,6 +782,7 @@ export type NavigationItem = {
     label: string;
     href: string;
     section: string | null;
+    keywords?: string[];
 };
 export type NavigationGroup = {
     id: string;
@@ -539,7 +790,7 @@ export type NavigationGroup = {
     icon: string | null;
     items: NavigationItem[];
 };
-export type NavigationArea = Omit<NavigationItem, 'section'> & {
+export type NavigationArea = Omit<NavigationItem, 'section' | 'keywords'> & {
     icon: string | null;
     groups: NavigationGroup[];
 };
@@ -566,11 +817,12 @@ export function visibleNavigation(
                         item.permission === undefined ||
                         permissions.has(item.permission),
                 )
-                .map(({ id, label, href, section }) => ({
+                .map(({ id, label, href, section, keywords }) => ({
                     id,
                     label,
                     href,
                     section: section ?? null,
+                    ...(keywords?.length ? { keywords } : {}),
                 }));
             const sectionOrder = [
                 ...new Set(items.map((item) => item.section)),

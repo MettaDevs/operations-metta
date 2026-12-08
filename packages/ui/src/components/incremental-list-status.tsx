@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useT } from '../i18n';
 
 export type IncrementalListState = {
     loading: boolean;
@@ -16,6 +17,7 @@ export function IncrementalListStatus({
     state: IncrementalListState;
     endMessage?: string;
 }) {
+    const t = useT();
     const ref = React.useRef<HTMLDivElement>(null);
     React.useEffect(() => {
         const target = ref.current;
@@ -58,14 +60,14 @@ export function IncrementalListStatus({
             className="p-2 text-center text-sm text-muted-foreground"
         >
             {state.loading ? (
-                'Memuat data…'
+                t('Memuat data…')
             ) : state.error ? (
                 <button type="button" onClick={state.retry}>
-                    {state.error} Coba lagi
+                    {state.error} {t('Coba lagi')}
                 </button>
             ) : state.hasMore ? (
                 <button type="button" onClick={state.loadMore}>
-                    Muat data berikutnya
+                    {t('Muat data berikutnya')}
                 </button>
             ) : (
                 endMessage

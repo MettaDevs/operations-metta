@@ -22,6 +22,10 @@ import {
     type TransferLine,
 } from '../item-ledger/item-ledger.posting.ts';
 import { transferModes } from '../item-ledger/stock-policy.ts';
+import {
+    allowedLocationsSql,
+    requireLocationAccess,
+} from '../warehouse-employee/location-access.ts';
 import { unitConversion } from '../item-unit/item-unit.service.ts';
 import {
     baseQuantity,
@@ -107,7 +111,8 @@ const location = (alias: string) =>
 
 const rowSql = `select * from (
                     select h.id, h.nomor as number, h.tanggal::text as posting_date, h.status, h.version,
-                           h.keterangan as description, f.kode as from_code, f.nama as from_name, t.kode as to_code,
+                           h.keterangan as description, h.lokasi_pemasok_id as from_id, h.lokasi_peminta_id as to_id,
+                           f.kode as from_code, f.nama as from_name, t.kode as to_code,
                            t.nama as to_name, ${location('f')} as from_location, ${location('t')} as to_location,
                            case when x.id is null then null else ${location('x')} end as transit_location,
                            coalesce(f.cara_mutasi, p.cara_mutasi) as transfer_mode,
@@ -243,6 +248,113 @@ function pickErrors(lines: PickedLine[], batches: Map<string, BatchStock>) {
     return errors;
 }
 
+type Scope = { tenantId: string; legalEntityId: string };
+
+// Cara mutasi lokasi pemasok, atau legal entity bila lokasi tidak menimpanya.
+async function transferMode(
+    db: Database,
+    scope: Scope,
+    fromLocationId: string,
+) {
+    const found = await db.one(
+        z.object({ mode: z.enum(transferModes) }),
+        `select coalesce(l.cara_mutasi, p.cara_mutasi) as mode
+         from gd_m_lokasi l
+         join gd_m_parameter p on p.tenant_id = l.tenant_id and p.legal_entity_id = l.legal_entity_id
+         where l.tenant_id = $1 and l.legal_entity_id = $2 and l.id = $3`,
+        [scope.tenantId, scope.legalEntityId, fromLocationId],
+    );
+    if (!found) throw new Error(`Location ${fromLocationId} has no mode.`);
+    return found.mode;
+}
+
+// Lokasi transit bawaan: satu-satunya lokasi transit di legal entity ini, bila memang hanya ada satu.
+async function onlyTransit(db: Database, scope: Scope) {
+    const found = await db.rows(
+        z.object({ id: z.string() }),
+        `select id from gd_m_lokasi
+         where tenant_id = $1 and legal_entity_id = $2 and transit and deleted_at is null
+         limit 2`,
+        [scope.tenantId, scope.legalEntityId],
+    );
+    return found.length === 1 && found[0] ? found[0].id : null;
+}
+
+async function defaultTransit(
+    db: Database,
+    scope: Scope,
+    fromLocationId: string,
+) {
+    return (await transferMode(db, scope, fromLocationId)) === 'kirim_terima'
+        ? await onlyTransit(db, scope)
+        : null;
+}
+
+type NewTransferOrder = {
+    id: string;
+    fromId: string;
+    toId: string;
+    transitId: string | null;
+    postingDate: string;
+    description: string | null;
+    lines: {
+        itemId: string;
+        unitId: string;
+        conversion: bigint;
+        quantity: bigint;
+    }[];
+};
+
+export async function insertTransferOrder(
+    db: Database,
+    scope: Scope,
+    order: NewTransferOrder,
+): Promise<{ number: string; lineIds: string[] }> {
+    const number = await new NumberIssuer(db, {
+        tenantId: scope.tenantId,
+        moduleId: 'core',
+    }).issue({
+        reference: transferNumberReferences.order,
+        key: `amprahan:${order.id}`,
+        documentDate: order.postingDate,
+        legalEntityId: scope.legalEntityId,
+    });
+    const stamp = nowSql();
+    await db.insert('gd_tr_amprahan', {
+        id: order.id,
+        tenant_id: scope.tenantId,
+        legal_entity_id: scope.legalEntityId,
+        nomor: number,
+        tanggal: order.postingDate,
+        lokasi_peminta_id: order.toId,
+        lokasi_pemasok_id: order.fromId,
+        lokasi_transit_id:
+            order.transitId ?? (await defaultTransit(db, scope, order.fromId)),
+        keterangan: order.description,
+        created_at: stamp,
+        updated_at: stamp,
+    });
+    const lineIds: string[] = [];
+    for (const [index, line] of order.lines.entries()) {
+        const lineId = Bun.randomUUIDv7();
+        lineIds.push(lineId);
+        await db.insert('gd_tr_amprahan_detail', {
+            id: lineId,
+            tenant_id: scope.tenantId,
+            legal_entity_id: scope.legalEntityId,
+            amprahan_id: order.id,
+            urutan: index + 1,
+            barang_id: line.itemId,
+            satuan_id: line.unitId,
+            konversi: toNumeric(line.conversion, quantityScale),
+            jumlah_diminta: toNumeric(line.quantity, quantityScale),
+            created_at: stamp,
+            updated_at: stamp,
+        });
+    }
+    return { number, lineIds };
+}
+
 // Amprah (Transfer Order di BC): lokasi peminta meminta barang, lokasi pemasok mengirimnya sebagian atau seluruhnya,
 // dan lokasi peminta menerimanya. Cara mutasi diambil dari setelan lokasi pemasok saat posting kirim: langsung
 // memindahkan stok dalam satu posting, kirim-terima lewat lokasi transit dalam dua posting. Setiap posting menjadi
@@ -280,9 +392,9 @@ export class TransferOrders {
         const status = z
             .enum(transferOrderStatuses)
             .safeParse(parameters.get('status'));
-        const filter = status.success
-            ? ` and status = $${bindings.push(status.data)}`
-            : '';
+        let filter = ` and ${allowedLocationsSql(this.workspace, bindings, ['from_id', 'to_id'])}`;
+        if (status.success)
+            filter += ` and status = $${bindings.push(status.data)}`;
         const batch = await incrementalList(this.db, {
             query: `${rowSql}${filter}`,
             bindings,
@@ -314,11 +426,12 @@ export class TransferOrders {
     }
 
     private async header(id: string) {
+        const bindings = [this.scope.tenantId, this.scope.legalEntityId, id];
         const found = lookupId(id)
             ? await this.db.one(
                   transferOrderRowSchema,
-                  `${rowSql} and orders.id = $3`,
-                  [this.scope.tenantId, this.scope.legalEntityId, id],
+                  `${rowSql} and orders.id = $3 and ${allowedLocationsSql(this.workspace, bindings, ['from_id', 'to_id'])}`,
+                  bindings,
               )
             : undefined;
         if (!found) abort(404, 'Not Found');
@@ -499,32 +612,6 @@ export class TransferOrders {
             : undefined;
     }
 
-    // Cara mutasi lokasi pemasok, atau legal entity bila lokasi tidak menimpanya.
-    private async transferMode(fromLocationId: string) {
-        const found = await this.db.one(
-            z.object({ mode: z.enum(transferModes) }),
-            `select coalesce(l.cara_mutasi, p.cara_mutasi) as mode
-             from gd_m_lokasi l
-             join gd_m_parameter p on p.tenant_id = l.tenant_id and p.legal_entity_id = l.legal_entity_id
-             where l.tenant_id = $1 and l.legal_entity_id = $2 and l.id = $3`,
-            [this.scope.tenantId, this.scope.legalEntityId, fromLocationId],
-        );
-        if (!found) throw new Error(`Location ${fromLocationId} has no mode.`);
-        return found.mode;
-    }
-
-    // Lokasi transit bawaan: satu-satunya lokasi transit di legal entity ini, bila memang hanya ada satu.
-    private async onlyTransit() {
-        const found = await this.db.rows(
-            z.object({ id: z.string() }),
-            `select id from gd_m_lokasi
-             where tenant_id = $1 and legal_entity_id = $2 and transit and deleted_at is null
-             limit 2`,
-            [this.scope.tenantId, this.scope.legalEntityId],
-        );
-        return found.length === 1 && found[0] ? found[0].id : null;
-    }
-
     private async checked(body: unknown) {
         const data = parseInput(transferOrderInputSchema, body, messages);
         const errors: Record<string, string> = {};
@@ -591,11 +678,11 @@ export class TransferOrders {
             });
         }
         if (Object.keys(errors).length || !from || !to) validation(errors);
-        if (
-            transitId === null &&
-            (await this.transferMode(from.id)) === 'kirim_terima'
-        )
-            transitId = await this.onlyTransit();
+        // Amprah boleh disiapkan petugas lokasi peminta maupun pemasok; mengirim dan menerima diperiksa sendiri-sendiri.
+        await requireLocationAccess(this.db, this.workspace, [from.id, to.id], {
+            anyOf: true,
+        });
+        transitId ??= await defaultTransit(this.db, this.scope, from.id);
         return {
             fromId: from.id,
             toId: to.id,
@@ -671,26 +758,7 @@ export class TransferOrders {
         const data = await this.checked(body);
         const id = Bun.randomUUIDv7();
         await this.db.transaction(async () => {
-            const number = await this.issue(
-                transferNumberReferences.order,
-                `amprahan:${id}`,
-                data.postingDate,
-            );
-            const stamp = nowSql();
-            await this.db.insert('gd_tr_amprahan', {
-                id,
-                tenant_id: this.scope.tenantId,
-                legal_entity_id: this.scope.legalEntityId,
-                nomor: number,
-                tanggal: data.postingDate,
-                lokasi_peminta_id: data.toId,
-                lokasi_pemasok_id: data.fromId,
-                lokasi_transit_id: data.transitId,
-                keterangan: data.description,
-                created_at: stamp,
-                updated_at: stamp,
-            });
-            await this.saveLines(id, data.lines);
+            await insertTransferOrder(this.db, this.scope, { id, ...data });
         });
         return {
             status: 201,
@@ -907,6 +975,18 @@ export class TransferOrders {
             )
         )
             abort(403, 'Tidak diizinkan.');
+        await requireLocationAccess(this.db, this.workspace, [
+            data.lines.some(
+                (line) =>
+                    line.quantity_to_ship !== undefined ||
+                    line.batches !== undefined,
+            )
+                ? current.from_location.id
+                : null,
+            data.lines.some((line) => line.quantity_to_receive !== undefined)
+                ? current.to_location.id
+                : null,
+        ]);
         const version = expectedVersion(request, body);
         await this.db.transaction(async () => {
             const locked = await this.lockHeader(current.id);
@@ -1136,6 +1216,9 @@ export class TransferOrders {
     async ship(request: Request, id: string, body: unknown) {
         this.workspace.guard('inventory-transfer', 'ship');
         const current = await this.header(id);
+        await requireLocationAccess(this.db, this.workspace, [
+            current.from_location.id,
+        ]);
         const postingDate = this.postingDate(body);
         const version = expectedVersion(request, body);
         await this.db.transaction(async () => {
@@ -1177,11 +1260,16 @@ export class TransferOrders {
                 ),
             );
             if (Object.keys(errors).length) validation(errors);
-            const mode = await this.transferMode(claimed.from_location_id);
+            const mode = await transferMode(
+                this.db,
+                this.scope,
+                claimed.from_location_id,
+            );
             let transitId: string | null = null;
             if (mode === 'kirim_terima') {
                 transitId =
-                    claimed.transit_location_id ?? (await this.onlyTransit());
+                    claimed.transit_location_id ??
+                    (await onlyTransit(this.db, this.scope));
                 const transit = await this.activeLocation(transitId);
                 if (!transitId || !transit?.transit)
                     validation({
@@ -1290,6 +1378,9 @@ export class TransferOrders {
     async receive(request: Request, id: string, body: unknown) {
         this.workspace.guard('inventory-transfer', 'receive');
         const current = await this.header(id);
+        await requireLocationAccess(this.db, this.workspace, [
+            current.to_location.id,
+        ]);
         const postingDate = this.postingDate(body);
         const version = expectedVersion(request, body);
         await this.db.transaction(async () => {

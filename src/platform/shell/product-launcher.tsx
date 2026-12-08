@@ -1,4 +1,5 @@
 import { Button } from '@operations-metta/ui/button';
+import { useT } from '@operations-metta/ui/i18n';
 import { Input } from '@operations-metta/ui/input';
 import {
     Popover,
@@ -38,6 +39,7 @@ export function ProductLauncher({
     activeId: string | undefined;
     onLaunch: () => void;
 }): ReactNode {
+    const t = useT();
     const [open, setOpen] = useState(false);
     const [search, setSearch] = useState('');
     const products = navigation.filter((product) =>
@@ -59,7 +61,7 @@ export function ProductLauncher({
                 <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Katalog aplikasi"
+                    aria-label={t('Katalog aplikasi')}
                 >
                     <Grid3X3 />
                 </Button>
@@ -69,14 +71,14 @@ export function ProductLauncher({
                 className="w-[min(30rem,calc(100vw-1rem))] p-3"
             >
                 <PopoverHeader className="p-2">
-                    <PopoverTitle>Katalog aplikasi</PopoverTitle>
+                    <PopoverTitle>{t('Katalog aplikasi')}</PopoverTitle>
                     <PopoverDescription>
-                        Buka aplikasi yang tersedia untuk akun Anda.
+                        {t('Buka aplikasi yang tersedia untuk akun Anda.')}
                     </PopoverDescription>
                 </PopoverHeader>
                 <Input
-                    aria-label="Cari aplikasi"
-                    placeholder="Cari aplikasi…"
+                    aria-label={t('Cari aplikasi')}
+                    placeholder={t('Cari aplikasi…')}
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                 />
@@ -135,7 +137,7 @@ export function ProductLauncher({
                                         {product.label}
                                     </span>
                                     <span className="w-full text-xs leading-snug text-muted-foreground">
-                                        Belum dipasang
+                                        {t('Belum dipasang')}
                                     </span>
                                 </Button>
                             );
@@ -143,7 +145,7 @@ export function ProductLauncher({
                     </div>
                     {products.length + unavailable.length === 0 && (
                         <p className="py-6 text-center text-sm text-muted-foreground">
-                            Tidak ada aplikasi yang cocok.
+                            {t('Tidak ada aplikasi yang cocok.')}
                         </p>
                     )}
                 </ScrollArea>

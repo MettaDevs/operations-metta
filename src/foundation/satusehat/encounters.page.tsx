@@ -1,6 +1,7 @@
 import { Badge } from '@operations-metta/ui/badge';
 import { Button } from '@operations-metta/ui/button';
 import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
+import { useI18n, useT, type TranslateFn } from '@operations-metta/ui/i18n';
 import { ListPageLayout } from '@operations-metta/ui/list-page-layout';
 import {
     PageDialog,
@@ -63,10 +64,12 @@ const issueLabel: Record<string, string> = {
     remote_conflict: 'Data bertentangan dengan catatan SATUSEHAT',
 };
 const retryable = new Set(['retry', 'blocked', 'uncertain']);
-const dateFormat = new Intl.DateTimeFormat('id-ID', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-});
+function formatDateTime(time: number, formatRegion: string): string {
+    return new Intl.DateTimeFormat(formatRegion, {
+        dateStyle: 'short',
+        timeStyle: 'short',
+    }).format(time);
+}
 
 const vitalLabels: Record<string, string> = {
     '8480-6': 'Tekanan darah sistolik',
@@ -81,28 +84,29 @@ const vitalLabels: Record<string, string> = {
     '67775-7': 'Tingkat kesadaran',
 };
 
-function resourceLabel(key: string): string {
-    if (key.startsWith('diagnosis-')) return 'Condition / Diagnosis';
-    if (key.startsWith('chief-')) return 'Condition / Keluhan utama';
-    if (key.startsWith('additional-')) return 'Condition / Keluhan tambahan';
-    if (key === 'resume') return 'Composition / Resume medis';
+function resourceLabel(key: string, t: TranslateFn): string {
+    if (key.startsWith('diagnosis-')) return t('Condition / Diagnosis');
+    if (key.startsWith('chief-')) return t('Condition / Keluhan utama');
+    if (key.startsWith('additional-')) return t('Condition / Keluhan tambahan');
+    if (key === 'resume') return t('Composition / Resume medis');
     if (key.startsWith('vital-')) {
         const code = /\d+-\d+$/.exec(key)?.[0];
         return (
             'Observation / ' +
-            (code && vitalLabels[code] ? vitalLabels[code] : 'Tanda vital')
+            t(code && vitalLabels[code] ? vitalLabels[code] : 'Tanda vital')
         );
     }
     return key;
 }
 
-function jobStatus(row: Encounter): string {
+function jobStatus(row: Encounter, t: TranslateFn): string {
     return row.issue_code === 'cancelled_before_send'
-        ? 'Dibatalkan'
-        : (stateLabel[row.state] ?? row.state);
+        ? t('Dibatalkan')
+        : t(stateLabel[row.state] ?? row.state);
 }
 
 function EncounterDetail({ id }: { id: string }): ReactNode {
+    const t = useT();
     const query = useQuery(
         orpc.satusehatEncounterStatus.queryOptions({
             input: { params: { id } },
@@ -111,21 +115,25 @@ function EncounterDetail({ id }: { id: string }): ReactNode {
     if (query.isPending)
         return (
             <p role="status" className="text-sm text-muted-foreground">
-                Memuat rincian pengiriman…
+                {t('Memuat rincian pengiriman…')}
             </p>
         );
     if (query.isError)
         return (
             <div className="space-y-3">
                 <p role="alert" className="text-sm">
-                    {errorText(query.error, 'Rincian pengiriman gagal dimuat.')}
+                    {errorText(
+                        query.error,
+                        t('Rincian pengiriman gagal dimuat.'),
+                        t,
+                    )}
                 </p>
                 <Button
                     type="button"
                     variant="outline"
                     onClick={() => void query.refetch()}
                 >
-                    Coba lagi
+                    {t('Coba lagi')}
                 </Button>
             </div>
         );
@@ -134,7 +142,7 @@ function EncounterDetail({ id }: { id: string }): ReactNode {
     const failedResource =
         job.issue_resource_key ?? job.issue_field?.split('.')[0];
     const error = job.issue_code
-        ? (issueLabel[job.issue_code] ?? 'Periksa rincian pengiriman')
+        ? t(issueLabel[job.issue_code] ?? 'Periksa rincian pengiriman')
         : null;
     const tracked = [
         {
@@ -148,44 +156,49 @@ function EncounterDetail({ id }: { id: string }): ReactNode {
     return (
         <div className="space-y-5">
             <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-2 text-sm">
-                <dt>NoReg</dt>
+                <dt>{t('NoReg')}</dt>
                 <dd className="font-medium">{job.registration_number}</dd>
-                <dt>Status pengiriman</dt>
-                <dd>{jobStatus(job)}</dd>
+                <dt>{t('Status pengiriman')}</dt>
+                <dd>{jobStatus(job, t)}</dd>
                 {error && (
                     <>
-                        <dt>Keterangan terakhir</dt>
+                        <dt>{t('Keterangan terakhir')}</dt>
                         <dd>{error}</dd>
                     </>
                 )}
                 {failedResource && (
                     <>
-                        <dt>Data bermasalah</dt>
-                        <dd>{resourceLabel(failedResource)}</dd>
+                        <dt>{t('Data bermasalah')}</dt>
+                        <dd>{resourceLabel(failedResource, t)}</dd>
                     </>
                 )}
                 {job.issue_field && (
                     <>
-                        <dt>Bagian data</dt>
+                        <dt>{t('Bagian data')}</dt>
                         <dd className="break-all">{job.issue_field}</dd>
                     </>
                 )}
                 {job.http_status !== null && (
                     <>
-                        <dt>Respons SATUSEHAT</dt>
-                        <dd>HTTP {job.http_status}</dd>
+                        <dt>{t('Respons SATUSEHAT')}</dt>
+                        <dd>
+                            {t('HTTP {status}', { status: job.http_status })}
+                        </dd>
                     </>
                 )}
                 {job.issue_rule && (
                     <>
-                        <dt>Aturan SATUSEHAT</dt>
+                        <dt>{t('Aturan SATUSEHAT')}</dt>
                         <dd>{job.issue_rule}</dd>
                     </>
                 )}
             </dl>
-            <section aria-label="Rincian data pengiriman" className="space-y-2">
+            <section
+                aria-label={t('Rincian data pengiriman')}
+                className="space-y-2"
+            >
                 <h3 className="text-sm font-semibold">
-                    Rincian data pengiriman
+                    {t('Rincian data pengiriman')}
                 </h3>
                 <ul className="divide-y divide-border text-sm">
                     {tracked.map((item) => {
@@ -193,20 +206,22 @@ function EncounterDetail({ id }: { id: string }): ReactNode {
                         const state =
                             hasIssue &&
                             job.issue_code?.startsWith('remote_validation')
-                                ? 'Ditolak pada percobaan terakhir'
+                                ? t('Ditolak pada percobaan terakhir')
                                 : item.create_pending
-                                  ? 'Hasil belum dikonfirmasi'
+                                  ? t('Hasil belum dikonfirmasi')
                                   : hasIssue && !item.remote_id
-                                    ? 'Perlu diperiksa'
+                                    ? t('Perlu diperiksa')
                                     : item.remote_id
-                                      ? 'Diterima'
-                                      : 'Belum diterima';
+                                      ? t('Diterima')
+                                      : t('Belum diterima');
                         return (
                             <li
                                 key={item.resource_key}
                                 className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-2"
                             >
-                                <span>{resourceLabel(item.resource_key)}</span>
+                                <span>
+                                    {resourceLabel(item.resource_key, t)}
+                                </span>
                                 <Badge
                                     variant={hasIssue ? 'outline' : 'secondary'}
                                 >
@@ -222,6 +237,8 @@ function EncounterDetail({ id }: { id: string }): ReactNode {
 }
 
 function SatusehatEncountersPage(): ReactNode {
+    const t = useT();
+    const { formatRegion } = useI18n();
     const [search, setSearch] = useState('');
     const [retrying, setRetrying] = useState(false);
     const [detailId, setDetailId] = useState<string | null>(null);
@@ -242,11 +259,15 @@ function SatusehatEncountersPage(): ReactNode {
                 params: { id: row.visit_id },
                 body: {},
             });
-            toast.success('Pengiriman masuk antrean lagi.');
+            toast.success(t('Pengiriman masuk antrean lagi.'));
             await query.refetch();
         } catch (error) {
             toast.error(
-                errorText(error, 'Pengiriman belum dapat dijadwalkan ulang.'),
+                errorText(
+                    error,
+                    t('Pengiriman belum dapat dijadwalkan ulang.'),
+                    t,
+                ),
             );
         } finally {
             setRetrying(false);
@@ -258,10 +279,10 @@ function SatusehatEncountersPage(): ReactNode {
             <ListPageLayout
                 header={
                     <RecordActionBar
-                        title="Pengiriman Encounter"
+                        title={t('Pengiriman Encounter')}
                         search={{
-                            label: 'Cari nomor registrasi',
-                            placeholder: 'Cari NoReg…',
+                            label: t('Cari nomor registrasi'),
+                            placeholder: t('Cari NoReg…'),
                             value: search,
                             onValueChange: setSearch,
                         }}
@@ -273,7 +294,7 @@ function SatusehatEncountersPage(): ReactNode {
                             onClick={() => void query.refetch()}
                         >
                             <RefreshCw aria-hidden="true" />
-                            Muat ulang
+                            {t('Muat ulang')}
                         </Button>
                     </RecordActionBar>
                 }
@@ -282,8 +303,10 @@ function SatusehatEncountersPage(): ReactNode {
                         className="p-3 text-sm text-muted-foreground"
                         aria-live="polite"
                     >
-                        {rows.length} dari {query.data.data.length} pengiriman ·
-                        Sandbox
+                        {t('{shown} dari {total} pengiriman · Sandbox', {
+                            shown: rows.length,
+                            total: query.data.data.length,
+                        })}
                     </p>
                 }
             >
@@ -294,11 +317,11 @@ function SatusehatEncountersPage(): ReactNode {
                     showRowNumbers
                     actionsPlacement="inline"
                     getRowActions={(row) => [
-                        { id: 'detail', label: 'Lihat rincian' },
+                        { id: 'detail', label: t('Lihat rincian') },
                         ...(query.data.can_manage &&
                         !retrying &&
                         retryable.has(row.state)
-                            ? [{ id: 'retry', label: 'Coba lagi' }]
+                            ? [{ id: 'retry', label: t('Coba lagi') }]
                             : []),
                     ]}
                     onRowClick={(row) => setDetailId(row.visit_id)}
@@ -308,13 +331,15 @@ function SatusehatEncountersPage(): ReactNode {
                     }}
                     emptyMessage={
                         keyword
-                            ? 'Tidak ada pengiriman yang cocok dengan NoReg ini.'
-                            : 'Belum ada pengiriman Encounter.'
+                            ? t(
+                                  'Tidak ada pengiriman yang cocok dengan NoReg ini.',
+                              )
+                            : t('Belum ada pengiriman Encounter.')
                     }
                     columns={[
                         {
                             id: 'registration',
-                            header: 'NoReg',
+                            header: t('NoReg'),
                             width: 210,
                             cell: (row: Encounter) => (
                                 <DataTableText>
@@ -324,7 +349,7 @@ function SatusehatEncountersPage(): ReactNode {
                         },
                         {
                             id: 'state',
-                            header: 'Status',
+                            header: t('Status'),
                             width: 210,
                             cell: (row: Encounter) => (
                                 <Badge
@@ -334,13 +359,13 @@ function SatusehatEncountersPage(): ReactNode {
                                             : 'outline'
                                     }
                                 >
-                                    {jobStatus(row)}
+                                    {jobStatus(row, t)}
                                 </Badge>
                             ),
                         },
                         {
                             id: 'timestamp',
-                            header: 'Pembaruan terakhir',
+                            header: t('Pembaruan terakhir'),
                             width: 180,
                             cell: (row: Encounter) => {
                                 const time = Date.parse(row.updated_at);
@@ -348,14 +373,17 @@ function SatusehatEncountersPage(): ReactNode {
                                     <DataTableText>
                                         {Number.isNaN(time)
                                             ? '—'
-                                            : dateFormat.format(time)}
+                                            : formatDateTime(
+                                                  time,
+                                                  formatRegion,
+                                              )}
                                     </DataTableText>
                                 );
                             },
                         },
                         {
                             id: 'attempts',
-                            header: 'Percobaan',
+                            header: t('Percobaan'),
                             width: 90,
                             cell: (row: Encounter) => (
                                 <DataTableText>{row.attempts}</DataTableText>
@@ -363,24 +391,25 @@ function SatusehatEncountersPage(): ReactNode {
                         },
                         {
                             id: 'issue',
-                            header: 'Keterangan',
+                            header: t('Keterangan', undefined, 'note'),
                             width: 280,
                             cell: (row: Encounter) => (
                                 <DataTableText>
                                     {row.issue_code
-                                        ? (issueLabel[row.issue_code] ??
-                                          row.issue_field ??
-                                          'Periksa pengiriman ini')
-                                        : '—'}
+                                        ? t(
+                                              issueLabel[row.issue_code] ??
+                                                  'Periksa pengiriman ini',
+                                          )
+                                        : (row.issue_field ?? '—')}
                                     {row.issue_rule
-                                        ? ` (aturan ${row.issue_rule})`
+                                        ? ` (${t('aturan {rule}', { rule: row.issue_rule })})`
                                         : ''}
                                 </DataTableText>
                             ),
                         },
                         {
                             id: 'remote',
-                            header: 'ID Encounter',
+                            header: t('ID Encounter'),
                             width: 300,
                             cell: (row: Encounter) => (
                                 <DataTableText>
@@ -398,7 +427,9 @@ function SatusehatEncountersPage(): ReactNode {
                         if (!open) setDetailId(null);
                     }}
                 >
-                    <PageDialogContent title="Rincian pengiriman SATUSEHAT">
+                    <PageDialogContent
+                        title={t('Rincian pengiriman SATUSEHAT')}
+                    >
                         <PageDialogBody>
                             <EncounterDetail id={detailId} />
                         </PageDialogBody>

@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+    clinicalDomainSnomedItemSchema,
+    complaintSnomedItemSchema,
+} from '../../clinical/snomed/snomed.schema.ts';
 import { dischargeSchema } from '../discharge/discharge.schema.ts';
 
 // Isi tab Rekam Medis poli sistem lama, panel Anamnesa sampai E-Resep. Satu bentuk untuk dibaca dan disimpan: layar
@@ -240,6 +244,10 @@ export const prescriptionLineSchema = z.object({
     dispensed_quantity: text.optional(),
     // Total yang dikembalikan pasien ke farmasi; hanya dibaca, kosong bila belum pernah ada retur.
     returned_quantity: text.optional(),
+    // Obat pengganti yang diserahkan farmasi sebagai ganti obat ini, dan alasannya; hanya dibaca, kosong bila obat
+    // yang diserahkan obat resep.
+    substitute_name: text.optional(),
+    substitution_reason: text.optional(),
 });
 
 // Resep (SIMtrResep). Hanya draf yang diubah Simpan; nomor, status, waktu kirim, dokter, dan perawat hanya dibaca.
@@ -265,7 +273,10 @@ export const prescriptionSchema = z.object({
 export const medicalRecordSchema = z.object({
     id: text,
     version: number,
+    panel_versions: z.record(z.string(), z.number().int()).optional(),
     anamnesis: anamnesisSchema.optional(),
+    complaint_snomed: z.array(complaintSnomedItemSchema).optional(),
+    domain_snomed: z.array(clinicalDomainSnomedItemSchema).optional(),
     history: historySchema.optional(),
     allergy: allergySchema.optional(),
     status: statusSchema.optional(),
@@ -289,7 +300,25 @@ export type MedicalRecord = z.infer<typeof medicalRecordSchema>;
 const panel = z.record(z.string(), z.unknown()).optional();
 export const medicalRecordInputSchema = z.object({
     version: z.number().nullable().optional(),
+    changed_panels: z.array(z.string()).optional(),
+    base_versions: z.record(z.string(), z.number().int()).optional(),
+    changed_fields: z.record(z.string(), z.array(z.string())).optional(),
+    base_field_values: z
+        .record(z.string(), z.record(z.string(), z.unknown()))
+        .optional(),
+    line_deltas: z
+        .object({
+            diagnoses: z
+                .object({
+                    added: z.array(z.unknown()).default([]),
+                    removed_icd10_ids: z.array(z.string()).default([]),
+                })
+                .optional(),
+        })
+        .optional(),
     anamnesis: panel,
+    complaint_snomed: z.array(z.unknown()).optional(),
+    domain_snomed: z.array(z.unknown()).optional(),
     history: panel,
     allergy: panel,
     status: panel,
@@ -322,7 +351,18 @@ type Loose<T> = T extends number
       : T extends object
         ? { [K in keyof T]: Loose<T[K]> }
         : T;
-export type MedicalRecordInput = Loose<MedicalRecord>;
+export type MedicalRecordInput = Loose<MedicalRecord> & {
+    changed_panels?: string[];
+    base_versions?: Record<string, number>;
+    changed_fields?: Record<string, string[]>;
+    base_field_values?: Record<string, Record<string, unknown>>;
+    line_deltas?: {
+        diagnoses?: {
+            added?: unknown[];
+            removed_icd10_ids?: string[];
+        };
+    };
+};
 export type PrescriptionSendInput = Pick<
     MedicalRecordInput,
     'version' | 'prescriptions'

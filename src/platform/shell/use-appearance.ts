@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { applyCoreErpTheme } from '@operations-metta/ui/theme';
 
 // Tema terang/gelap, dipindah dari use-appearance CoreERP. Pilihannya disimpan di localStorage `appearance`, yang juga
 // dibaca skrip pendek di dokumen layar (src/platform/http/spa.ts) sebelum stylesheet dipakai. CoreERP menyimpannya
@@ -26,8 +27,14 @@ function applyTheme(appearance: Appearance): void {
     const isDark =
         appearance === 'dark' ||
         (appearance === 'system' && systemAppearance === 'dark');
-    document.documentElement.classList.toggle('dark', isDark);
-    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+    applyCoreErpTheme({
+        appearance: isDark ? 'dark' : 'light',
+        font:
+            typeof document !== 'undefined' &&
+            document.documentElement.dataset.font === 'geist'
+                ? 'geist'
+                : 'poppins',
+    });
 }
 
 const notify = () => listeners.forEach((listener) => listener());

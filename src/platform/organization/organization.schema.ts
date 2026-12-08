@@ -1,3 +1,4 @@
+import { formatRegions, supportedLanguages } from '@operations-metta/ui/i18n';
 import { z } from 'zod';
 import {
     failOn,
@@ -38,6 +39,8 @@ export const legalEntitySchema = z.object({
     created_by_user_id: nullableText,
     updated_by_user_id: nullableText,
     timezone: z.string(),
+    language: z.enum(supportedLanguages).default('id'),
+    format_region: z.enum(formatRegions).default('id-ID'),
     version: z.number(),
 });
 export const operatingUnitSchema = z.object({
@@ -98,6 +101,32 @@ const timezoneRules = (prohibited: boolean): Rule[] => [
         kind: 'in',
         values: timezones,
         message: 'Pilih zona waktu dari daftar.',
+    },
+];
+const languageRules = (prohibited: boolean): Rule[] => [
+    {
+        kind: 'prohibited',
+        when: prohibited,
+        message: 'Bahasa hanya untuk legal entity.',
+    },
+    { kind: 'string' },
+    {
+        kind: 'in',
+        values: [...supportedLanguages],
+        message: 'Pilih bahasa dari daftar.',
+    },
+];
+const formatRegionRules = (prohibited: boolean): Rule[] => [
+    {
+        kind: 'prohibited',
+        when: prohibited,
+        message: 'Format angka & tanggal hanya untuk legal entity.',
+    },
+    { kind: 'string' },
+    {
+        kind: 'in',
+        values: [...formatRegions],
+        message: 'Pilih format angka & tanggal dari daftar.',
     },
 ];
 const companyCodeRules = (required: boolean): Rule[] => [
@@ -183,6 +212,16 @@ export const createOrganizationSchema = laravelBody
                 input.timezone,
                 timezoneRules(operatingUnit),
             ),
+            language: fieldErrors(
+                'language',
+                input.language,
+                languageRules(operatingUnit),
+            ),
+            format_region: fieldErrors(
+                'format_region',
+                input.format_region,
+                formatRegionRules(operatingUnit),
+            ),
             operating_unit_type: fieldErrors(
                 'operating_unit_type',
                 input.operating_unit_type,
@@ -210,6 +249,8 @@ export const createOrganizationSchema = laravelBody
                 : null,
             country_code: legalEntity ? text(input.country_code) : null,
             timezone: legalEntity ? text(input.timezone) : null,
+            language: legalEntity ? text(input.language) : null,
+            format_region: legalEntity ? text(input.format_region) : null,
             operating_unit_type: legalEntity
                 ? null
                 : text(input.operating_unit_type),
@@ -250,6 +291,16 @@ export function updateOrganizationSchema(organization: OrganizationRow) {
                 input.timezone,
                 timezoneRules(!legalEntity),
             ),
+            language: fieldErrors(
+                'language',
+                input.language,
+                languageRules(!legalEntity),
+            ),
+            format_region: fieldErrors(
+                'format_region',
+                input.format_region,
+                formatRegionRules(!legalEntity),
+            ),
             operating_unit_type: fieldErrors(
                 'operating_unit_type',
                 input.operating_unit_type,
@@ -275,6 +326,8 @@ export function updateOrganizationSchema(organization: OrganizationRow) {
             company_code: text(input.company_code)?.toUpperCase() ?? null,
             country_code: text(input.country_code)?.toUpperCase() ?? null,
             timezone: text(input.timezone),
+            language: text(input.language),
+            format_region: text(input.format_region),
             operating_unit_type: text(input.operating_unit_type),
             // Pemanggil yang tidak mengirim nomor unit, misalnya form yang hanya mengubah nama, tidak boleh
             // menghapus nomor yang sudah ada: nomor itu sudah tersimpan di tabel penerjemah finance.

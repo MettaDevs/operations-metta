@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {} from '../css-properties';
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Button } from './button';
 import { Card, CardContent, CardHeader } from './card';
@@ -49,9 +50,10 @@ export function FactBox({
     /** undefined mempertahankan kontrol lokal; null menunggu host toolbar tersedia. */
     toolbarContainer?: HTMLElement | null;
 }) {
+    const t = useT();
     const externalToolbar = toolbarContainer !== undefined;
     const withAttachments = attachments !== undefined;
-    const contents = withAttachments ? 'detail dan lampiran' : 'detail';
+    const contents = t(withAttachments ? 'detail dan lampiran' : 'detail');
     const [open, setOpen] = useState(defaultOpen);
     const [tab, setTab] = useState('details');
     const [width, setWidth] = useState(DEFAULT_WIDTH);
@@ -98,13 +100,13 @@ export function FactBox({
                     disabled={maxWidth <= DEFAULT_WIDTH}
                     aria-label={
                         expanded
-                            ? 'Kembalikan lebar panel'
-                            : `Perlebar panel ${contents}`
+                            ? t('Kembalikan lebar panel')
+                            : t('Perlebar panel {contents}', { contents })
                     }
                     title={
                         expanded
-                            ? 'Kembalikan lebar panel'
-                            : `Perlebar panel ${contents}`
+                            ? t('Kembalikan lebar panel')
+                            : t('Perlebar panel {contents}', { contents })
                     }
                     onClick={() => resize(expanded ? DEFAULT_WIDTH : maxWidth)}
                 >
@@ -118,13 +120,13 @@ export function FactBox({
                     size={externalToolbar ? 'icon-sm' : 'icon'}
                     aria-label={
                         open
-                            ? `Sembunyikan ${contents}`
-                            : `Tampilkan ${contents}`
+                            ? t('Sembunyikan {contents}', { contents })
+                            : t('Tampilkan {contents}', { contents })
                     }
                     title={
                         open
-                            ? `Sembunyikan ${contents}`
-                            : `Tampilkan ${contents}`
+                            ? t('Sembunyikan {contents}', { contents })
+                            : t('Tampilkan {contents}', { contents })
                     }
                 >
                     {open ? <PanelRightClose /> : <PanelRightOpen />}
@@ -165,14 +167,18 @@ export function FactBox({
                     decorative={false}
                     orientation="vertical"
                     tabIndex={0}
-                    aria-label={`Ubah lebar panel ${contents}`}
+                    aria-label={t('Ubah lebar panel {contents}', { contents })}
                     aria-orientation="vertical"
                     aria-controls={panelId}
                     aria-valuemin={MIN_WIDTH}
                     aria-valuemax={maxWidth}
                     aria-valuenow={panelWidth}
-                    aria-valuetext={`${Math.round(panelWidth)} piksel`}
-                    title="Tarik untuk mengubah lebar. Tombol panah kiri/kanan juga bisa digunakan. Klik dua kali untuk mengembalikan lebar."
+                    aria-valuetext={t('{pixels} piksel', {
+                        pixels: Math.round(panelWidth),
+                    })}
+                    title={t(
+                        'Tarik untuk mengubah lebar. Tombol panah kiri/kanan juga bisa digunakan. Klik dua kali untuk mengembalikan lebar.',
+                    )}
                     className="relative hidden touch-none self-stretch select-none after:absolute after:-inset-x-1 after:inset-y-0 focus-visible:outline-2 focus-visible:outline-ring xl:block xl:cursor-col-resize"
                     onDoubleClick={() => resize(DEFAULT_WIDTH)}
                     onPointerDown={(event) => {
@@ -233,7 +239,9 @@ export function FactBox({
             )}
             <aside
                 id={panelId}
-                aria-label={withAttachments ? 'Detail dan lampiran' : 'Detail'}
+                aria-label={
+                    withAttachments ? t('Detail dan lampiran') : t('Detail')
+                }
                 className={cn(
                     'min-w-0 xl:sticky xl:top-0',
                     fillHeight && 'min-h-0 xl:overflow-y-auto',
@@ -252,15 +260,15 @@ export function FactBox({
                                 <CardHeader>
                                     <TabsList
                                         variant="line"
-                                        aria-label="Informasi pendamping"
+                                        aria-label={t('Informasi pendamping')}
                                     >
                                         <TabsTrigger value="details">
                                             <Info />
-                                            Detail
+                                            {t('Detail')}
                                         </TabsTrigger>
                                         <TabsTrigger value="attachments">
                                             <Paperclip />
-                                            Lampiran
+                                            {t('Lampiran')}
                                             {attachmentCount != null
                                                 ? ` (${attachmentCount})`
                                                 : ''}

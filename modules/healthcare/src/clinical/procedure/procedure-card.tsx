@@ -22,7 +22,7 @@ import { Switch } from '@operations-metta/ui/switch';
 import { useConfirmation } from '@operations-metta/ui/use-confirmation';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { toast } from 'sonner';
 import {
     api,
@@ -38,6 +38,11 @@ import {
     procedureOptions,
     type ProcedureOption,
 } from './procedure.options.ts';
+import {
+    labParameterDrafts,
+    labParameterInputs,
+    ProcedureLabTab,
+} from './procedure-lab-tab.tsx';
 import { priceDrafts, priceInputs } from './procedure-price-draft.ts';
 import { ProcedurePriceTab } from './procedure-price-tab.tsx';
 
@@ -48,7 +53,6 @@ type Metadata = ApiBody<'healthcareProcedureMetadata'>;
 type Group = Metadata['groups'][number];
 type Category = Metadata['categories'][number];
 type ChoiceField = 'benefit_limit_category_id' | 'supporting_device_id';
-const NONE = '__none__';
 
 const flags = Object.entries(procedureFlags).flatMap(([flag, { label }]) =>
     isProcedureFlag(flag) ? [{ flag, label }] : [],
@@ -84,6 +88,60 @@ const options: { option: ProcedureOption; label: string }[] = [
     { option: 'polyclinic', label: 'Poliklinik' },
 ];
 
+type Choice = Metadata['benefit_limit_categories'][number];
+
+function ChoiceLookup({
+    label,
+    items,
+    value,
+    onChange,
+    portalContainer,
+}: {
+    label: string;
+    items: Choice[];
+    value: string | null;
+    onChange: (id: string | null) => void;
+    portalContainer: RefObject<HTMLElement | null>;
+}): ReactNode {
+    const choices = [
+        { id: '', code: '', name: 'Tidak ada', active: true },
+        ...items,
+    ];
+    const selected = choices.find((item) => item.id === (value ?? '')) ?? null;
+    return (
+        <InlineLookup
+            label={label}
+            items={choices}
+            value={selected}
+            displayValue={selected?.name ?? ''}
+            onValueChange={(item) => onChange(item.id === '' ? null : item.id)}
+            getItemValue={(item) => item.id}
+            getItemLabel={(item) => item.name}
+            getSearchText={(item) => `${item.code} ${item.name}`}
+            placeholder="Cari kode atau nama…"
+            emptyMessage="Pilihan tidak ditemukan."
+            portalContainer={portalContainer}
+            columns={[
+                {
+                    id: 'code',
+                    header: 'Kode',
+                    width: 120,
+                    cell: (item) => item.code,
+                    sortValue: (item) => item.code,
+                },
+                {
+                    id: 'name',
+                    header: 'Nama',
+                    width: 220,
+                    cell: (item) =>
+                        item.active ? item.name : `${item.name} (nonaktif)`,
+                    sortValue: (item) => item.name,
+                },
+            ]}
+        />
+    );
+}
+
 // Kartu satu tindakan, susunan kartu Jasa sistem lama: kode, nama, nama internasional, kelompok, dan kategori di
 // Umum, lalu tab Detail Harga, lalu section yang menawarkannya (tab Detail Section). Dipakai daftar tindakan di Setup
 // dan tombol Baru pada pilihan tindakan baris Biaya Tindakan pemeriksaan. Kartu memuat pilihannya sendiri supaya bisa
@@ -109,6 +167,7 @@ export function ProcedureCard({
         name: procedure?.name ?? '',
         international_name: procedure?.international_name ?? '',
         icd9cm_code: procedure?.icd9cm_code ?? '',
+        loinc_code: procedure?.loinc_code ?? '',
         group_id: procedure?.group_id ?? null,
         category_id: procedure?.category_id ?? null,
         benefit_limit_category_id: procedure?.benefit_limit_category_id ?? null,
@@ -130,6 +189,7 @@ export function ProcedureCard({
             flags.map(({ flag }) => [flag, procedure?.[flag] ?? false]),
         ),
         prices: priceDrafts(procedure?.prices ?? []),
+        lab_parameters: labParameterDrafts(procedure?.lab_parameters ?? []),
     };
     const [form, setForm] = useState(blank);
     const [busy, setBusy] = useState(false);
@@ -148,7 +208,7 @@ export function ProcedureCard({
     usePageDialogRecord({
         recordTitle: procedure
             ? `${procedure.code} ${procedure.name}`
-            : 'Tindakan baru',
+            : 'Jasa baru',
         editing,
         dirty,
     });
@@ -186,15 +246,10 @@ export function ProcedureCard({
     const choiceItems = (
         list: (typeof choices)[number]['list'],
         field: ChoiceField,
-    ) => [
-        { value: NONE, label: 'Tidak ada' },
-        ...(metadata?.[list] ?? [])
-            .filter((item) => item.active || item.id === procedure?.[field])
-            .map((item) => ({
-                value: item.id,
-                label: `${item.name}${item.active ? '' : ' (nonaktif)'}`,
-            })),
-    ];
+    ) =>
+        (metadata?.[list] ?? []).filter(
+            (item) => item.active || item.id === procedure?.[field],
+        );
     const held = new Set(procedure?.sections.map((section) => section.id));
     const sections = (metadata?.sections ?? [])
         .filter((section) => section.active || held.has(section.id))
@@ -208,11 +263,12 @@ export function ProcedureCard({
         setErrors({});
         setMessage(null);
         // Angka diketik cara Indonesia (12.500); yang tidak terbaca dikirim apa adanya supaya ditolak di isiannya.
-        const { flags: flagValues, prices, ...fields } = form;
+        const { flags: flagValues, prices, lab_parameters, ...fields } = form;
         const body = {
             ...fields,
             ...flagValues,
             prices: priceInputs(prices),
+            lab_parameters: labParameterInputs(lab_parameters),
             hospital_cost_percent:
                 parseDisplayNumber(form.hospital_cost_percent) ??
                 form.hospital_cost_percent,
@@ -227,14 +283,12 @@ export function ProcedureCard({
                       body: { ...body, version: procedure.version },
                   })
                 : await api.healthcareProcedureCreate({ body });
-            toast.success(
-                procedure ? 'Tindakan diperbarui.' : 'Tindakan dibuat.',
-            );
+            toast.success(procedure ? 'Jasa diperbarui.' : 'Jasa dibuat.');
             onSaved(saved.data);
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
-            else setMessage(errorText(caught, 'Tindakan belum disimpan.'));
+            else setMessage(errorText(caught, 'Jasa belum disimpan.'));
         } finally {
             setBusy(false);
         }
@@ -243,9 +297,8 @@ export function ProcedureCard({
         if (!procedure) return;
         if (
             !(await confirm({
-                title: `Delete tindakan ${procedure.code}?`,
-                description:
-                    'Tindakan ini tidak bisa dipilih lagi di pemeriksaan.',
+                title: `Delete jasa ${procedure.code}?`,
+                description: 'Jasa ini tidak bisa dipilih lagi di pemeriksaan.',
                 confirmLabel: 'Delete',
                 destructive: true,
             }))
@@ -257,12 +310,12 @@ export function ProcedureCard({
                 params: { id: procedure.id },
                 body: { version: procedure.version },
             });
-            toast.success('Tindakan dihapus.');
+            toast.success('Jasa dihapus.');
             onClose();
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
-            else setMessage(errorText(caught, 'Tindakan belum dihapus.'));
+            else setMessage(errorText(caught, 'Jasa belum dihapus.'));
         } finally {
             setBusy(false);
         }
@@ -314,11 +367,11 @@ export function ProcedureCard({
                 <FormErrorHeader
                     errors={errors}
                     message={message}
-                    operation="Tindakan belum disimpan"
+                    operation="Jasa belum disimpan"
                 />
                 <PageDialogBody className="py-3">
                     <CollapsibleSectionGroup
-                        defaultValue={['general', 'prices', 'sections']}
+                        defaultValue={['general', 'prices', 'sections', 'lab']}
                     >
                         <CollapsibleSection
                             value="general"
@@ -362,7 +415,7 @@ export function ProcedureCard({
                                 </FormControl>
                                 <FormControl
                                     error={errors.international_name?.[0]}
-                                    hint="Nama tindakan dalam bahasa lain, misalnya untuk pasien turis. Boleh kosong."
+                                    hint="Nama jasa dalam bahasa lain, misalnya untuk pasien turis. Boleh kosong."
                                 >
                                     <Input
                                         label="Nama internasional"
@@ -393,6 +446,24 @@ export function ProcedureCard({
                                             setForm({
                                                 ...form,
                                                 icd9cm_code: event.target.value,
+                                            })
+                                        }
+                                    />
+                                </FormControl>
+                                <FormControl
+                                    error={errors.loinc_code?.[0]}
+                                    hint="Kode LOINC pemeriksaan/panel untuk SATUSEHAT ServiceRequest & DiagnosticReport. Boleh kosong."
+                                >
+                                    <Input
+                                        label="Kode LOINC"
+                                        maxLength={40}
+                                        data-error-field="loinc_code"
+                                        value={form.loinc_code}
+                                        readOnly={!editing}
+                                        onChange={(event) =>
+                                            setForm({
+                                                ...form,
+                                                loinc_code: event.target.value,
                                             })
                                         }
                                     />
@@ -485,26 +556,19 @@ export function ProcedureCard({
                                             data-error-field={field}
                                         >
                                             {editing ? (
-                                                <Select
+                                                <ChoiceLookup
                                                     label={label}
                                                     items={choiceItems(
                                                         list,
                                                         field,
                                                     )}
-                                                    value={form[field] ?? NONE}
-                                                    onValueChange={(value) =>
+                                                    value={form[field]}
+                                                    onChange={(id) =>
                                                         setForm({
                                                             ...form,
-                                                            [field]:
-                                                                value ===
-                                                                    null ||
-                                                                value === NONE
-                                                                    ? null
-                                                                    : value,
+                                                            [field]: id,
                                                         })
                                                     }
-                                                    searchPlaceholder={`Cari ${label.toLowerCase()}`}
-                                                    emptyMessage="Pilihan tidak ditemukan."
                                                     portalContainer={
                                                         portalContainer
                                                     }
@@ -677,7 +741,7 @@ export function ProcedureCard({
                                 <FormControl
                                     error={errors.section_ids?.[0]}
                                     data-error-field="section_ids"
-                                    hint="Tindakan hanya muncul di pilihan Biaya Tindakan pemeriksaan section yang dipilih di sini, kecuali pemeriksa menyalakan Tampil semua."
+                                    hint="Jasa hanya muncul di pilihan Biaya Jasa pemeriksaan section yang dipilih di sini, kecuali pemeriksa menyalakan Tampil semua. Jasa ber-Detail Lab yang dipilih di section Laboratorium otomatis muncul di daftar pilihan Lab."
                                 >
                                     {editing ? (
                                         <MultiSelect
@@ -706,6 +770,23 @@ export function ProcedureCard({
                                     )}
                                 </FormControl>
                             </FormGrid>
+                        </CollapsibleSection>
+                        <CollapsibleSection
+                            value="lab"
+                            title="Detail Lab"
+                            summary={`${form.lab_parameters.length} parameter`}
+                        >
+                            <ProcedureLabTab
+                                rows={form.lab_parameters}
+                                editing={editing}
+                                errors={errors}
+                                onChange={(lab_parameters) =>
+                                    setForm((current) => ({
+                                        ...current,
+                                        lab_parameters,
+                                    }))
+                                }
+                            />
                         </CollapsibleSection>
                     </CollapsibleSectionGroup>
                 </PageDialogBody>

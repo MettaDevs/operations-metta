@@ -1,6 +1,7 @@
 import { ChevronDown, Filter, Pin, PinOff, Search } from 'lucide-react';
 import * as React from 'react';
 
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Button } from './button';
 import { ContextualTitle } from './contextual-title';
@@ -191,6 +192,7 @@ function RecordActionBar({
         mode === 'ribbon' && state.kind === 'pinned' && !!activeGroup;
     const barId = React.useId();
     const ribbonId = `${barId}-ribbon`;
+    const t = useT();
     const rowRef = React.useRef<HTMLDivElement>(null);
     const groupButtons = React.useRef(new Map<string, HTMLButtonElement>());
     const lastGroup = React.useRef<string | null>(null);
@@ -222,7 +224,7 @@ function RecordActionBar({
             data-command-bar=""
             data-pinned={pinned || undefined}
             role="group"
-            aria-label={`Perintah ${activeGroup.label}`}
+            aria-label={t('Perintah {group}', { group: activeGroup.label })}
             className="flex w-full flex-wrap items-center gap-1 px-2 py-1"
         >
             {activeGroup.actions.map((action) => (
@@ -251,9 +253,11 @@ function RecordActionBar({
                 size="icon-sm"
                 className="ms-auto"
                 aria-label={
-                    pinned ? 'Lepas sematan toolbar' : 'Sematkan toolbar'
+                    pinned ? t('Lepas sematan toolbar') : t('Sematkan toolbar')
                 }
-                title={pinned ? 'Lepas sematan toolbar' : 'Sematkan toolbar'}
+                title={
+                    pinned ? t('Lepas sematan toolbar') : t('Sematkan toolbar')
+                }
                 onClick={() => dispatch({ type: pinned ? 'unpin' : 'pin' })}
             >
                 {pinned ? (
@@ -327,8 +331,8 @@ function RecordActionBar({
                                         type="button"
                                         variant="ghost"
                                         size="icon-sm"
-                                        aria-label={search.label ?? 'Cari'}
-                                        title={search.label ?? 'Cari'}
+                                        aria-label={search.label ?? t('Cari')}
+                                        title={search.label ?? t('Cari')}
                                         aria-expanded={searchVisible}
                                         aria-controls={`${barId}-search`}
                                         onClick={() => {
@@ -357,9 +361,12 @@ function RecordActionBar({
                                                 SEARCH_MAX_LENGTH
                                             }
                                             className="w-56"
-                                            aria-label={search.label ?? 'Cari'}
+                                            aria-label={
+                                                search.label ?? t('Cari')
+                                            }
                                             placeholder={
-                                                search.placeholder ?? 'Cari...'
+                                                search.placeholder ??
+                                                t('Cari...')
                                             }
                                             value={search.value}
                                             onChange={(event) =>
@@ -468,10 +475,10 @@ function RecordActionBar({
                                         aria-label={
                                             filter.label ??
                                             (filter.open
-                                                ? 'Sembunyikan filter'
-                                                : 'Tampilkan filter')
+                                                ? t('Sembunyikan filter')
+                                                : t('Tampilkan filter'))
                                         }
-                                        title={filter.label ?? 'Filter'}
+                                        title={filter.label ?? t('Filter')}
                                         aria-expanded={filter.open}
                                         aria-controls={filter.controls}
                                         data-filter-active={

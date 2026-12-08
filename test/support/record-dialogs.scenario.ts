@@ -76,6 +76,30 @@ const pages: RecordPages = {
                 h('button', { type: 'submit' }, 'Batal Pembayaran'),
             ),
     },
+    'core.inventory-location': {
+        title: 'Petugas lokasi',
+        component: ({ id }) => h('p', null, `Petugas lokasi ${id}`),
+    },
+    'core.purchase-invoice': {
+        title: 'Faktur pembelian',
+        component: ({ id }) => h('p', null, `Faktur pembelian ${id}`),
+    },
+    'core.purchase-credit-memo': {
+        title: 'Nota kredit pembelian',
+        component: ({ id }) => h('p', null, `Nota kredit pembelian ${id}`),
+    },
+    'core.vendor-payment': {
+        title: 'Pembayaran ke vendor',
+        component: ({ id }) => h('p', null, `Pembayaran ke vendor ${id}`),
+    },
+    'core.purchase-order': {
+        title: 'Purchase order',
+        component: ({ id }) => h('p', null, `Purchase order ${id}`),
+    },
+    'core.purchase-receipt': {
+        title: 'Penerimaan barang',
+        component: ({ id }) => h('p', null, `Penerimaan ${id}`),
+    },
 };
 
 function ReturnForm(): React.ReactNode {

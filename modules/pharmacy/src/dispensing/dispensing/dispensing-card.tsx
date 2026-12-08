@@ -30,6 +30,7 @@ import { useConfirmation } from '@operations-metta/ui/use-confirmation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     Ban,
+    BadgePercent,
     HandHeart,
     Megaphone,
     PackageCheck,
@@ -44,6 +45,7 @@ import {
     ApiError,
     errorText,
     FormErrorHeader,
+    PrintAction,
     type ErrorAction,
     type ApiBody,
 } from '@core/platform/shell/index.ts';
@@ -59,11 +61,12 @@ import {
     ReturnsSection,
     useCanReturn,
 } from '../dispensing-return/dispensing-returns.tsx';
+import { DispensingPriceCard } from './dispensing-price-card.tsx';
 import { PrescriptionCancelDialog } from './prescription-cancel-dialog.tsx';
 import {
     DispensingLines,
+    type ItemOption,
     type LineDraft,
-    type UnitOption,
 } from './dispensing-lines.tsx';
 
 type View = ApiBody<'pharmacyDispensingShow'>;
@@ -113,6 +116,9 @@ const draftOf = (view: View['data']): Draft => ({
     assistant: view.dispensing?.assistant ?? null,
     lines: view.lines.map((line) => ({
         prescriptionLineId: line.prescription_line_id,
+        item: line.item,
+        units: line.units,
+        substitution: line.substitution,
         quantity: displayNumber(line.quantity),
         unit: { ...line.unit, quantity_per_unit: line.quantity_per_unit },
         batch: line.batch,
@@ -295,6 +301,7 @@ function DispensingForm({
     const [action, setAction] = useState<Action>('save');
     const [returning, setReturning] = useState(false);
     const [cancelling, setCancelling] = useState(false);
+    const [repricing, setRepricing] = useState(false);
     const returnContent = useRef<HTMLDivElement>(null);
     const { confirm, confirmation } = useConfirmation();
     const canReturn = useCanReturn(
@@ -330,8 +337,11 @@ function DispensingForm({
     const stock = new Map(
         view.data.stock.map((row) => [row.item_id, row.quantity]),
     );
-    const units = new Map<string, UnitOption[]>(
-        view.data.lines.map((line) => [line.prescription_line_id, line.units]),
+    const itemOptions = new Map<string, ItemOption[]>(
+        view.data.lines.map((line) => [
+            line.prescription_line_id,
+            line.item_options,
+        ]),
     );
 
     const run = async (next: Action, request: () => Promise<View>) => {
@@ -363,6 +373,9 @@ function DispensingForm({
                 invalid[`lines.${index}.quantity`] = [numberFormat];
             return {
                 prescription_line_id: line.prescriptionLineId,
+                item_id: line.item.id,
+                substitution_consent: line.substitution?.consent ?? null,
+                substitution_reason: line.substitution?.reason ?? null,
                 quantity: quantity ?? line.quantity,
                 unit_id: line.unit.id,
                 batch_id: line.batch?.id ?? null,
@@ -575,6 +588,13 @@ function DispensingForm({
                             Serahkan
                         </Button>
                     )}
+                    {prepared && !cancelled && (
+                        <PrintAction
+                            report="pharmacy.drug-label"
+                            recordId={view.data.prescription.id}
+                            label="Etiket"
+                        />
+                    )}
                     {status === 'diserahkan' && canReturn && (
                         <Button
                             type="button"
@@ -587,6 +607,21 @@ function DispensingForm({
                             Retur
                         </Button>
                     )}
+                    {prepared &&
+                        !cancelled &&
+                        status !== 'dibatalkan' &&
+                        permissions.override_price && (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={busy}
+                                title="Ubah harga satuan, diskon, atau biaya racik dan resep per baris. Kunjungan yang sudah dibayar perlu dibatalkan pembayarannya dulu."
+                                onClick={() => setRepricing(true)}
+                            >
+                                <BadgePercent aria-hidden="true" />
+                                Ubah harga
+                            </Button>
+                        )}
                     {awaitingHandover && permissions.reverse && (
                         <Button
                             type="button"
@@ -646,6 +681,7 @@ function DispensingForm({
                         >
                             <FormGrid>
                                 <LocationLookup
+                                    accessible
                                     label="Lokasi farmasi"
                                     required
                                     field="location_id"
@@ -835,7 +871,8 @@ function DispensingForm({
                                     prepared={prepared}
                                     errors={errors}
                                     stock={stock}
-                                    units={units}
+                                    options={itemOptions}
+                                    canSubstitute={permissions.substitute}
                                     locationId={draft.location?.id ?? null}
                                     portalContainer={portalContainer}
                                 />
@@ -889,6 +926,24 @@ function DispensingForm({
                     />
                 )}
             </form>
+            {repricing && (
+                <PageDialog
+                    open
+                    onOpenChange={(next) => {
+                        if (!next) setRepricing(false);
+                    }}
+                >
+                    <PageDialogContent title="Ubah harga">
+                        <DispensingPriceCard
+                            view={view}
+                            onDone={(next) => {
+                                setRepricing(false);
+                                if (next) onSaved(next);
+                            }}
+                        />
+                    </PageDialogContent>
+                </PageDialog>
+            )}
             {returning && (
                 <PageDialog
                     open

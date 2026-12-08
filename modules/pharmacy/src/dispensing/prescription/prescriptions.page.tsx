@@ -189,11 +189,26 @@ function PrescriptionsPage(): ReactNode {
     );
     const closeCard = () => setSearch({ prescription: undefined }, false);
     const leaveGuard = useUnsavedChangesGuard(dirty, closeCard);
+    // Lokasi yang diingat perangkat ini bila masih boleh dipakai pengguna. Saat antrean pertama dibuka tanpa lokasi itu,
+    // lokasi bawaan pengguna di Petugas lokasi; sesudahnya Semua lokasi tetap pilihan pengguna.
+    const places = metadata.data;
+    const placed = useRef(false);
     useEffect(() => {
+        if (!places) return;
+        const opening = !placed.current;
+        placed.current = true;
         if (location !== undefined) return;
         const remembered = readPlace();
-        if (remembered) setSearch({ location: remembered });
-    }, [location, setSearch]);
+        const place =
+            remembered &&
+            (remembered === NONE ||
+                places.locations.some((option) => option.id === remembered))
+                ? remembered
+                : opening
+                  ? places.default_location_id
+                  : null;
+        if (place) setSearch({ location: place });
+    }, [location, places, setSearch]);
     const loader = useCallback<ListLoader<Row>>(
         async ({ query, cursor, sort, signal }) => {
             const { body } = await api.pharmacyPrescriptionList(
@@ -367,7 +382,6 @@ function PrescriptionsPage(): ReactNode {
                         <FilterPane
                             id={filterPanelId}
                             title="Filter"
-                            description="Hasil diperbarui otomatis saat filter diubah."
                             onClose={() => setFiltersOpen(false)}
                         >
                             <div className="p-4">
@@ -620,6 +634,7 @@ export const page = definePage({
     path: '/pharmacy/dispensing/prescriptions',
     layout: 'app',
     title: 'Antrean resep',
+    usageCategory: 'task',
     validateSearch: searchSchema,
     component: PrescriptionsPage,
 });

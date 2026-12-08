@@ -20,6 +20,7 @@ export {
 // Total tagihan dengan rumus kasir, supaya module penjual menampilkan total yang sama dengan yang ditagih payBill.
 export { invoiceTotals } from './invoice/invoice.totals.ts';
 export { paymentOptions } from './invoice/invoice.service.ts';
+export { behaviorsSettledAs } from './payment-method/payment-method.behaviors.ts';
 import { clerkRoutes } from './clerk/clerk.routes.ts';
 import { creditMemoRoutes } from './credit-memo/credit-memo.routes.ts';
 import { invoiceRoutes } from './invoice/invoice.routes.ts';
@@ -40,6 +41,7 @@ export {
     automaticCancelReason,
     chargeLockedMessage,
     closedClerkMessage,
+    documentPayment,
     lockChargeForChange,
     paidDocuments,
     patientTypeMessage,
@@ -52,6 +54,9 @@ export {
     unclerkedPaymentMessage,
 } from './credit-memo/credit-memo.service.ts';
 export { outstandingPaymentMessage } from './receivable-payment/receivable-payment.service.ts';
+// Dokumen cetak milik kasir, dirakit src/main.ts ke katalog laporan.
+export { paymentReceiptReport } from './payment/payment-receipt.report.ts';
+export { billingMcpTools } from './mcp/billing.mcp.ts';
 export {
     onBeforePayment,
     onPaymentHolds,

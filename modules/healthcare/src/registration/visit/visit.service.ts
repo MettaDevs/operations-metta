@@ -51,6 +51,7 @@ import {
     isVisitStatus,
     refusedTransition,
 } from './visit.statuses.ts';
+import { LabOrders } from '../../laboratory/order/lab-order.service.ts';
 import {
     publishVisitCancelled,
     publishVisitRegistered,
@@ -829,14 +830,14 @@ export class Visits {
                   z.object({
                       id: z.string(),
                       operating_unit_id: z.string(),
+                      kind: z.string(),
                       queue_mode: z.string(),
                       queue_prefix: z.string().nullable(),
                       document_code: z.string().nullable(),
                       cluster_ids: z.array(z.string()),
-                      kind: z.string(),
                   }),
-                  `select s.id, s.operating_unit_id, s.mode_antrean as queue_mode, s.awalan_antrean as queue_prefix,
-                          s.kode_no_bukti as document_code, ${sectionClustersSql} as cluster_ids, s.jenis as kind
+                  `select s.id, s.operating_unit_id, s.jenis as kind, s.mode_antrean as queue_mode, s.awalan_antrean as queue_prefix,
+                          s.kode_no_bukti as document_code, ${sectionClustersSql} as cluster_ids
                    from sim_m_section s where s.tenant_id = $1 and s.id = $2 and s.aktif and s.deleted_at is null`,
                   [this.workspace.tenantId, sectionId],
               )
@@ -1012,8 +1013,9 @@ export class Visits {
                 created_at: stamp,
                 updated_at: stamp,
             });
+            const destinationId = Bun.randomUUIDv7();
             await this.db.insert('sim_tr_registrasi_tujuan', {
-                id: Bun.randomUUIDv7(),
+                id: destinationId,
                 tenant_id: this.workspace.tenantId,
                 registrasi_id: id,
                 urutan: 1,
@@ -1028,6 +1030,26 @@ export class Visits {
                 created_at: stamp,
                 updated_at: stamp,
             });
+            if (section.kind === 'laboratorium') {
+                const labProcedureIds = input.lab_procedure_ids ?? [];
+                if (labProcedureIds.length === 0)
+                    validation({
+                        lab_procedure_ids:
+                            'Pilih minimal satu pemeriksaan laboratorium.',
+                    });
+                await new LabOrders(
+                    this.db,
+                    this.workspace,
+                ).createInTransaction({
+                    visitId: id,
+                    sectionId: section.id,
+                    source: 'registrasi',
+                    destinationId,
+                    procedureIds: labProcedureIds,
+                    clinicalNote: input.lab_clinical_note ?? null,
+                    requesterPractitionerId: schedule?.practitionerId ?? null,
+                });
+            }
             for (const condition of conditions)
                 await this.db.insert('sim_tr_registrasi_keadaan', {
                     id: Bun.randomUUIDv7(),

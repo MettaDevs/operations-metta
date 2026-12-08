@@ -31,8 +31,10 @@ import { toast } from 'sonner';
 import {
     api,
     ApiError,
+    type ErrorAction,
     errorText,
     FormErrorHeader,
+    PrintAction,
     type ApiBody,
 } from '../../../platform/shell/index.ts';
 import {
@@ -146,20 +148,24 @@ function useLoader<T>(
     );
 }
 
-// Lokasi stok biasa untuk peminta dan pemasok, lokasi transit hanya untuk barang dalam perjalanan.
 const locationsWhere =
-    (transit: boolean) =>
+    (transit: boolean, accessible: boolean) =>
     async (query: { q: string; cursor?: string }, signal: AbortSignal) => {
-        const { body } = await api.inventoryLocationList({ query }, { signal });
-        return {
-            items: body.data.filter(
-                (location: Location) => location.is_transit === transit,
-            ),
-            nextCursor: body.next_cursor,
-        };
+        const { body } = await api.inventoryLocationList(
+            {
+                query: {
+                    ...query,
+                    transit: transit ? 'true' : 'false',
+                    ...(accessible ? { accessible: 'true' } : {}),
+                },
+            },
+            { signal },
+        );
+        return { items: body.data, nextCursor: body.next_cursor };
     };
-const loadStockLocations = locationsWhere(false);
-const loadTransitLocations = locationsWhere(true);
+const loadRequestingLocations = locationsWhere(false, true);
+const loadSupplyingLocations = locationsWhere(false, false);
+const loadTransitLocations = locationsWhere(true, false);
 const loadItems = async (
     query: { q: string; cursor?: string },
     signal: AbortSignal,
@@ -226,6 +232,7 @@ function LocationLookup({
                               ...value,
                               operating_unit: { id: '', name: '' },
                               is_transit: false,
+                              restricted_to_employees: false,
                               picking_method: null,
                               transfer_mode: null,
                               version: 0,
@@ -377,6 +384,9 @@ export function TransferOrderCard({
     const [picking, setPicking] = useState<StoredLine | null>(null);
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState<Errors>({});
+    const [errorActions, setErrorActions] = useState<readonly ErrorAction[]>(
+        [],
+    );
     const [message, setMessage] = useState<string | null>(null);
     const [operation, setOperation] = useState('Amprah belum disimpan');
     const [viewing, setViewing] = useState<{
@@ -386,7 +396,8 @@ export function TransferOrderCard({
     } | null>(null);
     const postingDialog = useRef<HTMLDivElement>(null);
     const { confirm, confirmation } = useConfirmation();
-    const stockLocations = useLoader(loadStockLocations);
+    const requestingLocations = useLoader(loadRequestingLocations);
+    const supplyingLocations = useLoader(loadSupplyingLocations);
     const transitLocations = useLoader(loadTransitLocations);
     const itemLoader = useLoader(loadItems);
     const stored = new Map<string, StoredLine>(
@@ -455,12 +466,14 @@ export function TransferOrderCard({
 
     const failed = (caught: unknown, failure: string) => {
         setOperation(failure);
-        if (caught instanceof ApiError && caught.status === 422)
+        if (caught instanceof ApiError && caught.status === 422) {
             setErrors(caught.errors);
-        else setMessage(errorText(caught, failure + '.'));
+            setErrorActions(caught.actions);
+        } else setMessage(errorText(caught, failure + '.'));
     };
     const clear = () => {
         setErrors({});
+        setErrorActions([]);
         setMessage(null);
     };
     const run = async (work: () => Promise<void>) => {
@@ -927,9 +940,17 @@ export function TransferOrderCard({
                             onClick={() => void remove()}
                         />
                     )}
+                    {order && (
+                        <PrintAction
+                            report="core.transfer-order"
+                            recordId={order.id}
+                            label="Permintaan"
+                        />
+                    )}
                 </PageDialogToolbar>
                 <FormErrorHeader
                     errors={errors}
+                    errorActions={errorActions}
                     message={message}
                     operation={operation}
                 />
@@ -941,7 +962,7 @@ export function TransferOrderCard({
                                 field="to_location_id"
                                 error={error('to_location_id')}
                                 value={header.to_location}
-                                loader={stockLocations}
+                                loader={requestingLocations}
                                 required
                                 portalContainer={portalContainer}
                                 onPick={(to_location) =>
@@ -967,7 +988,7 @@ export function TransferOrderCard({
                                 field="from_location_id"
                                 error={error('from_location_id')}
                                 value={header.from_location}
-                                loader={stockLocations}
+                                loader={supplyingLocations}
                                 required
                                 portalContainer={portalContainer}
                                 onPick={(from_location) =>

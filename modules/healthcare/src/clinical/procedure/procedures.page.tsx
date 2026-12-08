@@ -73,7 +73,7 @@ function ProceduresPage(): ReactNode {
             });
             setOpen(body.data);
         } catch (caught) {
-            toast.error(errorText(caught, 'Tindakan belum bisa dibuka.'));
+            toast.error(errorText(caught, 'Jasa belum bisa dibuka.'));
         }
     };
     const loader = useCallback<ListLoader<Row>>(
@@ -107,12 +107,12 @@ function ProceduresPage(): ReactNode {
             <ListPageLayout
                 header={
                     <RecordActionBar
-                        title="Tindakan"
+                        title="Jasa"
                         search={{
                             value: search.q ?? '',
                             onValueChange: (q) => setSearch({ q }),
-                            label: 'Cari tindakan',
-                            placeholder: 'Cari kode atau nama tindakan...',
+                            label: 'Cari jasa',
+                            placeholder: 'Cari kode atau nama jasa...',
                         }}
                         filter={{
                             open: filtersOpen,
@@ -134,7 +134,6 @@ function ProceduresPage(): ReactNode {
                         <FilterPane
                             id={filterPanelId}
                             title="Filter"
-                            description="Hasil diperbarui otomatis saat filter diubah."
                             onClose={() => setFiltersOpen(false)}
                         >
                             <div className="p-4">
@@ -206,7 +205,7 @@ function ProceduresPage(): ReactNode {
                 }
                 footer={
                     <p className="p-3 text-sm text-muted-foreground">
-                        {list.items.length} tindakan dimuat
+                        {list.items.length} jasa dimuat
                     </p>
                 }
             >
@@ -227,8 +226,8 @@ function ProceduresPage(): ReactNode {
                     incremental={list}
                     emptyMessage={
                         permissions.create
-                            ? 'Belum ada tindakan yang cocok. Pilih Baru untuk menambahkan.'
-                            : 'Belum ada tindakan yang cocok.'
+                            ? 'Belum ada jasa yang cocok. Pilih Baru untuk menambahkan.'
+                            : 'Belum ada jasa yang cocok.'
                     }
                     columns={[
                         {
@@ -297,7 +296,7 @@ function ProceduresPage(): ReactNode {
                         if (!next) setOpen(null);
                     }}
                 >
-                    <PageDialogContent title="Tindakan">
+                    <PageDialogContent title="Jasa">
                         <ProcedureCard
                             key={
                                 open === 'new'
@@ -325,7 +324,7 @@ function ProceduresPage(): ReactNode {
 export const page = definePage({
     path: '/healthcare/clinical/procedures',
     layout: 'app',
-    title: 'Tindakan',
+    title: 'Jasa',
     validateSearch: searchSchema,
     component: ProceduresPage,
 });

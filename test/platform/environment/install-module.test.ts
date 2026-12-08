@@ -89,4 +89,114 @@ describe.skipIf(!process.env.DB_HOST)('installModule', () => {
         await installModule(settings, source, install);
         expect(await sequences()).toEqual([...companies].sort());
     }, 60_000);
+
+    // Keputusan pemilik produk 17 November 2026: ubah harga per baris di farmasi tidak dipegang role mana pun secara
+    // bawaan, termasuk role pemilik yang mendapat semua duty module lain saat module dipasang.
+    test('the owner role gets every module duty except one marked not for the owner', async () => {
+        const id = Bun.randomUUIDv7();
+        const slug = `uji-${id.slice(-12)}`;
+        await provisionEnvironment(
+            settings,
+            source,
+            provisionRequestSchema.parse({
+                environment: { kind: 'production', name: 'Produksi' },
+                database: null,
+                client: { id: Bun.randomUUIDv7(), legal_name: 'PT Uji', slug },
+                tenant: { id, name: 'Klinik Uji Duty Pemilik', slug },
+                admin: {
+                    id: Bun.randomUUIDv7(),
+                    name: 'Admin Uji',
+                    email: `admin-${id}@example.com`,
+                    password_hash: await Bun.password.hash(password, {
+                        algorithm: 'bcrypt',
+                        cost: 4,
+                    }),
+                },
+            }),
+        );
+        await installModule(settings, source, {
+            database: null,
+            tenant_id: id,
+            module_id: 'pharmacy',
+        });
+        const held = (
+            await runtime.unsafe<{ duty_code: string }[]>(
+                `select d.duty_code from security_role_duties d
+                 join roles r on r.id = d.role_id
+                 where r.tenant_id = $1 and r.is_owner and d.duty_code like 'pharmacy.%'`,
+                [id],
+            )
+        ).map((row) => row.duty_code);
+        expect(held).toContain('pharmacy.dispensing.manage');
+        expect(held).not.toContain('pharmacy.line-price.manage');
+    }, 60_000);
+
+    test('installModule installs built-in Core apps inventory and purchasing and grants their duties to the owner role', async () => {
+        const id = Bun.randomUUIDv7();
+        const slug = `uji-${id.slice(-12)}`;
+        await provisionEnvironment(
+            settings,
+            source,
+            provisionRequestSchema.parse({
+                environment: { kind: 'production', name: 'Produksi' },
+                database: null,
+                client: { id: Bun.randomUUIDv7(), legal_name: 'PT Uji', slug },
+                tenant: { id, name: 'Klinik Uji App Core', slug },
+                admin: {
+                    id: Bun.randomUUIDv7(),
+                    name: 'Admin Uji',
+                    email: `admin-${id}@example.com`,
+                    password_hash: await Bun.password.hash(password, {
+                        algorithm: 'bcrypt',
+                        cost: 4,
+                    }),
+                },
+            }),
+        );
+        const ownerDuties = async () =>
+            (
+                await runtime.unsafe<{ duty_code: string }[]>(
+                    `select d.duty_code from security_role_duties d
+                     join roles r on r.id = d.role_id
+                     where r.tenant_id = $1 and r.is_owner`,
+                    [id],
+                )
+            ).map((row) => row.duty_code);
+
+        const initialDuties = await ownerDuties();
+        expect(initialDuties).toContain('core.vendor.manage');
+        expect(initialDuties).toContain('core.inventory-item.manage');
+        expect(initialDuties).toContain('core.inventory-setup.manage');
+        expect(initialDuties).not.toContain('core.inventory-transfer.manage');
+        expect(initialDuties).not.toContain('core.purchase-order.manage');
+
+        for (const moduleId of ['inventory', 'purchasing']) {
+            await installModule(settings, source, {
+                database: null,
+                tenant_id: id,
+                module_id: moduleId,
+            });
+            await installModule(settings, source, {
+                database: null,
+                tenant_id: id,
+                module_id: moduleId,
+            });
+        }
+
+        const duties = await ownerDuties();
+        expect(duties).toContain('core.inventory-transfer.manage');
+        expect(duties).toContain('core.inventory-adjustment.manage');
+        expect(duties).toContain('core.purchase-order.manage');
+        expect(duties).toContain('core.purchase-invoice.manage');
+
+        const installed = (
+            await runtime.unsafe<{ module_id: string }[]>(
+                `select module_id from core_module_installations
+                 where tenant_id = $1 and status = 'installed'
+                 order by module_id`,
+                [id],
+            )
+        ).map((row) => row.module_id);
+        expect(installed).toEqual(['inventory', 'purchasing']);
+    }, 60_000);
 });

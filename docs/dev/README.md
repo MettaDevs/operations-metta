@@ -27,6 +27,7 @@ Nomor berkas dipertahankan dari CoreERP supaya mudah dicocokkan. Nomor yang tida
 | [05-customization-and-addons.md](05-customization-and-addons.md) | Urutan jawaban untuk kebutuhan khusus pelanggan tanpa fork |
 | [08-query-scopes-and-schema.md](08-query-scopes-and-schema.md) | Query per scope tenant, legal entity, dan organisasi; indeks unik parsial |
 | [18-module-discovery-and-decision-gate.md](18-module-discovery-and-decision-gate.md) | Gate keputusan sebelum membuat module, master, transaksi, workflow, nomor, atau integrasi |
+| [38-multi-bahasa.md](38-multi-bahasa.md) | Rancangan multi bahasa untuk layar, dokumen, dan data master; belum ada kodenya |
 
 ### Identity, akses, dan sesi
 
@@ -51,7 +52,7 @@ Nomor berkas dipertahankan dari CoreERP supaya mudah dicocokkan. Nomor yang tida
 | Dokumen | Isi |
 | --- | --- |
 | [21-visual-workflow-engine.md](21-visual-workflow-engine.md) | Engine alur dan inbox persetujuan |
-| [23-document-rendering.md](23-document-rendering.md) | Dokumen cetak dan laporan lewat mesin template |
+| [23-document-rendering.md](23-document-rendering.md) | Mesin cetak Core: dataset, layout Word per legal entity, kop surat, PDF lewat Gotenberg, dan kontrak laporan tabel |
 | [35-analitik.md](35-analitik.md) | Engine analitik |
 
 ### Module, integrasi, dan pengujian
@@ -68,6 +69,7 @@ Nomor berkas dipertahankan dari CoreERP supaya mudah dicocokkan. Nomor yang tida
 | [25-standar-penjaga-dan-pengujian.md](25-standar-penjaga-dan-pengujian.md) | Syarat sebuah penjaga batas boleh dipercaya |
 | [28-pelaporan-kesalahan.md](28-pelaporan-kesalahan.md) | Pelaporan kesalahan ke Sentry |
 | [40-aksi-pada-penolakan.md](40-aksi-pada-penolakan.md) | Tombol yang membuka record penyebab penolakan, pola ErrorInfo BC |
+| [41-pembelian.md](41-pembelian.md) | Permintaan pembelian, purchase order, dan penerimaan dari order mengikuti Business Central |
 | [33-muatan-halaman-dan-paginasi.md](33-muatan-halaman-dan-paginasi.md) | Muatan halaman SPA: paginasi di server dan bentuk data yang dikirim |
 | [34-feed-posting-finance.md](34-feed-posting-finance.md) | Feed posting finance |
 

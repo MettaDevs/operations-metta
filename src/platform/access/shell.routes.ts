@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { base, ok } from '../http/index.ts';
+import { coreTranslator, resolveUserLocale } from '../i18n/index.ts';
 import {
     coreAreas,
+    entitledCoreApps,
     navigationGroupSchema,
     satusehatArea,
     visibleNavigation,
@@ -94,15 +96,51 @@ export function shellRoutes() {
                           [shell.membership.tenant_id],
                       )
                     : [];
+                const locale = await resolveUserLocale(context.db, {
+                    userLanguage: shell.user.language,
+                    preferenceLanguage: shell.user.preferences.language,
+                    preferenceFormatRegion:
+                        shell.user.preferences.format_region,
+                    legalEntityId: shell.legalEntity?.id ?? null,
+                });
+                const t = coreTranslator(locale.language);
+                const navigation = visibleNavigation(
+                    [
+                        ...coreAreas.filter(
+                            (area) =>
+                                area !== satusehatArea ||
+                                usable.has('healthcare'),
+                        ),
+                        ...entitledCoreApps
+                            .map((app) => app.area)
+                            .filter((area) => usable.has(area.id)),
+                        ...moduleAreas.filter((area) => usable.has(area.id)),
+                    ],
+                    shell.permissions,
+                ).map((area) => ({
+                    ...area,
+                    label: t(area.label),
+                    groups: area.groups.map((group) => ({
+                        ...group,
+                        label: t(group.label),
+                        items: group.items.map((item) => ({
+                            ...item,
+                            label: t(item.label),
+                            section: item.section ? t(item.section) : null,
+                        })),
+                    })),
+                }));
                 return ok({
                     auth: {
                         user: {
                             id: shell.user.id,
                             name: shell.user.name,
                             email: shell.user.email,
+                            preferences: shell.user.preferences,
                         },
                         membership: shell.membership,
                     },
+                    locale,
                     workspace: {
                         memberships: shell.memberships,
                         active_legal_entity: shell.legalEntity
@@ -114,20 +152,11 @@ export function shellRoutes() {
                         legal_entities: shell.legalEntities.map(organization),
                         org_units: shell.orgUnits.map(organization),
                     },
-                    navigation: visibleNavigation(
-                        [
-                            ...coreAreas.filter(
-                                (area) =>
-                                    area !== satusehatArea ||
-                                    usable.has('healthcare'),
-                            ),
-                            ...moduleAreas.filter((area) =>
-                                usable.has(area.id),
-                            ),
-                        ],
-                        shell.permissions,
-                    ),
-                    uninstalled_apps: uninstalledApps,
+                    navigation,
+                    uninstalled_apps: uninstalledApps.map((app) => ({
+                        ...app,
+                        label: t(app.label),
+                    })),
                     environment: context.session.environment
                         ? {
                               kind: context.session.environment.kind,

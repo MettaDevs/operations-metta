@@ -4,6 +4,7 @@ export const sectionKinds = {
     rawat_jalan: 'Rawat jalan',
     gawat_darurat: 'Gawat darurat',
     rawat_inap: 'Rawat inap',
+    laboratorium: 'Laboratorium',
     penunjang: 'Penunjang',
     farmasi: 'Farmasi',
     kasir: 'Kasir',

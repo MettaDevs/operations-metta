@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { listParametersSchema } from '@core/platform/http/index.ts';
 import {
+    abort,
     base,
     ok,
     recordInput,
@@ -22,7 +23,6 @@ import { Patients } from './patient.service.ts';
 import {
     findPatientsInSatusehat,
     patientCandidateLink,
-    patientSatusehatRecordParams,
 } from './patient.satusehat.ts';
 
 type Input = z.input<typeof patientInputSchema>;
@@ -32,8 +32,41 @@ const candidateInput = z.object({
 const createCandidateInput = candidateInput.partial();
 type CreateInput = Input & z.input<typeof createCandidateInput>;
 
-async function patients(context: Context, body?: unknown) {
-    return new Patients(context.db, await moduleWorkspace(context, body));
+async function openPatients(context: Context, body?: unknown) {
+    const workspace = await moduleWorkspace(context, body);
+    return {
+        workspace,
+        service: new Patients(context.db, workspace),
+    };
+}
+
+function withPatientToken<T extends { id: string }>(
+    context: Context,
+    tenantId: string,
+    row: T,
+): T & { url_token: string } {
+    return {
+        ...row,
+        url_token: context.urlToken.encode({
+            tenantId,
+            resource: 'patient',
+            id: row.id,
+        }),
+    };
+}
+
+function resolvePatientId(
+    context: Context,
+    tenantId: string,
+    rawId: string,
+): string {
+    if (!rawId.startsWith('ps_')) return rawId;
+    const decoded = context.urlToken.decode(rawId, {
+        tenantId,
+        resource: 'patient',
+    });
+    if (!decoded) abort(404, 'Not Found');
+    return decoded;
 }
 
 // Master pasien: daftar dan pencarian, data form, detail, daftar baru, ubah, dan hapus.
@@ -49,16 +82,21 @@ export function patientRoutes() {
     return {
         healthcarePatientList: route('GET')
             .input(typedQuery<z.input<typeof patientListQuerySchema>>())
-            .handler(async ({ context }) =>
-                ok(
-                    await (
-                        await patients(context)
-                    ).list(new URL(context.request.url).searchParams),
-                ),
-            ),
+            .handler(async ({ context }) => {
+                const { workspace, service } = await openPatients(context);
+                const listed = await service.list(
+                    new URL(context.request.url).searchParams,
+                );
+                return ok({
+                    ...listed,
+                    data: listed.data.map((row) =>
+                        withPatientToken(context, workspace.tenantId, row),
+                    ),
+                });
+            }),
         healthcarePatientMetadata: route('GET', '/metadata').handler(
             async ({ context }) =>
-                ok(await (await patients(context)).metadata()),
+                ok(await (await openPatients(context)).service.metadata()),
         ),
         healthcarePatientOccupations: base
             .route({
@@ -71,15 +109,31 @@ export function patientRoutes() {
             .handler(async ({ context }) =>
                 ok(
                     await (
-                        await patients(context)
-                    ).occupations(new URL(context.request.url).searchParams),
+                        await openPatients(context)
+                    ).service.occupations(
+                        new URL(context.request.url).searchParams,
+                    ),
                 ),
             ),
         healthcarePatientShow: route('GET', '/{id}')
             .input(recordInput)
-            .handler(async ({ context, input }) =>
-                ok(await (await patients(context)).show(input.params.id)),
-            ),
+            .handler(async ({ context, input }) => {
+                const { workspace, service } = await openPatients(context);
+                const shown = await service.show(
+                    resolvePatientId(
+                        context,
+                        workspace.tenantId,
+                        input.params.id,
+                    ),
+                );
+                return ok({
+                    data: withPatientToken(
+                        context,
+                        workspace.tenantId,
+                        shown.data,
+                    ),
+                });
+            }),
         healthcarePatientSatusehatSearch: route('POST', '/satusehat/search')
             .input(typedBody<z.input<typeof patientSearchInputSchema>>())
             .handler(async ({ context, input }) => {
@@ -95,11 +149,14 @@ export function patientRoutes() {
         healthcarePatientSatusehatLink: route('POST', '/{id}/satusehat')
             .input(
                 z
-                    .object({ params: patientSatusehatRecordParams })
+                    .object({ params: z.object({ id: z.string() }) })
                     .extend(typedBody<z.input<typeof candidateInput>>().shape),
             )
             .handler(async ({ context, input }) => {
-                const workspace = await moduleWorkspace(context, input.body);
+                const { workspace, service } = await openPatients(
+                    context,
+                    input.body,
+                );
                 workspace.guard('patient', 'update');
                 const checked = candidateInput.safeParse(input.body);
                 if (!checked.success)
@@ -108,8 +165,12 @@ export function patientRoutes() {
                             'Cari dan pilih pasien SATUSEHAT kembali.',
                     });
                 return ok(
-                    await new Patients(context.db, workspace).linkSatusehat(
-                        input.params.id,
+                    await service.linkSatusehat(
+                        resolvePatientId(
+                            context,
+                            workspace.tenantId,
+                            input.params.id,
+                        ),
                         patientCandidateLink(
                             context,
                             workspace,
@@ -121,7 +182,10 @@ export function patientRoutes() {
         healthcarePatientCreate: route('POST')
             .input(typedBody<CreateInput>())
             .handler(async ({ context, input }) => {
-                const workspace = await moduleWorkspace(context, input.body);
+                const { workspace, service } = await openPatients(
+                    context,
+                    input.body,
+                );
                 workspace.guard('patient', 'create');
                 const checked = createCandidateInput.safeParse(input.body);
                 if (!checked.success)
@@ -130,13 +194,24 @@ export function patientRoutes() {
                             'Cari dan pilih pasien SATUSEHAT kembali.',
                     });
                 const token = checked.data.satusehat_candidate;
-                return new Patients(context.db, workspace).create(
+                const created = await service.create(
                     context.request,
                     input.body,
                     token
                         ? patientCandidateLink(context, workspace, token)
                         : undefined,
                 );
+                return {
+                    ...created,
+                    body: {
+                        ...created.body,
+                        data: withPatientToken(
+                            context,
+                            workspace.tenantId,
+                            created.body.data,
+                        ),
+                    },
+                };
             }),
         healthcarePatientUpdate: route('PATCH', '/{id}')
             .input(
@@ -145,13 +220,32 @@ export function patientRoutes() {
                     body: z.custom<Input>(),
                 }),
             )
-            .handler(async ({ context, input }) =>
-                (await patients(context, input.body)).update(
-                    context.request,
-                    input.params.id,
+            .handler(async ({ context, input }) => {
+                const { workspace, service } = await openPatients(
+                    context,
                     input.body,
-                ),
-            ),
+                );
+                const updated = await service.update(
+                    context.request,
+                    resolvePatientId(
+                        context,
+                        workspace.tenantId,
+                        input.params.id,
+                    ),
+                    input.body,
+                );
+                return {
+                    ...updated,
+                    body: {
+                        ...updated.body,
+                        data: withPatientToken(
+                            context,
+                            workspace.tenantId,
+                            updated.body.data,
+                        ),
+                    },
+                };
+            }),
         healthcarePatientDelete: route('DELETE', '/{id}')
             .input(
                 z.object({
@@ -159,12 +253,20 @@ export function patientRoutes() {
                     body: z.custom<{ version: number }>(),
                 }),
             )
-            .handler(async ({ context, input }) =>
-                (await patients(context, input.body)).destroy(
-                    context.request,
-                    input.params.id,
+            .handler(async ({ context, input }) => {
+                const { workspace, service } = await openPatients(
+                    context,
                     input.body,
-                ),
-            ),
+                );
+                return service.destroy(
+                    context.request,
+                    resolvePatientId(
+                        context,
+                        workspace.tenantId,
+                        input.params.id,
+                    ),
+                    input.body,
+                );
+            }),
     };
 }

@@ -35,6 +35,7 @@ import { z } from 'zod';
 import {
     api,
     definePage,
+    PrintAction,
     type ApiBody,
 } from '../../../platform/shell/index.ts';
 import {
@@ -50,6 +51,7 @@ import {
     type LookupRequest,
     type Reference,
 } from '@operations-metta/ui/master-lookup';
+import { movementLabel } from './movement.ts';
 
 // Kartu stok (Item Ledger Entries di BC): gerak stok satu barang dalam satu periode, langsung dari kartu gudang.
 
@@ -69,7 +71,7 @@ const kindLabels: Record<EntryKind, string> = {
 const isKind = (value: unknown): value is EntryKind =>
     typeof value === 'string' && Object.hasOwn(kindLabels, value);
 
-const route = getRouteApi('/_app/sysadmin/inventory/item-ledger-entries');
+const route = getRouteApi('/_app/inventory/item-ledger-entries');
 const ALL = 'all';
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const searchSchema = z.object({
@@ -108,7 +110,7 @@ function DocumentNumber({ document }: { document: Entry['document'] }) {
     if (document.number && document.type === 'penyesuaian')
         return (
             <Link
-                to="/sysadmin/inventory/adjustments"
+                to="/inventory/adjustments"
                 search={{ document: document.id }}
                 className={className}
             >
@@ -118,7 +120,7 @@ function DocumentNumber({ document }: { document: Entry['document'] }) {
     if (document.number && document.type === 'opname')
         return (
             <Link
-                to="/sysadmin/inventory/stock-counts"
+                to="/inventory/stock-counts"
                 search={{ document: document.id }}
                 className={className}
             >
@@ -339,7 +341,14 @@ function ItemLedgerEntriesPage(): ReactNode {
             width: 260,
             cell: (entry) => (
                 <span className="flex min-w-0 items-center gap-2">
-                    <DataTableText>{kindLabels[entry.kind]}</DataTableText>
+                    <DataTableText>
+                        {movementLabel({
+                            kind: entry.kind,
+                            sourceType: entry.document.type,
+                            inbound: !entry.quantity.startsWith('-'),
+                            reversal: entry.reversed_entry_id !== null,
+                        })}
+                    </DataTableText>
                     {entry.reversed_entry_id && (
                         <Badge variant="outline">Pembalik</Badge>
                     )}
@@ -494,14 +503,26 @@ function ItemLedgerEntriesPage(): ReactNode {
                             active: filtered,
                             controls: filterPanelId,
                         }}
-                    />
+                    >
+                        {item && locationId && (
+                            <PrintAction
+                                report="core.stock-card"
+                                recordId={item.id}
+                                parameters={{
+                                    location_id: locationId,
+                                    from,
+                                    to,
+                                }}
+                                label="Kartu stok"
+                            />
+                        )}
+                    </RecordActionBar>
                 }
                 filterPanel={
                     filtersOpen ? (
                         <FilterPane
                             id={filterPanelId}
                             title="Filter"
-                            description="Hasil diperbarui otomatis saat filter diubah."
                             onClose={() => setFiltersOpen(false)}
                         >
                             <div className="p-4">
@@ -522,6 +543,7 @@ function ItemLedgerEntriesPage(): ReactNode {
                                         onCreate={() => setCreating('item')}
                                     />
                                     <LocationLookup
+                                        accessible
                                         label="Lokasi"
                                         field="location"
                                         value={location}
@@ -699,9 +721,11 @@ function ItemLedgerEntriesPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/item-ledger-entries',
+    path: '/inventory/item-ledger-entries',
+    previousPaths: ['/sysadmin/inventory/item-ledger-entries'],
     layout: 'app',
     title: 'Kartu stok',
+    usageCategory: 'report',
     validateSearch: searchSchema,
     component: ItemLedgerEntriesPage,
 });

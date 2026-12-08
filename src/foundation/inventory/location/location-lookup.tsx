@@ -18,8 +18,12 @@ export type OperatingUnit = OperatingUnitRow & { code: string };
 // transit, yang hanya dipakai mutasi.
 export function LocationLookup({
     transit,
+    accessible,
     ...props
-}: MasterLookupProps<Location> & { transit?: boolean }): ReactNode {
+}: MasterLookupProps<Location> & {
+    transit?: boolean;
+    accessible?: boolean;
+}): ReactNode {
     const load = useCallback(
         async ({ query, cursor, signal }: LookupRequest) => {
             const { body } = await api.inventoryLocationList(
@@ -29,6 +33,7 @@ export function LocationLookup({
                         ...(transit === undefined
                             ? {}
                             : { transit: transit ? 'true' : 'false' }),
+                        ...(accessible ? { accessible: 'true' } : {}),
                         ...(cursor ? { cursor } : {}),
                     },
                 },
@@ -40,7 +45,7 @@ export function LocationLookup({
                 canCreate: body.can_manage,
             };
         },
-        [transit],
+        [transit, accessible],
     );
     return (
         <MasterLookup

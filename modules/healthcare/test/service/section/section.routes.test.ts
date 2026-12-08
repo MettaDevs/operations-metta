@@ -22,6 +22,7 @@ type Section = {
     bpjs_clinic_code: string | null;
     queue_mode: string;
     queue_prefix: string | null;
+    uses_room: boolean;
     rooms: Room[];
     is_active: boolean;
     version: number;
@@ -349,8 +350,8 @@ describe.skipIf(!process.env.DB_HOST)('section master', () => {
     test('a new section shares one queue across its rooms unless told otherwise', async () => {
         const section = await created({
             operating_unit_id: induk,
-            code: 'LAB',
-            name: 'Laboratorium',
+            code: 'RAD',
+            name: 'Radiologi',
             kind: 'penunjang',
         });
         expect(section.queue_mode).toBe('bersama');
@@ -359,17 +360,17 @@ describe.skipIf(!process.env.DB_HOST)('section master', () => {
         const scheduled = await json<{ data: Section }>(
             await admin.patch(`${api}/${section.id}`, {
                 operating_unit_id: induk,
-                code: 'LAB',
-                name: 'Laboratorium',
+                code: 'RAD',
+                name: 'Radiologi',
                 kind: 'penunjang',
                 queue_mode: 'per_jadwal',
-                queue_prefix: 'L',
+                queue_prefix: 'R',
                 version: section.version,
             }),
             200,
         );
         expect(scheduled.data.queue_mode).toBe('per_jadwal');
-        expect(scheduled.data.queue_prefix).toBe('L');
+        expect(scheduled.data.queue_prefix).toBe('R');
         const refused = await admin.patch(`${api}/${section.id}`, {
             operating_unit_id: induk,
             code: 'LAB',
@@ -647,5 +648,66 @@ describe.skipIf(!process.env.DB_HOST)('section master', () => {
         const stranger = await member(tenantId, ['core.organization.inquire']);
         expect((await stranger.get(api)).status).toBe(403);
         expect((await stranger.get(`${api}/metadata`)).status).toBe(403);
+    }, 30_000);
+
+    test('sections without rooms accept empty rooms and clear existing rooms when toggled off', async () => {
+        const room = (
+            await json<{ data: Room }>(
+                await admin.post('/api/modules/healthcare/v1/rooms', {
+                    operating_unit_id: induk,
+                    code: 'RNR',
+                    name: 'Ruang Sementara',
+                }),
+                201,
+            )
+        ).data;
+        const created = (
+            await json<{ data: Section }>(
+                await admin.post(api, {
+                    operating_unit_id: induk,
+                    code: 'PUSK',
+                    name: 'Poli Tanpa Ruangan',
+                    kind: 'rawat_jalan',
+                    uses_room: false,
+                    room_ids: [room.id],
+                }),
+                201,
+            )
+        ).data;
+        expect(created.uses_room).toBe(false);
+        expect(created.rooms).toEqual([]);
+
+        const turnedOn = (
+            await json<{ data: Section }>(
+                await admin.patch(`${api}/${created.id}`, {
+                    operating_unit_id: induk,
+                    code: 'PUSK',
+                    name: 'Poli Tanpa Ruangan',
+                    kind: 'rawat_jalan',
+                    uses_room: true,
+                    room_ids: [room.id],
+                    version: created.version,
+                }),
+                200,
+            )
+        ).data;
+        expect(turnedOn.uses_room).toBe(true);
+        expect(turnedOn.rooms.map((item) => item.id)).toEqual([room.id]);
+
+        const turnedOff = (
+            await json<{ data: Section }>(
+                await admin.patch(`${api}/${created.id}`, {
+                    operating_unit_id: induk,
+                    code: 'PUSK',
+                    name: 'Poli Tanpa Ruangan',
+                    kind: 'rawat_jalan',
+                    uses_room: false,
+                    version: turnedOn.version,
+                }),
+                200,
+            )
+        ).data;
+        expect(turnedOff.uses_room).toBe(false);
+        expect(turnedOff.rooms).toEqual([]);
     }, 30_000);
 });

@@ -1,13 +1,11 @@
 import { ActionButton } from '@operations-metta/ui/action-button';
 import { Button } from '@operations-metta/ui/button';
 import { DataTableText } from '@operations-metta/ui/data-table';
-import type { DataTableColumn } from '@operations-metta/ui/data-table';
 import { DatePicker, displayDate } from '@operations-metta/ui/date-picker';
 import { DocumentLines } from '@operations-metta/ui/document-lines';
 import { Field, FieldLabel } from '@operations-metta/ui/field';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
 import { InlineLookup } from '@operations-metta/ui/inline-lookup';
-import type { LookupLoader } from '@operations-metta/ui/inline-lookup';
 import {
     displayAmount,
     displayNumber,
@@ -22,37 +20,50 @@ import {
 } from '@operations-metta/ui/page-dialog';
 import { Switch } from '@operations-metta/ui/switch';
 import { useConfirmation } from '@operations-metta/ui/use-confirmation';
-import { BookCheck, Undo2 } from 'lucide-react';
-import { useCallback, useId, useRef, useState } from 'react';
+import { BookCheck, PackageMinus, Undo2 } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { toast } from 'sonner';
 import {
     api,
     ApiError,
+    type ErrorAction,
     errorText,
     FormErrorHeader,
+    PrintAction,
     type ApiBody,
 } from '../../../platform/shell/index.ts';
-import { Decimal } from '../../../platform/money/index.ts';
+import {
+    PurchaseReturnCard,
+    PurchaseReturnsSection,
+    useCanReturnToVendor,
+} from '../purchase-return/purchase-returns.tsx';
+import {
+    itemColumns,
+    label,
+    loadItems,
+    loadLocations,
+    loadVendors,
+    nextKey,
+    today,
+    UnitLookup,
+    unitText,
+    useLoader,
+    type ItemChoice,
+    type Reference,
+    type UnitChoice,
+} from '../purchase-lines.tsx';
+import { documentTotals, lineAmount } from '../purchase-line.amounts.ts';
 import { VendorCard, type Vendor } from '../vendor/vendor-card.tsx';
+import type { AmountDecimals } from '../../currency/index.ts';
 
 export type Receipt = ApiBody<'purchasingReceiptShow'>['data'];
 export type ReceiptPermissions =
     ApiBody<'purchasingReceiptList'>['permissions'];
 type Location = ApiBody<'inventoryLocationList'>['data'][number];
-type Item = ApiBody<'inventoryItemList'>['data'][number];
-type ItemUnit = ApiBody<'inventoryItemUnitList'>['data'][number];
 type CodeEntry = ApiBody<'inventoryFundingSourceList'>['data'][number];
 type Errors = Record<string, string[]>;
 
-type Reference = { id: string; code: string; name: string };
-type UnitChoice = Reference & { quantity_per_unit: string };
-type ItemChoice = Reference & {
-    base_unit: Reference;
-    purchase_unit: UnitChoice;
-    batch_required: boolean;
-    expiry_required: boolean;
-};
 type Line = {
     key: string;
     id: string | null;
@@ -67,6 +78,8 @@ type Line = {
     funding_source: Reference | null;
     procurement_program: Reference | null;
     budget_year: string;
+    order_line_id: string | null;
+    order_outstanding: string | null;
 };
 type Header = {
     vendor: { id: string; number: string; name: string } | null;
@@ -82,12 +95,6 @@ const statusLabels: Record<Receipt['status'], string> = {
     diposting: 'Diposting',
     dibatalkan: 'Dibatalkan',
 };
-const label = (entry: { code: string; name: string }) =>
-    `${entry.code} - ${entry.name}`;
-const today = () => new Date().toLocaleDateString('sv-SE');
-let keys = 0;
-const nextKey = () => `baris-${++keys}`;
-
 function headerOf(receipt: Receipt | null): Header {
     return {
         vendor: receipt?.vendor ?? null,
@@ -125,108 +132,11 @@ function linesOf(receipt: Receipt | null): Line[] {
         funding_source: line.funding_source,
         procurement_program: line.procurement_program,
         budget_year: line.budget_year === null ? '' : String(line.budget_year),
+        order_line_id: line.order_line_id,
+        order_outstanding: line.order_outstanding,
     }));
 }
 
-const hundred = Decimal.of('100');
-const hundredth = Decimal.of('0.01');
-const decimalOf = (text: string) => {
-    try {
-        return Decimal.of(text.trim() || '0');
-    } catch {
-        return null;
-    }
-};
-
-// Nilai baris untuk tampilan: jumlah x harga satuan x (100 - diskon) / 100, desimal tepat seperti hitungan server. Isian
-// yang belum berupa angka dihitung 0.
-function amountOf(line: Line): Decimal {
-    const quantity = decimalOf(line.quantity);
-    const cost = decimalOf(line.unit_cost);
-    const discount = decimalOf(line.discount_percent);
-    return quantity && cost && discount
-        ? quantity
-              .multipliedBy(cost)
-              .multipliedBy(hundred.minus(discount))
-              .multipliedBy(hundredth)
-        : Decimal.of('0');
-}
-
-// Subtotal dan PPN dokumen dihitung seperti server: nilai baris dibulatkan ke presisi jumlah, lalu PPN = jumlah nilai
-// baris x PPN % / 100, dibulatkan sekali. PPN % yang belum berupa angka dihitung 0.
-function totalsOf(lines: Line[], decimals: number) {
-    let subtotal = Decimal.of('0');
-    let vat = Decimal.of('0');
-    for (const line of lines) {
-        const amount = amountOf(line).rounded(decimals);
-        subtotal = subtotal.plus(amount);
-        const percent = decimalOf(line.vat_percent);
-        if (percent)
-            vat = vat.plus(
-                amount.multipliedBy(percent).multipliedBy(hundredth),
-            );
-    }
-    return { subtotal, vat: vat.rounded(decimals) };
-}
-
-function useLoader<T>(
-    fetch: (
-        query: { q: string; cursor?: string },
-        signal: AbortSignal,
-    ) => Promise<{ items: T[]; nextCursor: string | null }>,
-): LookupLoader<T> {
-    return useCallback<LookupLoader<T>>(
-        ({ query, cursor, signal }) =>
-            fetch({ q: query, ...(cursor ? { cursor } : {}) }, signal),
-        [fetch],
-    );
-}
-
-const loadVendors = async (
-    query: { q: string; cursor?: string },
-    signal: AbortSignal,
-) => {
-    const { body } = await api.purchasingVendorList(
-        { query: { ...query, status: 'active' } },
-        { signal },
-    );
-    return { items: body.data, nextCursor: body.next_cursor };
-};
-const loadLocations = async (
-    query: { q: string; cursor?: string },
-    signal: AbortSignal,
-) => {
-    const { body } = await api.inventoryLocationList({ query }, { signal });
-    return { items: body.data, nextCursor: body.next_cursor };
-};
-const loadItems = async (
-    query: { q: string; cursor?: string },
-    signal: AbortSignal,
-) => {
-    const { body } = await api.inventoryItemList({ query }, { signal });
-    return {
-        items: body.data.map((item: Item): ItemChoice => ({
-            id: item.id,
-            code: item.code,
-            name: item.name,
-            base_unit: item.base_unit,
-            purchase_unit: item.purchase_unit,
-            batch_required: item.batch_required,
-            expiry_required: item.expiry_required,
-        })),
-        nextCursor: body.next_cursor,
-    };
-};
-const itemColumns: DataTableColumn<ItemChoice>[] = [
-    { id: 'code', header: 'Kode', width: 110, cell: (item) => item.code },
-    { id: 'name', header: 'Nama', width: 260, cell: (item) => item.name },
-    {
-        id: 'base_unit',
-        header: 'Satuan dasar',
-        width: 110,
-        cell: (item) => item.base_unit.code,
-    },
-];
 const loadFundingSources = async (
     query: { q: string; cursor?: string },
     signal: AbortSignal,
@@ -263,83 +173,6 @@ const codeColumns = [
     },
 ];
 
-// Satuan baris hanya dari satuan barangnya: satuan dasar dan satuan kemasannya.
-function UnitLookup({
-    itemId,
-    value,
-    error,
-    field,
-    onPick,
-}: {
-    itemId: string;
-    value: UnitChoice | null;
-    error: string | undefined;
-    field: string;
-    onPick: (unit: UnitChoice) => void;
-}): ReactNode {
-    const load = useCallback<LookupLoader<UnitChoice>>(
-        async ({ query, cursor, signal }) => {
-            const { body } = await api.inventoryItemUnitList(
-                {
-                    query: {
-                        item_id: itemId,
-                        q: query,
-                        ...(cursor ? { cursor } : {}),
-                    },
-                },
-                { signal },
-            );
-            return {
-                items: body.data.map((unit: ItemUnit): UnitChoice => ({
-                    id: unit.id,
-                    code: unit.code,
-                    name: unit.name,
-                    quantity_per_unit: unit.quantity_per_unit,
-                })),
-                nextCursor: body.next_cursor,
-            };
-        },
-        [itemId],
-    );
-    return (
-        <FormControl error={error} data-error-field={field}>
-            <InlineLookup<UnitChoice>
-                label="Satuan"
-                required
-                loadItems={load}
-                value={value}
-                displayValue={value?.code ?? ''}
-                onValueChange={onPick}
-                getItemValue={(unit) => unit.id}
-                getItemLabel={(unit) => unit.code}
-                emptyMessage="Satuan tidak ditemukan. Tambahkan satuan kemasan di Satuan barang."
-                showDetails={false}
-                columns={[
-                    {
-                        id: 'code',
-                        header: 'Satuan',
-                        width: 90,
-                        cell: (unit) => unit.code,
-                    },
-                    {
-                        id: 'name',
-                        header: 'Nama',
-                        width: 160,
-                        cell: (unit) => unit.name,
-                    },
-                    {
-                        id: 'quantity_per_unit',
-                        header: 'Isi',
-                        width: 80,
-                        align: 'right',
-                        cell: (unit) => unit.quantity_per_unit,
-                    },
-                ]}
-            />
-        </FormControl>
-    );
-}
-
 // Dokumen penerimaan barang dari vendor: kepala dokumen lalu baris barang, seperti Purchase Order BC yang langsung
 // diterima. Draf disimpan dengan Simpan; Posting menyimpan perubahan yang tertunda lebih dulu, lalu memposting.
 export function ReceiptCard({
@@ -352,7 +185,7 @@ export function ReceiptCard({
 }: {
     receipt: Receipt | null;
     permissions: ReceiptPermissions;
-    amountDecimals: number;
+    amountDecimals: AmountDecimals;
     portalContainer: RefObject<HTMLElement | null>;
     onSaved: (receipt: Receipt) => void;
     onClose: () => void;
@@ -366,10 +199,17 @@ export function ReceiptCard({
     const [selected, setSelected] = useState<string[]>([]);
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState<Errors>({});
+    const [errorActions, setErrorActions] = useState<readonly ErrorAction[]>(
+        [],
+    );
     const [message, setMessage] = useState<string | null>(null);
     const [operation, setOperation] = useState('Penerimaan belum disimpan');
     const [creatingVendor, setCreatingVendor] = useState(false);
     const vendorDialog = useRef<HTMLDivElement>(null);
+    const posted = receipt?.status === 'diposting';
+    const canReturn = useCanReturnToVendor(receipt?.id ?? '', posted);
+    const [returning, setReturning] = useState(false);
+    const returnDialog = useRef<HTMLDivElement>(null);
     const { confirm, confirmation } = useConfirmation();
     const vendorLoader = useLoader(loadVendors);
     const locationLoader = useLoader(loadLocations);
@@ -401,7 +241,7 @@ export function ReceiptCard({
     const showExpiry = lines.some(
         (line) => line.item?.expiry_required || line.expiry_date,
     );
-    const { subtotal, vat } = totalsOf(lines, amountDecimals);
+    const { subtotal, vat } = documentTotals(lines, amountDecimals);
     const pricesIncludingVatId = useId();
 
     const payload = () => ({
@@ -424,19 +264,22 @@ export function ReceiptCard({
             funding_source_id: line.funding_source?.id ?? null,
             procurement_program_id: line.procurement_program?.id ?? null,
             budget_year: line.budget_year ? Number(line.budget_year) : null,
+            order_line_id: line.order_line_id,
         })),
     });
 
     // Judul ringkasan kesalahan menyebut tindakan yang gagal: simpan, posting, batal posting, atau hapus.
     const failed = (caught: unknown, failure: string) => {
         setOperation(failure);
-        if (caught instanceof ApiError && caught.status === 422)
+        if (caught instanceof ApiError && caught.status === 422) {
             setErrors(caught.errors);
-        else setMessage(errorText(caught, failure + '.'));
+            setErrorActions(caught.actions);
+        } else setMessage(errorText(caught, failure + '.'));
     };
 
     const save = async (): Promise<Receipt | null> => {
         setErrors({});
+        setErrorActions([]);
         setMessage(null);
         try {
             const { body } = receipt
@@ -578,12 +421,15 @@ export function ReceiptCard({
                     funding_source: previous?.funding_source ?? null,
                     procurement_program: previous?.procurement_program ?? null,
                     budget_year: previous?.budget_year ?? '',
+                    order_line_id: null,
+                    order_outstanding: null,
                 })),
             ];
         });
 
     const text = (value: string) => <DataTableText>{value}</DataTableText>;
     const control = editable ? ('control' as const) : ('text' as const);
+    const fromOrder = Boolean(receipt?.order);
 
     // Kartu vendor baru berada di luar form dokumen: event submit dari portal ikut naik ke induk React-nya.
     return (
@@ -593,7 +439,9 @@ export function ReceiptCard({
                 className="flex min-h-0 flex-1 flex-col"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    void submit();
+                    // Retur ke vendor tampil di dalam form ini; submit dari tombol atau dialognya tidak menyimpan
+                    // penerimaan yang sudah diposting.
+                    if (editable) void submit();
                 }}
             >
                 <PageDialogToolbar>
@@ -617,6 +465,7 @@ export function ReceiptCard({
                                     setHeader(headerOf(receipt));
                                     setLines(linesOf(receipt));
                                     setErrors({});
+                                    setErrorActions([]);
                                     setMessage(null);
                                 }}
                             />
@@ -634,7 +483,20 @@ export function ReceiptCard({
                             Posting
                         </Button>
                     )}
-                    {receipt?.status === 'diposting' && permissions.reverse && (
+                    {posted && canReturn && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="command"
+                            disabled={busy}
+                            title="Kembalikan sebagian barang penerimaan ini ke vendor; stoknya keluar dari lokasi penerimaan."
+                            onClick={() => setReturning(true)}
+                        >
+                            <PackageMinus aria-hidden="true" />
+                            Retur ke vendor
+                        </Button>
+                    )}
+                    {posted && permissions.reverse && (
                         <Button
                             type="button"
                             variant="ghost"
@@ -653,9 +515,17 @@ export function ReceiptCard({
                             onClick={() => void remove()}
                         />
                     )}
+                    {receipt && (
+                        <PrintAction
+                            report="core.purchase-receipt"
+                            recordId={receipt.id}
+                            label="Penerimaan"
+                        />
+                    )}
                 </PageDialogToolbar>
                 <FormErrorHeader
                     errors={errors}
+                    errorActions={errorActions}
                     message={message}
                     operation={operation}
                 />
@@ -665,7 +535,7 @@ export function ReceiptCard({
                             error={error('vendor_id')}
                             data-error-field="vendor_id"
                         >
-                            {editable ? (
+                            {editable && !fromOrder ? (
                                 <InlineLookup<Vendor>
                                     label="Vendor"
                                     required
@@ -675,6 +545,7 @@ export function ReceiptCard({
                                             ? {
                                                   ...header.vendor,
                                                   tax_number: null,
+                                                  payment_terms: null,
                                                   status: 'active',
                                                   version: 0,
                                               }
@@ -727,7 +598,7 @@ export function ReceiptCard({
                             error={error('location_id')}
                             data-error-field="location_id"
                         >
-                            {editable ? (
+                            {editable && !fromOrder ? (
                                 <InlineLookup<Location>
                                     label="Lokasi tujuan"
                                     required
@@ -741,6 +612,7 @@ export function ReceiptCard({
                                                       name: '',
                                                   },
                                                   is_transit: false,
+                                                  restricted_to_employees: false,
                                                   picking_method: null,
                                                   transfer_mode: null,
                                                   version: 0,
@@ -885,6 +757,15 @@ export function ReceiptCard({
                                 }
                             />
                         </FormControl>
+                        {receipt?.order && (
+                            <FormControl hint="Barang di penerimaan ini datang dari purchase order ini. Jumlah yang diposting menambah jumlah diterima di ordernya.">
+                                <Input
+                                    label="Purchase order"
+                                    readOnly
+                                    value={receipt.order.number}
+                                />
+                            </FormControl>
+                        )}
                         {receipt && (
                             <FormControl>
                                 <Input
@@ -915,9 +796,13 @@ export function ReceiptCard({
                                   }
                                 : undefined
                         }
-                        onAddRow={editable ? () => addLines([null]) : undefined}
+                        onAddRow={
+                            editable && !fromOrder
+                                ? () => addLines([null])
+                                : undefined
+                        }
                         selectRecords={
-                            editable
+                            editable && !fromOrder
                                 ? {
                                       noun: 'barang',
                                       loadItems: itemLoader,
@@ -984,7 +869,7 @@ export function ReceiptCard({
                                 content: control,
                                 minWidth: 260,
                                 cell: ({ index, line }) =>
-                                    editable ? (
+                                    editable && !line.order_line_id ? (
                                         <FormControl
                                             error={error(
                                                 field(index, 'item_id'),
@@ -1030,7 +915,9 @@ export function ReceiptCard({
                                 content: control,
                                 minWidth: 120,
                                 cell: ({ index, line }) =>
-                                    editable && line.item ? (
+                                    editable &&
+                                    line.item &&
+                                    !line.order_line_id ? (
                                         <UnitLookup
                                             itemId={line.item.id}
                                             value={line.unit}
@@ -1044,12 +931,10 @@ export function ReceiptCard({
                                         />
                                     ) : (
                                         text(
-                                            line.unit
-                                                ? line.unit
-                                                      .quantity_per_unit === '1'
-                                                    ? line.unit.code
-                                                    : `${line.unit.code} (${line.unit.quantity_per_unit} ${line.item?.base_unit.code ?? ''})`
-                                                : '',
+                                            unitText(
+                                                line.unit,
+                                                line.item?.base_unit.code ?? '',
+                                            ),
                                         )
                                     ),
                             },
@@ -1091,6 +976,24 @@ export function ReceiptCard({
                                         text(displayNumber(line.quantity))
                                     ),
                             },
+                            ...(fromOrder
+                                ? [
+                                      {
+                                          id: 'order_outstanding',
+                                          header: 'Sisa order',
+                                          minWidth: 110,
+                                          align: 'right' as const,
+                                          cell: ({ line }: { line: Line }) =>
+                                              text(
+                                                  line.order_outstanding
+                                                      ? displayNumber(
+                                                            line.order_outstanding,
+                                                        )
+                                                      : '',
+                                              ),
+                                      },
+                                  ]
+                                : []),
                             {
                                 id: 'unit_cost',
                                 header: 'Harga satuan',
@@ -1226,7 +1129,10 @@ export function ReceiptCard({
                                 cell: ({ line }) =>
                                     text(
                                         displayAmount(
-                                            amountOf(line).normalized(),
+                                            lineAmount(
+                                                line,
+                                                amountDecimals,
+                                            ).normalized(),
                                             amountDecimals,
                                         ),
                                     ),
@@ -1491,9 +1397,31 @@ export function ReceiptCard({
                             },
                         ]}
                     />
+                    {receipt && receipt.status !== 'draf' && (
+                        <PurchaseReturnsSection receiptId={receipt.id} />
+                    )}
                 </PageDialogBody>
                 {confirmation}
             </form>
+            {returning && receipt && (
+                <PageDialog
+                    open
+                    onOpenChange={(next) => {
+                        if (!next) setReturning(false);
+                    }}
+                >
+                    <PageDialogContent
+                        ref={returnDialog}
+                        title="Retur ke vendor"
+                    >
+                        <PurchaseReturnCard
+                            receiptId={receipt.id}
+                            onDone={() => setReturning(false)}
+                            portalContainer={returnDialog}
+                        />
+                    </PageDialogContent>
+                </PageDialog>
+            )}
             {creatingVendor && (
                 <PageDialog
                     open

@@ -8,7 +8,7 @@ import { reasonCodes } from './code-list-sources.ts';
 // Alasan dokumen penyesuaian stok (Reason Codes di BC), misalnya saldo awal, pemakaian unit, atau pemusnahan. Empat
 // alasan bawaan lahir bersama legal entity; setelah itu daftarnya milik klinik sepenuhnya.
 
-const route = getRouteApi('/_app/sysadmin/inventory/reason-codes');
+const route = getRouteApi('/_app/inventory/reason-codes');
 
 function ReasonCodesPage(): ReactNode {
     const search = route.useSearch();
@@ -25,7 +25,8 @@ function ReasonCodesPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/reason-codes',
+    path: '/inventory/reason-codes',
+    previousPaths: ['/sysadmin/inventory/reason-codes'],
     layout: 'app',
     title: 'Alasan penyesuaian',
     validateSearch: z.object({ q: z.string().max(200).optional() }),

@@ -73,7 +73,6 @@ test('a page must declare its path and layout as literals through definePage', a
     expect(readPage(file).previousPaths).toEqual(['/y', '/z']);
 });
 
-// URL layar sebelum rail dibagi per area (11 November 2026). Bookmark dan tautan lama tetap membuka halaman yang sama.
 const movedScreens: [string, string][] = [
     ['/dashboard', '/'],
     ['/settings/legal-entities', '/sysadmin/organization/legal-entities'],
@@ -101,6 +100,47 @@ const movedScreens: [string, string][] = [
     ['/healthcare/patient/sharing-policies', '/sysadmin/data-sharing'],
     ['/healthcare/patient-types', '/healthcare/coverage/patient-types'],
     ['/healthcare/guarantors', '/healthcare/coverage/guarantors'],
+    ['/sysadmin/inventory/adjustments', '/inventory/adjustments'],
+    ['/sysadmin/inventory/funding-sources', '/inventory/funding-sources'],
+    [
+        '/sysadmin/inventory/procurement-programs',
+        '/inventory/procurement-programs',
+    ],
+    ['/sysadmin/inventory/reason-codes', '/inventory/reason-codes'],
+    ['/sysadmin/inventory/units-of-measure', '/inventory/units-of-measure'],
+    ['/sysadmin/inventory/periods', '/inventory/periods'],
+    ['/sysadmin/inventory/item-categories', '/inventory/item-categories'],
+    [
+        '/sysadmin/inventory/item-ledger-entries',
+        '/inventory/item-ledger-entries',
+    ],
+    ['/sysadmin/inventory/item-units', '/inventory/item-units'],
+    ['/sysadmin/inventory/items', '/inventory/items'],
+    ['/sysadmin/inventory/locations', '/inventory/locations'],
+    ['/sysadmin/inventory/setup', '/inventory/setup'],
+    ['/sysadmin/inventory/stock-by-location', '/inventory/stock-by-location'],
+    ['/sysadmin/inventory/stock-counts', '/inventory/stock-counts'],
+    [
+        '/sysadmin/inventory/item-tracking-codes',
+        '/inventory/item-tracking-codes',
+    ],
+    ['/sysadmin/inventory/transfer-orders', '/inventory/transfer-orders'],
+    ['/sysadmin/inventory/transfer-receipts', '/inventory/transfer-receipts'],
+    ['/sysadmin/inventory/transfer-shipments', '/inventory/transfer-shipments'],
+    [
+        '/sysadmin/inventory/warehouse-employees',
+        '/inventory/warehouse-employees',
+    ],
+    ['/sysadmin/purchasing/payment-terms', '/purchasing/payment-terms'],
+    ['/sysadmin/purchasing/credit-memos', '/purchasing/credit-memos'],
+    ['/sysadmin/purchasing/invoices', '/purchasing/invoices'],
+    ['/sysadmin/purchasing/orders', '/purchasing/orders'],
+    ['/sysadmin/purchasing/receipts', '/purchasing/receipts'],
+    ['/sysadmin/purchasing/requisitions', '/purchasing/requisitions'],
+    ['/sysadmin/purchasing/vendor-ledger', '/purchasing/vendor-ledger'],
+    ['/sysadmin/purchasing/vendor-payments', '/purchasing/vendor-payments'],
+    ['/sysadmin/purchasing/vendors', '/sysadmin/address-book/vendors'],
+    ['/purchasing/vendors', '/sysadmin/address-book/vendors'],
 ];
 
 test('every old screen URL redirects to the page that moved, and the route tree carries the redirect', async () => {

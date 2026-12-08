@@ -6,7 +6,8 @@ import type { Config } from '../config/index.ts';
 
 export { isReferenced } from './references.ts';
 
-export type Bind = string | number | boolean | null;
+// Uint8Array untuk kolom bytea, misalnya isi layout cetak.
+export type Bind = string | number | boolean | null | Uint8Array;
 export const jsonObject = z.record(z.string(), z.json());
 export type JsonObject = z.infer<typeof jsonObject>;
 
@@ -42,6 +43,7 @@ export class Database {
     private depth = 0;
     private savepoint = 0;
     private queryNumber = 0;
+    private actorDirty = false;
     private readonly transactionListeners = new Set<() => void>();
 
     constructor(
@@ -117,7 +119,7 @@ export class Database {
             throw new Error('Invalid internal SQL identifier.');
         }
         await this.execute(
-            `insert into ${table} (${fields.join(',')}) values (${fields.map((field, index) => `$${index + 1}${['details', 'atribut', 'saldo_awal_buku', 'hold_reasons', 'payload', 'input', 'data'].includes(field) ? '::text::json' : ''}`).join(',')})`,
+            `insert into ${table} (${fields.join(',')}) values (${fields.map((field, index) => `$${index + 1}${['details', 'atribut', 'saldo_awal_buku', 'hold_reasons', 'payload', 'input', 'data', 'panel_versions'].includes(field) ? '::text::json' : ''}`).join(',')})`,
             Object.values(data),
         );
     }
@@ -154,9 +156,17 @@ export class Database {
     }
 
     async actor(userId: string | null): Promise<void> {
-        await this.execute("select set_config('coreerp.user_id', $1, false)", [
-            userId ?? '',
-        ]);
+        if (userId === null && !this.actorDirty) return;
+        this.actorDirty = userId !== null;
+        try {
+            await this.execute(
+                "select set_config('coreerp.user_id', $1, false)",
+                [userId ?? ''],
+            );
+        } catch (error) {
+            if (userId === null) this.actorDirty = true;
+            throw error;
+        }
     }
 }
 

@@ -11,6 +11,7 @@ import {
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
 import { useIncrementalList } from '@operations-metta/ui/use-incremental-list';
 import type { ListLoader } from '@operations-metta/ui/use-incremental-list';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useCallback, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -19,6 +20,8 @@ import { z } from 'zod';
 import {
     api,
     definePage,
+    defineRecordPage,
+    orpc,
     errorText,
     type ApiBody,
 } from '../../../platform/shell/index.ts';
@@ -28,10 +31,11 @@ import {
     type Receipt,
     type ReceiptPermissions,
 } from './receipt-card.tsx';
+import type { AmountDecimals } from '../../currency/index.ts';
 
 // Penerimaan barang dari vendor (Purchase Receipts di BC). Draf, diposting, atau dibatalkan postingnya.
 
-const route = getRouteApi('/_app/sysadmin/purchasing/receipts');
+const route = getRouteApi('/_app/purchasing/receipts');
 type Row = ApiBody<'purchasingReceiptList'>['data'][number];
 const searchSchema = z.object({ q: z.string().max(200).optional() });
 const noPermissions: ReceiptPermissions = {
@@ -62,7 +66,7 @@ function ReceiptsPage(): ReactNode {
     const [permissions, setPermissions] =
         useState<ReceiptPermissions>(noPermissions);
     // Presisi jumlah mata uang lokal untuk nilai di daftar dan kartu.
-    const [amountDecimals, setAmountDecimals] = useState(0);
+    const [amountDecimals, setAmountDecimals] = useState<AmountDecimals>(0);
     const loader = useCallback<ListLoader<Row>>(
         async ({ query, cursor, sort, signal }) => {
             const { body } = await api.purchasingReceiptList(
@@ -272,10 +276,39 @@ function ReceiptsPage(): ReactNode {
     );
 }
 
+function ReceiptRecord({ id }: { id: string }): ReactNode {
+    const { data } = useSuspenseQuery(
+        orpc.purchasingReceiptShow.queryOptions({
+            input: { params: { id } },
+            select: (response) => response.body,
+        }),
+    );
+    const container = useRef<HTMLDivElement>(null);
+    return (
+        <div ref={container} className="contents">
+            <ReceiptCard
+                receipt={data.data}
+                permissions={data.permissions}
+                amountDecimals={data.amount_decimals}
+                portalContainer={container}
+                onSaved={() => undefined}
+                onClose={() => undefined}
+            />
+        </div>
+    );
+}
+
 export const page = definePage({
-    path: '/sysadmin/purchasing/receipts',
+    path: '/purchasing/receipts',
+    previousPaths: ['/sysadmin/purchasing/receipts'],
     layout: 'app',
     title: 'Penerimaan barang',
     validateSearch: searchSchema,
     component: ReceiptsPage,
+});
+
+export const record = defineRecordPage({
+    key: 'core.purchase-receipt',
+    title: 'Penerimaan barang',
+    component: ReceiptRecord,
 });

@@ -12,6 +12,8 @@ export const guarantorRowSchema = z.object({
     is_active: z.boolean(),
     // Penjamin bawaan tipe pasiennya. Paling banyak satu per tipe pasien (sim_m_penjamin_bawaan_unique).
     is_default: z.boolean(),
+    card_number_label: z.string().nullable(),
+    logo_url: z.string().nullable(),
     version: z.number(),
 });
 
@@ -27,5 +29,6 @@ export const guarantorInputSchema = z.object({
     patient_type_id: z.string(),
     is_active: z.boolean().optional(),
     is_default: z.boolean().optional(),
+    card_number_label: z.string().nullable().optional(),
     version: z.number().optional(),
 });

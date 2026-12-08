@@ -165,9 +165,7 @@ export function ItemCard({
         recordTitle: record ? `${record.code} ${record.name}` : 'Barang baru',
         editing,
         dirty,
-        recordUrl: record
-            ? `/sysadmin/inventory/items?item=${record.id}`
-            : undefined,
+        recordUrl: record ? `/inventory/items?item=${record.id}` : undefined,
     });
 
     const save = async () => {

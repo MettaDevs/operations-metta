@@ -151,7 +151,7 @@ export function ItemStock({
                     {canLeave && (
                         <Button variant="ghost" size="command" asChild>
                             <Link
-                                to="/sysadmin/inventory/item-ledger-entries"
+                                to="/inventory/item-ledger-entries"
                                 search={{ item: item.id }}
                             >
                                 <ScrollText aria-hidden="true" />

@@ -8,6 +8,8 @@
     "exports": {
         "./styles.css": "./src/styles.css",
         "./theme": "./src/theme.ts",
+        "./i18n": "./src/i18n.tsx",
+        "./locale/en": "./src/locale/en.ts",
         "./utils": "./src/utils.ts",
         "./record-search": "./src/components/record-search.ts",
         "./display-number": "./src/components/display-number.ts",

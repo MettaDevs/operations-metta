@@ -14,10 +14,28 @@ import { RadioGroup, RadioGroupItem } from '@operations-metta/ui/radio-group';
 import { Select } from '@operations-metta/ui/select';
 import { Slider } from '@operations-metta/ui/slider';
 import { Textarea } from '@operations-metta/ui/textarea';
-import { Trash2 } from 'lucide-react';
-import type { ReactNode } from 'react';
-import type { ApiBody } from '@core/platform/shell/index.ts';
+import {
+    Pencil,
+    Redo2,
+    RefreshCw,
+    Sparkles,
+    Trash2,
+    Undo2,
+    X,
+} from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
+import { api, type ApiBody } from '@core/platform/shell/index.ts';
 import { AllergyLines } from './allergy-panels.tsx';
+import {
+    CrossFieldSuggestionList,
+    DomainSnomedStrip,
+} from './domain-snomed-strip.tsx';
+import type {
+    ClinicalDomainSnomedItem,
+    CrossFieldSuggestion,
+    DomainSnomedSourceField,
+} from '../../clinical/snomed/snomed.schema.ts';
 
 // Panel tab Rekam Medis poli sistem lama (rekammedis/index.php), dalam urutan dan susunan kolom aslinya: Anamnesa,
 // Riwayat penyakit dan alergi, Status fisik, Periksa fisik, Asesmen nyeri, Risiko jatuh, Pemeriksaan dasar gigi, Keadaan
@@ -43,6 +61,8 @@ type Panel = Exclude<
     keyof MedicalRecordDraft,
     | 'id'
     | 'version'
+    | 'complaint_snomed'
+    | 'domain_snomed'
     | 'findings'
     | 'anatomy'
     | 'diagnoses'
@@ -51,6 +71,142 @@ type Panel = Exclude<
     | 'procedures'
     | 'prescriptions'
 >;
+type ComplaintSnomedRow = NonNullable<
+    MedicalRecordDraft['complaint_snomed']
+>[number];
+
+type ComplaintField = 'chief_complaint' | 'additional_complaint';
+
+type FieldSnomedMeta = {
+    source: 'auto' | 'ai';
+    aiName?: string;
+    previous?: ComplaintSnomedRow[];
+    loading: boolean;
+};
+
+function isLiteralSubstring(sourceText: string, span: string): boolean {
+    const cleanSource = sourceText.toLowerCase().replace(/\s+/g, ' ').trim();
+    const cleanSpan = span.toLowerCase().replace(/\s+/g, ' ').trim();
+    return cleanSpan.length > 0 && cleanSource.includes(cleanSpan);
+}
+
+// Idempotent per-field reconciliation: preserves verified AI (`closed_pool_llm`) and manual
+// (`manual_clinician`) chips whose `source_span` still exists in `fieldText`, and suppresses
+// duplicate `narrative_only` chips for those already-covered spans.
+function reconcileFieldSnomedItems(
+    existingFieldItems: ComplaintSnomedRow[],
+    incomingFieldItems: ComplaintSnomedRow[],
+    fieldText: string,
+): { items: ComplaintSnomedRow[]; remainingUnresolved: number } {
+    const preserved = existingFieldItems.filter(
+        (item) =>
+            item.status === 'matched' &&
+            Boolean(item.snomed_code) &&
+            (item.method === 'manual_clinician' ||
+                item.method === 'closed_pool_llm') &&
+            isLiteralSubstring(fieldText, item.source_span),
+    );
+    const seenMatched = new Set(
+        preserved.map((item) => `${item.snomed_code}:${item.assertion}`),
+    );
+    const preservedSpans = preserved.map((item) =>
+        item.source_span.toLowerCase().replace(/\s+/g, ' ').trim(),
+    );
+    const preservedTerms = preserved.map((item) =>
+        item.term_id.toLowerCase().replace(/\s+/g, ' ').trim(),
+    );
+
+    const merged: ComplaintSnomedRow[] = [...preserved];
+    let remainingUnresolved = 0;
+
+    for (const item of incomingFieldItems) {
+        if (item.status === 'matched' && item.snomed_code) {
+            const key = `${item.snomed_code}:${item.assertion}`;
+            if (seenMatched.has(key)) continue;
+            seenMatched.add(key);
+            merged.push(item);
+            continue;
+        }
+        const normSpan = item.source_span
+            .toLowerCase()
+            .replace(/\s+/g, ' ')
+            .trim();
+        const normTerm = item.term_id.toLowerCase().replace(/\s+/g, ' ').trim();
+        const fullyContainedByPreserved =
+            preservedSpans.some(
+                (s) => s === normSpan || s.includes(normSpan),
+            ) || preservedTerms.some((t) => t === normTerm);
+        let coveredBySubtraction = false;
+        if (!fullyContainedByPreserved) {
+            let residual = normSpan;
+            for (const s of preservedSpans) {
+                if (s && residual.includes(s)) {
+                    residual = residual.replace(s, ' ');
+                }
+            }
+            const leftoverTokens = residual
+                .replace(/[^a-z0-9]+/g, ' ')
+                .trim()
+                .split(/\s+/)
+                .filter(
+                    (tok) =>
+                        tok.length >= 3 &&
+                        ![
+                            'dan',
+                            'yang',
+                            'pada',
+                            'dengan',
+                            'untuk',
+                            'dari',
+                            'serta',
+                            'seta',
+                            'ada',
+                            'juga',
+                        ].includes(tok),
+                );
+            coveredBySubtraction = leftoverTokens.length === 0;
+        }
+        const alreadyCovered =
+            fullyContainedByPreserved || coveredBySubtraction;
+        if (alreadyCovered) continue;
+        merged.push(item);
+        if (
+            item.status === 'needs_review' ||
+            (item.status === 'narrative_only' &&
+                !item.reason?.startsWith('Alasan kunjungan'))
+        ) {
+            remainingUnresolved += 1;
+        }
+    }
+
+    return { items: merged, remainingUnresolved };
+}
+
+function replaceFieldSnomedRows(
+    allItems: ComplaintSnomedRow[],
+    field: ComplaintField,
+    nextFieldItems: ComplaintSnomedRow[],
+): ComplaintSnomedRow[] {
+    const others = allItems.filter((item) => item.source_field !== field);
+    return field === 'chief_complaint'
+        ? [...nextFieldItems, ...others]
+        : [...others, ...nextFieldItems];
+}
+
+function replaceDomainSnomedRows(
+    allItems: ClinicalDomainSnomedItem[],
+    sourceField: DomainSnomedSourceField,
+    nextFieldItems: ClinicalDomainSnomedItem[],
+): ClinicalDomainSnomedItem[] {
+    const others = allItems.filter((item) => item.source_field !== sourceField);
+    return [
+        ...others,
+        ...nextFieldItems.map((item) => ({
+            ...item,
+            source_field: sourceField,
+        })),
+    ];
+}
 
 function numberOf(value: number | string | null): number | null {
     if (value === null || value === '') return null;
@@ -507,28 +663,1480 @@ export function MedicalRecordPanels({
             onChange={(value) => patch('other', { [field]: value })}
         />
     );
-    const otherText = (
-        field:
-            | 'drug_therapy'
-            | 'non_drug_therapy'
-            | 'consumables'
-            | 'plan'
-            | 'education'
-            | 'nursing_care_description'
-            | 'observation'
-            | 'notes'
-            | 'biopsychosocial'
-            | 'nursing_actions',
-        label: string,
-    ) => (
-        <TextField
-            id={`other.${field}`}
-            label={label}
-            value={other?.[field] ?? null}
-            error={error(`other.${field}`)}
-            onChange={(value) => patch('other', { [field]: value })}
-        />
+    type OtherTextFieldKey =
+        | 'drug_therapy'
+        | 'non_drug_therapy'
+        | 'consumables'
+        | 'plan'
+        | 'education'
+        | 'nursing_care_description'
+        | 'observation'
+        | 'notes'
+        | 'biopsychosocial'
+        | 'nursing_actions';
+
+    type AiFieldSuggestion = {
+        previousValue: string | null;
+        aiValue: string;
+        aiName: string;
+        status: 'applied' | 'undone';
+    };
+
+    const [aiSuggestions, setAiSuggestions] = useState<
+        Partial<Record<OtherTextFieldKey, AiFieldSuggestion>>
+    >({});
+    const [snomedMetaByField, setSnomedMetaByField] = useState<
+        Record<ComplaintField, FieldSnomedMeta>
+    >({
+        chief_complaint: { source: 'auto', loading: false },
+        additional_complaint: { source: 'auto', loading: false },
+    });
+    const [crossSuggestionsByField, setCrossSuggestionsByField] = useState<
+        Record<ComplaintField, CrossFieldSuggestion[]>
+    >({
+        chief_complaint: [],
+        additional_complaint: [],
+    });
+
+    // Only suggest 1-click "Tidak ada keluhan" (248264000) when a definitively healthy visit
+    // procedure (Surat Keterangan Sehat, Cek Golda, KB rutin, MCU, PHBS) is moved out and
+    // leaves Keluhan utama / Keluhan tambahan empty. Never suggest for sick/uncertain visits.
+    const [healthyVisitPrompt, setHealthyVisitPrompt] = useState<{
+        chief_complaint: boolean;
+        additional_complaint: boolean;
+    }>({ chief_complaint: false, additional_complaint: false });
+
+    const isHealthyVisitMove = (suggestion: CrossFieldSuggestion): boolean =>
+        (suggestion.snomed_code === '103695000' &&
+            !/sakit|\bsks\b/i.test(suggestion.source_span)) ||
+        suggestion.snomed_code === '44608003' ||
+        suggestion.snomed_code === '389095005' ||
+        suggestion.snomed_code === '275926002' ||
+        suggestion.snomed_code === '385827001';
+
+    type OriginTextField =
+        | 'chief_complaint'
+        | 'additional_complaint'
+        | 'history_present'
+        | 'history_past'
+        | 'history_family'
+        | 'education'
+        | 'plan';
+
+    const cleanMovedPlanText = (suggestion: CrossFieldSuggestion): string => {
+        const rawSpan = suggestion.source_span.trim();
+        if (!rawSpan) return suggestion.term_id;
+        const strippedLead = rawSpan
+            .replace(
+                /^(?:(?:klg\s+)?(?:pasien|pasein|px|os|ibu|bapak|anak)\s+)?(?:(?:dtg|datang\w*|datnag|datng)\s+)?(?:(?:(?:dengan|dgn|dg)\s+)?(?:keluhan|untuk|utk|utnuk|ut)\s+|(?:dikeluhkan|keluhan|dg|dgn)\s+)?/i,
+                '',
+            )
+            .replace(/^(?:dan\s+|serta\s+)/i, '')
+            .trim();
+        const candidate = strippedLead || rawSpan;
+        return candidate.split(/\s+/).length >= 2 ||
+            /(?:rs\w*|rumah\s+sakit|poli|sp\.|dr\.|klinik|puskesmas)/i.test(
+                candidate,
+            )
+            ? candidate
+            : suggestion.term_id;
+    };
+
+    const stripMovedPhrase = (
+        raw: string | null | undefined,
+        suggestion: CrossFieldSuggestion,
+    ): string | null => {
+        const text = (raw ?? '').trim();
+        if (!text) return null;
+        const escapeRe = (s: string) =>
+            s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const span = suggestion.source_span.trim();
+        if (!span) return text;
+        const escSpan = escapeRe(span);
+        const hasConjoinedSiblingAfter = new RegExp(
+            `${escSpan}\\s*(?:[+-])?\\s+(?:dan|serta|,)\\s+[a-z]`,
+            'i',
+        ).test(text);
+        const hasConjoinedSiblingBefore = new RegExp(
+            `(?:dan|serta|,)\\s+${escSpan}(?=[.,;:\\s+-]|$)`,
+            'i',
+        ).test(text);
+        const prefixRe =
+            suggestion.target_panel === 'allergy'
+                ? '(?:alergi\\s*(?:=|:)?\\s*)?(?:-\\s*)?'
+                : suggestion.target_panel === 'history_past'
+                  ? hasConjoinedSiblingAfter
+                      ? ''
+                      : hasConjoinedSiblingBefore
+                        ? '(?:(?:dan|serta|,)\\s+)?'
+                        : '(?:(?:(?:karena|karna|krn)\\s+)?(?:(?:pasien|px|os)\\s+)?(?:(?:ada|memiliki|mempunyai|punya)\\s+)?(?:(?:riwayat|rpd|riw\\.?)\\s*:?\\s+)+)?'
+                  : '';
+        const suffixRe =
+            suggestion.target_panel === 'history_past'
+                ? hasConjoinedSiblingAfter
+                    ? '(?:\\s*[+-])?(?:\\s+(?:dan|serta)\\b|\\s*,)?'
+                    : '(?:\\s+sejak\\s+(?:lama|\\d+\\s*(?:tahun|thn|bulan|bln|minggu|mgg))|\\s+(?:ada\\b|\\(\\s*\\+\\s*\\)|\\+)|\\s*\\+)?'
+                : '';
+        // For history_past and allergy, prefer matching the occurrence preceded by its
+        // explicit cue ("riwayat batuk" / "alergi antalgin") so an earlier identical symptom
+        // word ("saat batuk nyeri dada..., riwayat batuk di lingkungan kerja") is NEVER hit.
+        const explicitCueRe =
+            suggestion.target_panel === 'history_past' &&
+            !hasConjoinedSiblingAfter &&
+            !hasConjoinedSiblingBefore
+                ? new RegExp(
+                      `(?:^|[.,;:\\s=\\r\\n]+)(?:(?:karena|karna|krn)\\s+)?(?:(?:pasien|px|os)\\s+)?(?:(?:ada|memiliki|mempunyai|punya)\\s+)?(?:(?:riwayat|rpd|riw\\.?)\\s*:?\\s+)+${escSpan}${suffixRe}(?=[.,;:\\s\\r\\n\\\\]|$)`,
+                      'i',
+                  )
+                : suggestion.target_panel === 'allergy'
+                  ? new RegExp(
+                        `(?:^|[.,;:\\s=\\r\\n]+)(?:alergi\\s*(?:=|:)?\\s*)?-?\\s*${escSpan}(?=[.,;:\\s\\r\\n\\\\]|$)`,
+                        'i',
+                    )
+                  : null;
+        const re =
+            explicitCueRe && explicitCueRe.test(text)
+                ? explicitCueRe
+                : new RegExp(
+                      `(?:^|[.,;:\\s=\\r\\n]+)${prefixRe}${escSpan}${suffixRe}(?=[.,;:\\s\\r\\n\\\\]|$)`,
+                      'i',
+                  );
+        const cleaned = text
+            .replace(re, ' ')
+            .replace(/\s*([.,;])\s*([.,;])+/g, '$1 ')
+            .replace(/^[\s.,;]+|[\s.,;]+$/g, '')
+            .replace(/^(?:dan|serta|dengan|dgn|dg)\s+/i, '')
+            .replace(
+                /(?:[.,;]\s*|\s+)(?:dan|serta|untuk|utk|karena|karna|krn|dengan|dgn|dg|pasien|px|os)$/i,
+                '',
+            )
+            .replace(/^[\s.,;]+|[\s.,;]+$/g, '')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+        if (
+            !cleaned ||
+            /^(?:(?:klg\s+)?(?:pasien|pasein|px|os|ibu|bapak|anak)(?:\s+(?:dtg|datang\w*))?(?:\s+(?:untuk|utk|dengan(?:\s+keluhan)?|dgn|dg|dikeluhkan|keluhan|mengeluh))?|ada|ingin|mau|rencana|karena|karna|krn|dengan\s+keluhan|keluhan)$/i.test(
+                cleaned,
+            )
+        ) {
+            return null;
+        }
+        return cleaned;
+    };
+
+    const removeFromOrigin = (
+        current: MedicalRecordDraft,
+        originField: OriginTextField,
+        suggestion: CrossFieldSuggestion,
+    ): MedicalRecordDraft => {
+        switch (originField) {
+            case 'chief_complaint':
+                return current.anamnesis
+                    ? {
+                          ...current,
+                          anamnesis: {
+                              ...current.anamnesis,
+                              chief_complaint: stripMovedPhrase(
+                                  current.anamnesis.chief_complaint,
+                                  suggestion,
+                              ),
+                          },
+                      }
+                    : current;
+            case 'additional_complaint':
+                return current.anamnesis
+                    ? {
+                          ...current,
+                          anamnesis: {
+                              ...current.anamnesis,
+                              additional_complaint: stripMovedPhrase(
+                                  current.anamnesis.additional_complaint,
+                                  suggestion,
+                              ),
+                          },
+                      }
+                    : current;
+            case 'history_present':
+                return current.history
+                    ? {
+                          ...current,
+                          history: {
+                              ...current.history,
+                              present: stripMovedPhrase(
+                                  current.history.present,
+                                  suggestion,
+                              ),
+                          },
+                      }
+                    : current;
+            case 'history_past':
+                return current.history
+                    ? {
+                          ...current,
+                          history: {
+                              ...current.history,
+                              past: stripMovedPhrase(
+                                  current.history.past,
+                                  suggestion,
+                              ),
+                          },
+                      }
+                    : current;
+            case 'history_family':
+                return current.history
+                    ? {
+                          ...current,
+                          history: {
+                              ...current.history,
+                              family: stripMovedPhrase(
+                                  current.history.family,
+                                  suggestion,
+                              ),
+                          },
+                      }
+                    : current;
+            case 'education':
+                return current.other
+                    ? {
+                          ...current,
+                          other: {
+                              ...current.other,
+                              education: stripMovedPhrase(
+                                  current.other.education,
+                                  suggestion,
+                              ),
+                          },
+                      }
+                    : current;
+            case 'plan':
+                return current.other
+                    ? {
+                          ...current,
+                          other: {
+                              ...current.other,
+                              plan: stripMovedPhrase(
+                                  current.other.plan,
+                                  suggestion,
+                              ),
+                          },
+                      }
+                    : current;
+            default: {
+                const exhaustive: never = originField;
+                throw new Error(
+                    `Unsupported origin field: ${String(exhaustive)}`,
+                );
+            }
+        }
+    };
+
+    const applyCrossFieldSuggestion = (
+        suggestion: CrossFieldSuggestion,
+        originField: OriginTextField,
+    ) => {
+        switch (suggestion.target_panel) {
+            case 'allergy': {
+                const needle = suggestion.term_id.trim().toLowerCase();
+                const findMaster = (
+                    list: ReadonlyArray<{ id: string; name: string }>,
+                ) =>
+                    list.find((m) => m.name.trim().toLowerCase() === needle) ??
+                    list.find(
+                        (m) =>
+                            m.name.trim().toLowerCase().includes(needle) ||
+                            needle.includes(m.name.trim().toLowerCase()),
+                    ) ??
+                    null;
+
+                const airborneHit = findMaster(metadata.allergies.airborne);
+                const foodHit = airborneHit
+                    ? null
+                    : findMaster(metadata.allergies.food);
+                const drugClassHit =
+                    airborneHit || foodHit
+                        ? null
+                        : findMaster(metadata.allergies.drug_classes);
+
+                const masterHit = airborneHit
+                    ? {
+                          category: 'udara' as const,
+                          allergen_id: airborneHit.id,
+                          allergen_name: airborneHit.name,
+                          name: null,
+                      }
+                    : foodHit
+                      ? {
+                            category: 'makanan' as const,
+                            allergen_id: foodHit.id,
+                            allergen_name: foodHit.name,
+                            name: null,
+                        }
+                      : drugClassHit
+                        ? {
+                              category: 'obat' as const,
+                              allergen_id: drugClassHit.id,
+                              allergen_name: drugClassHit.name,
+                              name: null,
+                          }
+                        : {
+                              category: 'lainnya' as const,
+                              allergen_id: null,
+                              allergen_name: null,
+                              name: suggestion.term_id,
+                          };
+
+                setDraft((current) => {
+                    const cleaned = removeFromOrigin(
+                        current,
+                        originField,
+                        suggestion,
+                    );
+                    if (!cleaned.allergy) return cleaned;
+                    const alreadyExists = cleaned.allergy.items.some((row) =>
+                        masterHit.allergen_id
+                            ? row.allergen_id === masterHit.allergen_id
+                            : (row.name ?? '').trim().toLowerCase() === needle,
+                    );
+                    if (alreadyExists) return cleaned;
+
+                    const nextRow = {
+                        id: null,
+                        version: null,
+                        category: masterHit.category,
+                        allergen_id: masterHit.allergen_id,
+                        allergen_name: masterHit.allergen_name,
+                        drug_id: null,
+                        drug_code: null,
+                        drug_name: null,
+                        name: masterHit.name,
+                        reaction: null,
+                        status: 'aktif' as const,
+                        recorded_at: null,
+                        recorded_by: null,
+                    };
+
+                    const emptyIdx = cleaned.allergy.items.findIndex(
+                        (row) =>
+                            !row.id &&
+                            !row.allergen_id &&
+                            !row.drug_id &&
+                            !(row.name ?? '').trim(),
+                    );
+                    const nextItems =
+                        emptyIdx >= 0
+                            ? cleaned.allergy.items.map((row, idx) =>
+                                  idx === emptyIdx ? nextRow : row,
+                              )
+                            : [...cleaned.allergy.items, nextRow];
+
+                    return {
+                        ...cleaned,
+                        allergy: {
+                            ...cleaned.allergy,
+                            none: false,
+                            items: nextItems,
+                        },
+                    };
+                });
+                toast.success(
+                    `Dipindahkan ke Alergi pasien: ${masterHit.allergen_name ?? suggestion.term_id}`,
+                );
+                return;
+            }
+            case 'history_past':
+                setDraft((current) => {
+                    const cleaned = removeFromOrigin(
+                        current,
+                        originField,
+                        suggestion,
+                    );
+                    if (!cleaned.history) return cleaned;
+                    const cur = (cleaned.history.past ?? '').trim();
+                    if (
+                        cur
+                            .toLowerCase()
+                            .includes(suggestion.term_id.toLowerCase())
+                    ) {
+                        return cleaned;
+                    }
+                    return {
+                        ...cleaned,
+                        history: {
+                            ...cleaned.history,
+                            none: false,
+                            past: cur
+                                ? `${cur}; ${suggestion.term_id}`
+                                : suggestion.term_id,
+                        },
+                    };
+                });
+                toast.success(
+                    `Dipindahkan ke Riwayat penyakit dahulu: ${suggestion.term_id}`,
+                );
+                return;
+            case 'education': {
+                let becameEmpty = false;
+                const movedText = cleanMovedPlanText(suggestion);
+                setDraft((current) => {
+                    const cleaned = removeFromOrigin(
+                        current,
+                        originField,
+                        suggestion,
+                    );
+                    if (
+                        originField === 'chief_complaint' &&
+                        !cleaned.anamnesis?.chief_complaint?.trim()
+                    ) {
+                        becameEmpty = true;
+                    } else if (
+                        originField === 'additional_complaint' &&
+                        !cleaned.anamnesis?.additional_complaint?.trim()
+                    ) {
+                        becameEmpty = true;
+                    }
+                    if (!cleaned.other) return cleaned;
+                    const cur = (cleaned.other.education ?? '').trim();
+                    const curLower = cur.toLowerCase();
+                    if (
+                        curLower.includes(movedText.toLowerCase()) ||
+                        curLower.includes(suggestion.term_id.toLowerCase())
+                    ) {
+                        return cleaned;
+                    }
+                    return {
+                        ...cleaned,
+                        other: {
+                            ...cleaned.other,
+                            education: cur ? `${cur}; ${movedText}` : movedText,
+                        },
+                    };
+                });
+                if (
+                    becameEmpty &&
+                    isHealthyVisitMove(suggestion) &&
+                    (originField === 'chief_complaint' ||
+                        originField === 'additional_complaint')
+                ) {
+                    setHealthyVisitPrompt((prev) => ({
+                        ...prev,
+                        [originField]: true,
+                    }));
+                }
+                toast.success(`Dipindahkan ke Edukasi: ${movedText}`);
+                return;
+            }
+            case 'plan': {
+                let becameEmpty = false;
+                const movedText = cleanMovedPlanText(suggestion);
+                setDraft((current) => {
+                    const cleaned = removeFromOrigin(
+                        current,
+                        originField,
+                        suggestion,
+                    );
+                    if (
+                        originField === 'chief_complaint' &&
+                        !cleaned.anamnesis?.chief_complaint?.trim()
+                    ) {
+                        becameEmpty = true;
+                    } else if (
+                        originField === 'additional_complaint' &&
+                        !cleaned.anamnesis?.additional_complaint?.trim()
+                    ) {
+                        becameEmpty = true;
+                    }
+                    if (!cleaned.other) return cleaned;
+                    const cur = (cleaned.other.plan ?? '').trim();
+                    const curLower = cur.toLowerCase();
+                    if (
+                        curLower.includes(movedText.toLowerCase()) ||
+                        curLower.includes(suggestion.term_id.toLowerCase())
+                    ) {
+                        return cleaned;
+                    }
+                    return {
+                        ...cleaned,
+                        other: {
+                            ...cleaned.other,
+                            plan: cur ? `${cur}; ${movedText}` : movedText,
+                        },
+                    };
+                });
+                if (
+                    becameEmpty &&
+                    isHealthyVisitMove(suggestion) &&
+                    (originField === 'chief_complaint' ||
+                        originField === 'additional_complaint')
+                ) {
+                    setHealthyVisitPrompt((prev) => ({
+                        ...prev,
+                        [originField]: true,
+                    }));
+                }
+                toast.success(`Dipindahkan ke Rencana: ${movedText}`);
+                return;
+            }
+            case 'additional_complaint':
+                setDraft((current) => {
+                    const cleaned = removeFromOrigin(
+                        current,
+                        originField,
+                        suggestion,
+                    );
+                    if (!cleaned.anamnesis) return cleaned;
+                    const cur = (
+                        cleaned.anamnesis.additional_complaint ?? ''
+                    ).trim();
+                    const addition =
+                        suggestion.source_span || suggestion.term_id;
+                    if (cur.toLowerCase().includes(addition.toLowerCase())) {
+                        return cleaned;
+                    }
+                    return {
+                        ...cleaned,
+                        anamnesis: {
+                            ...cleaned.anamnesis,
+                            additional_complaint: cur
+                                ? `${cur}; ${addition}`
+                                : addition,
+                        },
+                    };
+                });
+                toast.success(
+                    `Dipindahkan ke Keluhan tambahan: ${suggestion.term_id}`,
+                );
+                return;
+            default: {
+                const exhaustive: never = suggestion.target_panel;
+                throw new Error(
+                    `Unsupported cross-field target: ${String(exhaustive)}`,
+                );
+            }
+        }
+    };
+    const otherRef = useRef(other);
+    otherRef.current = other;
+    const patchRef = useRef(patch);
+    patchRef.current = patch;
+    const setDraftRef = useRef(setDraft);
+    setDraftRef.current = setDraft;
+    const complaintSnomedRef = useRef<ComplaintSnomedRow[]>(
+        draft.complaint_snomed ?? [],
     );
+    complaintSnomedRef.current = draft.complaint_snomed ?? [];
+    const lastMappedTextRef = useRef<Record<ComplaintField, string>>({
+        chief_complaint: anamnesis?.chief_complaint ?? '',
+        additional_complaint: anamnesis?.additional_complaint ?? '',
+    });
+
+    const hasAnamnesis = anamnesis !== undefined;
+    const chiefText = anamnesis?.chief_complaint ?? '';
+    const additionalText = anamnesis?.additional_complaint ?? '';
+    const [remapNonce, setRemapNonce] = useState<{
+        chief_complaint: number;
+        additional_complaint: number;
+    }>({ chief_complaint: 0, additional_complaint: 0 });
+
+    const requestFieldRemap = (field: ComplaintField) => {
+        lastMappedTextRef.current[field] = '';
+        setRemapNonce((prev) => ({ ...prev, [field]: prev[field] + 1 }));
+    };
+
+    const useFieldSnomedSync = (
+        field: ComplaintField,
+        fieldText: string,
+        nonce: number,
+    ) => {
+        useEffect(() => {
+            if (!hasAnamnesis || disabled) return;
+            const existingForField = complaintSnomedRef.current.filter(
+                (item) => item.source_field === field,
+            );
+            if (
+                nonce === 0 &&
+                fieldText === lastMappedTextRef.current[field] &&
+                (existingForField.length > 0 || !fieldText.trim())
+            ) {
+                return;
+            }
+            let cancelled = false;
+            let aiTimer: number | undefined;
+            if (!fieldText.trim()) {
+                const clearTimer = window.setTimeout(() => {
+                    if (cancelled) return;
+                    lastMappedTextRef.current[field] = fieldText;
+                    setDraftRef.current((current) => ({
+                        ...current,
+                        complaint_snomed: replaceFieldSnomedRows(
+                            current.complaint_snomed ?? [],
+                            field,
+                            [],
+                        ),
+                    }));
+                    setSnomedMetaByField((prev) => ({
+                        ...prev,
+                        [field]: { source: 'auto', loading: false },
+                    }));
+                    setCrossSuggestionsByField((prev) => ({
+                        ...prev,
+                        [field]: [],
+                    }));
+                }, 0);
+                return () => {
+                    cancelled = true;
+                    window.clearTimeout(clearTimer);
+                };
+            }
+            const payload =
+                field === 'chief_complaint'
+                    ? { chief_complaint: fieldText, additional_complaint: null }
+                    : {
+                          chief_complaint: null,
+                          additional_complaint: fieldText,
+                      };
+            const timer = window.setTimeout(async () => {
+                setSnomedMetaByField((prev) => ({
+                    ...prev,
+                    [field]: { ...prev[field], loading: true },
+                }));
+                try {
+                    const res = await api.healthcareSnomedMapComplaints({
+                        body: payload,
+                    });
+                    if (cancelled) return;
+                    lastMappedTextRef.current[field] = fieldText;
+                    const incomingForField = res.body.items.filter(
+                        (item) => item.source_field === field,
+                    );
+                    const currentForField = complaintSnomedRef.current.filter(
+                        (item) => item.source_field === field,
+                    );
+                    const reconciled = reconcileFieldSnomedItems(
+                        currentForField,
+                        incomingForField,
+                        fieldText,
+                    );
+                    setDraftRef.current((current) => ({
+                        ...current,
+                        complaint_snomed: replaceFieldSnomedRows(
+                            current.complaint_snomed ?? [],
+                            field,
+                            reconciled.items,
+                        ),
+                    }));
+                    setCrossSuggestionsByField((prev) => ({
+                        ...prev,
+                        [field]: res.body.suggestions ?? [],
+                    }));
+                    const shouldEscalateAi =
+                        res.body.needs_ai &&
+                        (reconciled.remainingUnresolved > 0 ||
+                            reconciled.items.every(
+                                (i) =>
+                                    i.method !== 'closed_pool_llm' &&
+                                    i.method !== 'manual_clinician',
+                            ));
+                    if (!shouldEscalateAi) {
+                        setSnomedMetaByField((prev) => ({
+                            ...prev,
+                            [field]: { source: 'auto', loading: false },
+                        }));
+                        return;
+                    }
+                    setSnomedMetaByField((prev) => ({
+                        ...prev,
+                        [field]: {
+                            source: 'auto',
+                            loading: true,
+                            aiName: 'Asisten AI',
+                        },
+                    }));
+                    aiTimer = window.setTimeout(async () => {
+                        try {
+                            const aiRes =
+                                await api.healthcareSnomedMapComplaintsAi({
+                                    body: payload,
+                                });
+                            if (cancelled) return;
+                            if (aiRes.body.source === 'ai') {
+                                const aiIncoming = aiRes.body.items.filter(
+                                    (item) => item.source_field === field,
+                                );
+                                const latestForField =
+                                    complaintSnomedRef.current.filter(
+                                        (item) => item.source_field === field,
+                                    );
+                                const manualOnly = latestForField.filter(
+                                    (item) =>
+                                        item.method === 'manual_clinician',
+                                );
+                                const finalReconciled =
+                                    reconcileFieldSnomedItems(
+                                        manualOnly,
+                                        aiIncoming,
+                                        fieldText,
+                                    );
+                                setDraftRef.current((current) => ({
+                                    ...current,
+                                    complaint_snomed: replaceFieldSnomedRows(
+                                        current.complaint_snomed ?? [],
+                                        field,
+                                        finalReconciled.items,
+                                    ),
+                                }));
+                                setSnomedMetaByField((prev) => ({
+                                    ...prev,
+                                    [field]: {
+                                        source: 'ai',
+                                        aiName: 'Asisten AI',
+                                        previous: reconciled.items,
+                                        loading: false,
+                                    },
+                                }));
+                            } else {
+                                setSnomedMetaByField((prev) => ({
+                                    ...prev,
+                                    [field]: {
+                                        source: 'auto',
+                                        loading: false,
+                                    },
+                                }));
+                            }
+                        } catch {
+                            if (!cancelled) {
+                                setSnomedMetaByField((prev) => ({
+                                    ...prev,
+                                    [field]: {
+                                        source: 'auto',
+                                        loading: false,
+                                    },
+                                }));
+                            }
+                        }
+                    }, 700);
+                } catch {
+                    if (!cancelled) {
+                        setSnomedMetaByField((prev) => ({
+                            ...prev,
+                            [field]: { ...prev[field], loading: false },
+                        }));
+                    }
+                }
+            }, 450);
+            return () => {
+                cancelled = true;
+                window.clearTimeout(timer);
+                if (aiTimer !== undefined) {
+                    window.clearTimeout(aiTimer);
+                }
+            };
+        }, [field, fieldText, nonce]);
+    };
+
+    useFieldSnomedSync(
+        'chief_complaint',
+        chiefText,
+        remapNonce.chief_complaint,
+    );
+    useFieldSnomedSync(
+        'additional_complaint',
+        additionalText,
+        remapNonce.additional_complaint,
+    );
+
+    useEffect(() => {
+        const onAiSnomed = (event: Event) => {
+            if (!(event instanceof CustomEvent)) return;
+            const detail: unknown = event.detail;
+            if (
+                !detail ||
+                typeof detail !== 'object' ||
+                Array.isArray(detail)
+            ) {
+                return;
+            }
+            const detailMap = Object.fromEntries(Object.entries(detail));
+            if (!Array.isArray(detailMap.items)) return;
+            const aiName =
+                typeof detailMap.aiName === 'string' && detailMap.aiName.trim()
+                    ? detailMap.aiName
+                    : 'Asisten AI';
+            const validItems: ComplaintSnomedRow[] = [];
+            for (const raw of detailMap.items) {
+                if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+                    continue;
+                }
+                const m = Object.fromEntries(Object.entries(raw));
+                const sf = m.source_field;
+                const assertion = m.assertion;
+                const status = m.status;
+                const method = m.method;
+                if (
+                    (sf !== 'chief_complaint' &&
+                        sf !== 'additional_complaint') ||
+                    (assertion !== 'present' &&
+                        assertion !== 'resolved' &&
+                        assertion !== 'absent' &&
+                        assertion !== 'uncertain') ||
+                    (status !== 'matched' &&
+                        status !== 'narrative_only' &&
+                        status !== 'needs_review') ||
+                    typeof m.source_span !== 'string' ||
+                    typeof m.term_id !== 'string'
+                ) {
+                    continue;
+                }
+                const safeMethod: ComplaintSnomedRow['method'] =
+                    method === 'exact_term_gate' ||
+                    method === 'closed_pool_llm' ||
+                    method === 'literal_gate' ||
+                    method === 'no_candidate_gate' ||
+                    method === 'manual_clinician'
+                        ? method
+                        : 'closed_pool_llm';
+                validItems.push({
+                    source_field: sf,
+                    source_span: m.source_span,
+                    term_id: m.term_id,
+                    assertion,
+                    status,
+                    snomed_code:
+                        typeof m.snomed_code === 'string'
+                            ? m.snomed_code
+                            : null,
+                    snomed_display:
+                        typeof m.snomed_display === 'string'
+                            ? m.snomed_display
+                            : null,
+                    reason: typeof m.reason === 'string' ? m.reason : null,
+                    method: safeMethod,
+                });
+            }
+            const mergeMode = detailMap.mode === 'merge';
+            const prev = complaintSnomedRef.current;
+            setDraftRef.current((current) => {
+                if (!mergeMode) {
+                    return { ...current, complaint_snomed: validItems };
+                }
+                const existing = [...(current.complaint_snomed ?? [])];
+                for (const incoming of validItems) {
+                    const normTerm = incoming.term_id.trim().toLowerCase();
+                    const normSpan = incoming.source_span.trim().toLowerCase();
+                    const filtered = existing.filter((old) => {
+                        if (old.source_field !== incoming.source_field) {
+                            return true;
+                        }
+                        if (
+                            incoming.snomed_code &&
+                            old.snomed_code === incoming.snomed_code
+                        ) {
+                            return false;
+                        }
+                        if (
+                            old.status !== 'matched' &&
+                            (old.term_id.trim().toLowerCase() === normTerm ||
+                                old.source_span.trim().toLowerCase() ===
+                                    normSpan ||
+                                old.source_span
+                                    .trim()
+                                    .toLowerCase()
+                                    .includes(normSpan) ||
+                                normSpan.includes(
+                                    old.source_span.trim().toLowerCase(),
+                                ))
+                        ) {
+                            return false;
+                        }
+                        return true;
+                    });
+                    existing.length = 0;
+                    existing.push(...filtered, incoming);
+                }
+                return { ...current, complaint_snomed: existing };
+            });
+            const affectedFields = new Set<ComplaintField>(
+                validItems.map((i) => i.source_field),
+            );
+            setSnomedMetaByField((currentMeta) => {
+                const next = { ...currentMeta };
+                for (const f of affectedFields) {
+                    next[f] = {
+                        source: 'ai',
+                        aiName,
+                        previous: prev.filter(
+                            (item) => item.source_field === f,
+                        ),
+                        loading: false,
+                    };
+                }
+                return next;
+            });
+        };
+        window.addEventListener('metta:ai-fill-complaint-snomed', onAiSnomed);
+        return () =>
+            window.removeEventListener(
+                'metta:ai-fill-complaint-snomed',
+                onAiSnomed,
+            );
+    }, []);
+
+    const [snomedPicker, setSnomedPicker] = useState<{
+        target: ComplaintSnomedRow;
+        query: string;
+        loading: boolean;
+        candidates: Array<{ kode: string; preferred_term: string }>;
+    } | null>(null);
+
+    const searchSnomedPicker = async (
+        target: ComplaintSnomedRow,
+        query: string,
+        seedSearchQuery?: string,
+    ) => {
+        const effectiveQuery = (seedSearchQuery ?? query).trim();
+        setSnomedPicker({
+            target,
+            query,
+            loading: Boolean(effectiveQuery),
+            candidates: [],
+        });
+        if (!effectiveQuery) {
+            setSnomedPicker({
+                target,
+                query,
+                loading: false,
+                candidates: [],
+            });
+            return;
+        }
+        try {
+            const res = await api.healthcareSnomedFindingSearch({
+                query: { q: effectiveQuery, limit: '8' },
+            });
+            setSnomedPicker((cur) =>
+                cur && cur.target === target && cur.query === query
+                    ? {
+                          ...cur,
+                          loading: false,
+                          candidates: res.body.candidates.map((c) => ({
+                              kode: c.kode,
+                              preferred_term: c.preferred_term,
+                          })),
+                      }
+                    : cur,
+            );
+        } catch {
+            setSnomedPicker((cur) =>
+                cur && cur.target === target ? { ...cur, loading: false } : cur,
+            );
+        }
+    };
+
+    const applyManualSnomed = (
+        target: ComplaintSnomedRow,
+        candidate: { kode: string; preferred_term: string },
+    ) => {
+        setDraft((current) => ({
+            ...current,
+            complaint_snomed: (current.complaint_snomed ?? []).map((item) =>
+                item === target
+                    ? {
+                          ...item,
+                          status: 'matched',
+                          snomed_code: candidate.kode,
+                          snomed_display: candidate.preferred_term,
+                          reason: 'Dipilih manual oleh tenaga medis dari katalog SNOMED CT.',
+                          method: 'manual_clinician',
+                          candidates: undefined,
+                      }
+                    : item,
+            ),
+        }));
+        setSnomedPicker(null);
+    };
+
+    const removeSnomedItem = (target: ComplaintSnomedRow) => {
+        setDraft((current) => ({
+            ...current,
+            complaint_snomed: (current.complaint_snomed ?? []).filter(
+                (item) => item !== target,
+            ),
+        }));
+        setSnomedPicker((cur) => (cur?.target === target ? null : cur));
+    };
+
+    const renderComplaintSnomed = (field: ComplaintField) => {
+        const meta = snomedMetaByField[field];
+        const rows = (draft.complaint_snomed ?? []).filter(
+            (item) => item.source_field === field,
+        );
+        if (rows.length === 0 && !meta.loading) return null;
+        return (
+            <div className="space-y-1.5 pt-1" data-snomed-field={field}>
+                <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                        <Sparkles className="size-3 text-primary" />
+                        <span>
+                            {meta.loading
+                                ? meta.aiName
+                                    ? 'Memetakan detail keluhan dengan AI…'
+                                    : 'Memetakan kode SNOMED CT…'
+                                : meta.source === 'ai'
+                                  ? `SNOMED CT · Dipetakan oleh ${meta.aiName ?? 'Asisten AI'}`
+                                  : 'SNOMED CT · Terpetakan otomatis'}
+                        </span>
+                    </span>
+                    <span className="inline-flex items-center gap-2.5">
+                        {!disabled &&
+                            !meta.loading &&
+                            (field === 'chief_complaint'
+                                ? chiefText
+                                : additionalText
+                            ).trim().length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => requestFieldRemap(field)}
+                                    className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground hover:underline"
+                                    title="Petakan ulang kode SNOMED CT dengan glosarium terbaru"
+                                >
+                                    <RefreshCw className="size-3" />
+                                    <span>Petakan ulang</span>
+                                </button>
+                            )}
+                        {meta.source === 'ai' && meta.previous && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const prevForField = meta.previous ?? [];
+                                    setDraft((current) => ({
+                                        ...current,
+                                        complaint_snomed:
+                                            replaceFieldSnomedRows(
+                                                current.complaint_snomed ?? [],
+                                                field,
+                                                prevForField,
+                                            ),
+                                    }));
+                                    setSnomedMetaByField((cur) => ({
+                                        ...cur,
+                                        [field]: {
+                                            source: 'auto',
+                                            loading: false,
+                                        },
+                                    }));
+                                }}
+                                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                            >
+                                <Undo2 className="size-3" />
+                                <span>Undo</span>
+                            </button>
+                        )}
+                    </span>
+                </div>
+                {rows.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                        {rows.map((item, idx) => {
+                            const polarityLabel =
+                                item.assertion === 'absent'
+                                    ? 'Disangkal'
+                                    : item.assertion === 'resolved'
+                                      ? 'Sudah hilang'
+                                      : item.assertion === 'uncertain'
+                                        ? 'Curiga'
+                                        : 'Ada';
+                            const isMatched =
+                                item.status === 'matched' && item.snomed_code;
+                            const isNeedsReview =
+                                item.status === 'needs_review';
+                            const reviewCandidates = item.candidates ?? [];
+                            return (
+                                <span
+                                    key={`${field}-${item.snomed_code ?? item.term_id}-${item.assertion}-${idx}`}
+                                    title={item.reason ?? item.source_span}
+                                    className={
+                                        isMatched
+                                            ? item.assertion === 'absent'
+                                                ? 'inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] text-foreground'
+                                                : item.assertion === 'resolved'
+                                                  ? 'inline-flex items-center gap-1.5 rounded-md border border-emerald-600/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-foreground'
+                                                  : 'inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] text-foreground'
+                                            : isNeedsReview
+                                              ? 'inline-flex flex-wrap items-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-[11px] text-foreground'
+                                              : 'inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/60 px-2 py-0.5 text-[11px] text-muted-foreground'
+                                    }
+                                >
+                                    {isMatched ? (
+                                        <>
+                                            <code className="font-mono font-semibold text-primary">
+                                                {item.snomed_code}
+                                            </code>
+                                            <span>{item.snomed_display}</span>
+                                            <span className="text-muted-foreground">
+                                                ({item.term_id} ·{' '}
+                                                {polarityLabel})
+                                            </span>
+                                            {!disabled && (
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Ubah kode ${item.snomed_code}`}
+                                                    title="Ubah kode SNOMED CT"
+                                                    onClick={() =>
+                                                        void searchSnomedPicker(
+                                                            item,
+                                                            '',
+                                                            item.snomed_display ??
+                                                                item
+                                                                    .candidates?.[0]
+                                                                    ?.preferred_term ??
+                                                                '',
+                                                        )
+                                                    }
+                                                    className="ml-0.5 rounded p-0.5 text-muted-foreground hover:bg-background/70 hover:text-primary"
+                                                >
+                                                    <Pencil className="size-3" />
+                                                </button>
+                                            )}
+                                        </>
+                                    ) : (
+                                        <>
+                                            <span className="font-medium">
+                                                {item.term_id}
+                                            </span>
+                                            <span className="text-muted-foreground">
+                                                ·{' '}
+                                                {item.assertion !== 'present'
+                                                    ? `${polarityLabel} · `
+                                                    : ''}
+                                                {isNeedsReview
+                                                    ? 'Perlu pilihan nakes'
+                                                    : 'Narasi saja'}
+                                            </span>
+                                            {!disabled &&
+                                                isNeedsReview &&
+                                                reviewCandidates.length > 0 && (
+                                                    <span className="inline-flex flex-wrap items-center gap-1">
+                                                        {reviewCandidates.map(
+                                                            (cand) => (
+                                                                <button
+                                                                    key={
+                                                                        cand.kode
+                                                                    }
+                                                                    type="button"
+                                                                    title={`${cand.kode} · ${cand.preferred_term}`}
+                                                                    onClick={() =>
+                                                                        applyManualSnomed(
+                                                                            item,
+                                                                            cand,
+                                                                        )
+                                                                    }
+                                                                    className="inline-flex items-center gap-1 rounded border border-amber-600/35 bg-background px-1.5 py-0.5 text-[11px] font-medium text-foreground hover:border-primary hover:bg-primary/10"
+                                                                >
+                                                                    <code className="font-mono text-[10px] text-primary">
+                                                                        {
+                                                                            cand.kode
+                                                                        }
+                                                                    </code>
+                                                                    <span>
+                                                                        {cand.label_id &&
+                                                                        cand.label_id !==
+                                                                            cand.kode &&
+                                                                        !/^\d+$/.test(
+                                                                            cand.label_id,
+                                                                        )
+                                                                            ? cand.label_id
+                                                                            : cand.preferred_term}
+                                                                    </span>
+                                                                </button>
+                                                            ),
+                                                        )}
+                                                    </span>
+                                                )}
+                                            {!disabled && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        void searchSnomedPicker(
+                                                            item,
+                                                            '',
+                                                            reviewCandidates[0]
+                                                                ?.preferred_term ??
+                                                                '',
+                                                        )
+                                                    }
+                                                    className="ml-0.5 rounded px-1 font-medium text-primary hover:bg-background/70"
+                                                >
+                                                    {isNeedsReview &&
+                                                    reviewCandidates.length > 0
+                                                        ? 'Cari lain…'
+                                                        : '+ Kode'}
+                                                </button>
+                                            )}
+                                        </>
+                                    )}
+                                    {!disabled && (
+                                        <button
+                                            type="button"
+                                            aria-label={`Hapus kode ${item.snomed_code ?? item.term_id}`}
+                                            onClick={() =>
+                                                removeSnomedItem(item)
+                                            }
+                                            className="ml-0.5 rounded p-0.5 hover:bg-background/70"
+                                        >
+                                            <X className="size-3" />
+                                        </button>
+                                    )}
+                                </span>
+                            );
+                        })}
+                    </div>
+                )}
+                {!disabled && snomedPicker?.target.source_field === field && (
+                    <div className="rounded-md border border-border bg-background p-2 text-xs shadow-xs">
+                        <div className="flex items-center gap-1.5">
+                            <input
+                                type="text"
+                                autoFocus
+                                value={snomedPicker.query}
+                                onChange={(e) =>
+                                    void searchSnomedPicker(
+                                        snomedPicker.target,
+                                        e.target.value,
+                                    )
+                                }
+                                placeholder="Cari istilah Inggris / kode SNOMED (mis. appendicitis, 74400008)…"
+                                className="h-7 flex-1 rounded border border-input bg-background px-2 text-xs focus:ring-1 focus:ring-primary focus:outline-none"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setSnomedPicker(null)}
+                                className="rounded px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-muted"
+                            >
+                                Tutup
+                            </button>
+                        </div>
+                        <div className="mt-1.5 space-y-1">
+                            {snomedPicker.loading ? (
+                                <div className="text-[11px] text-muted-foreground">
+                                    Mencari di katalog SNOMED CT…
+                                </div>
+                            ) : snomedPicker.candidates.length === 0 ? (
+                                <div className="text-[11px] text-muted-foreground">
+                                    Ketik istilah medis Inggris (mis.
+                                    appendicitis, gastritis) atau kode SNOMED.
+                                </div>
+                            ) : (
+                                snomedPicker.candidates.map((cand) => (
+                                    <button
+                                        key={cand.kode}
+                                        type="button"
+                                        onClick={() =>
+                                            applyManualSnomed(
+                                                snomedPicker.target,
+                                                cand,
+                                            )
+                                        }
+                                        className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-[11px] hover:bg-primary/10"
+                                    >
+                                        <code className="font-mono font-semibold text-primary">
+                                            {cand.kode}
+                                        </code>
+                                        <span className="truncate">
+                                            {cand.preferred_term}
+                                        </span>
+                                    </button>
+                                ))
+                            )}
+                        </div>
+                    </div>
+                )}
+                <CrossFieldSuggestionList
+                    suggestions={crossSuggestionsByField[field]}
+                    disabled={disabled}
+                    onApply={(s) => {
+                        applyCrossFieldSuggestion(s, field);
+                        setCrossSuggestionsByField((prev) => ({
+                            ...prev,
+                            [field]: prev[field].filter(
+                                (x) =>
+                                    !(
+                                        x.target_panel === s.target_panel &&
+                                        x.snomed_code === s.snomed_code
+                                    ),
+                            ),
+                        }));
+                    }}
+                    onDismiss={(s) =>
+                        setCrossSuggestionsByField((prev) => ({
+                            ...prev,
+                            [field]: prev[field].filter(
+                                (x) =>
+                                    !(
+                                        x.target_panel === s.target_panel &&
+                                        x.snomed_code === s.snomed_code
+                                    ),
+                            ),
+                        }))
+                    }
+                />
+            </div>
+        );
+    };
+
+    useEffect(() => {
+        const validKeys = new Set<string>([
+            'drug_therapy',
+            'non_drug_therapy',
+            'consumables',
+            'plan',
+            'education',
+            'nursing_care_description',
+            'observation',
+            'notes',
+            'biopsychosocial',
+            'nursing_actions',
+        ]);
+        const isOtherKey = (key: string): key is OtherTextFieldKey =>
+            validKeys.has(key);
+
+        const handler = (event: Event) => {
+            if (!(event instanceof CustomEvent)) return;
+            const detail: unknown = event.detail;
+            if (
+                !detail ||
+                typeof detail !== 'object' ||
+                Array.isArray(detail)
+            ) {
+                return;
+            }
+            const detailMap = Object.fromEntries(Object.entries(detail));
+            const rawFields = detailMap.fields;
+            const currentOther = otherRef.current;
+            if (
+                !rawFields ||
+                typeof rawFields !== 'object' ||
+                Array.isArray(rawFields) ||
+                !currentOther
+            ) {
+                return;
+            }
+            const aiName =
+                typeof detailMap.aiName === 'string' && detailMap.aiName.trim()
+                    ? detailMap.aiName
+                    : 'Asisten AI';
+
+            const nextSuggestions: Partial<
+                Record<OtherTextFieldKey, AiFieldSuggestion>
+            > = {};
+            const patchValues: Record<string, string> = {};
+
+            for (const [key, val] of Object.entries(rawFields)) {
+                if (
+                    !isOtherKey(key) ||
+                    typeof val !== 'string' ||
+                    !val.trim()
+                ) {
+                    continue;
+                }
+                nextSuggestions[key] = {
+                    previousValue: currentOther[key] ?? null,
+                    aiValue: val,
+                    aiName,
+                    status: 'applied',
+                };
+                patchValues[key] = val;
+            }
+
+            if (Object.keys(patchValues).length === 0) return;
+            patchRef.current('other', patchValues);
+            setAiSuggestions((prev) => ({ ...prev, ...nextSuggestions }));
+        };
+
+        window.addEventListener('metta:ai-fill-medical-record', handler);
+        return () =>
+            window.removeEventListener('metta:ai-fill-medical-record', handler);
+    }, []);
+
+    const undoAiField = (field: OtherTextFieldKey) => {
+        const suggestion = aiSuggestions[field];
+        if (!suggestion) return;
+        patch('other', { [field]: suggestion.previousValue });
+        setAiSuggestions((prev) => ({
+            ...prev,
+            [field]: { ...suggestion, status: 'undone' },
+        }));
+        window.dispatchEvent(
+            new CustomEvent('metta:ai-behavior-signal', {
+                detail: {
+                    signal: 'reject',
+                    intentId: 'exam_fill_lainnya_icd',
+                },
+            }),
+        );
+    };
+
+    const redoAiField = (field: OtherTextFieldKey) => {
+        const suggestion = aiSuggestions[field];
+        if (!suggestion) return;
+        patch('other', { [field]: suggestion.aiValue });
+        setAiSuggestions((prev) => ({
+            ...prev,
+            [field]: { ...suggestion, status: 'applied' },
+        }));
+    };
+
+    const otherText = (field: OtherTextFieldKey, label: string) => {
+        const suggestion = aiSuggestions[field];
+        return (
+            <div className="space-y-1">
+                <TextField
+                    id={`other.${field}`}
+                    label={label}
+                    value={other?.[field] ?? null}
+                    error={error(`other.${field}`)}
+                    onChange={(value) => {
+                        patch('other', { [field]: value });
+                        if (suggestion) {
+                            setAiSuggestions((prev) => {
+                                const copy = { ...prev };
+                                delete copy[field];
+                                return copy;
+                            });
+                        }
+                    }}
+                />
+                {suggestion && (
+                    <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                            <Sparkles className="size-3 text-primary" />
+                            <span>
+                                {suggestion.status === 'applied'
+                                    ? `Suggested by ${suggestion.aiName}`
+                                    : 'Dikembalikan ke inputan sebelumnya'}
+                            </span>
+                        </span>
+                        {suggestion.status === 'applied' ? (
+                            <button
+                                type="button"
+                                onClick={() => undoAiField(field)}
+                                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                            >
+                                <Undo2 className="size-3" />
+                                <span>Undo</span>
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => redoAiField(field)}
+                                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                            >
+                                <Redo2 className="size-3" />
+                                <span>Redo ({suggestion.aiName})</span>
+                            </button>
+                        )}
+                    </div>
+                )}
+            </div>
+        );
+    };
 
     return (
         <CollapsibleSectionGroup
@@ -576,26 +2184,120 @@ export function MedicalRecordPanels({
                                 patch('anamnesis', { nurse_id: value })
                             }
                         />
-                        <TextField
-                            id="anamnesis.chief_complaint"
-                            label="Keluhan utama"
-                            value={anamnesis.chief_complaint}
-                            error={error('anamnesis.chief_complaint')}
-                            onChange={(value) =>
-                                patch('anamnesis', { chief_complaint: value })
-                            }
-                        />
-                        <TextField
-                            id="anamnesis.additional_complaint"
-                            label="Keluhan tambahan / Anamnesa"
-                            value={anamnesis.additional_complaint}
-                            error={error('anamnesis.additional_complaint')}
-                            onChange={(value) =>
-                                patch('anamnesis', {
-                                    additional_complaint: value,
-                                })
-                            }
-                        />
+                        <div className="space-y-1">
+                            <TextField
+                                id="anamnesis.chief_complaint"
+                                label="Keluhan utama"
+                                value={anamnesis.chief_complaint}
+                                error={error('anamnesis.chief_complaint')}
+                                onChange={(value) =>
+                                    patch('anamnesis', {
+                                        chief_complaint: value,
+                                    })
+                                }
+                            />
+                            {renderComplaintSnomed('chief_complaint')}
+                            {!disabled &&
+                                healthyVisitPrompt.chief_complaint &&
+                                !(anamnesis.chief_complaint ?? '').trim() && (
+                                    <div className="flex flex-wrap items-center gap-2 rounded-md border border-success/35 bg-success/10 px-2.5 py-1.5 text-xs text-foreground">
+                                        <span>
+                                            Kunjungan sehat? Isi kolom wajib ini
+                                            dengan kode 248264000:
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="rounded bg-success px-2 py-0.5 font-medium text-success-foreground hover:bg-success/90"
+                                            onClick={() => {
+                                                patch('anamnesis', {
+                                                    chief_complaint:
+                                                        'Tidak ada keluhan',
+                                                });
+                                                setHealthyVisitPrompt(
+                                                    (prev) => ({
+                                                        ...prev,
+                                                        chief_complaint: false,
+                                                    }),
+                                                );
+                                            }}
+                                        >
+                                            + Isi &quot;Tidak ada keluhan&quot;
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="text-success hover:underline"
+                                            onClick={() =>
+                                                setHealthyVisitPrompt(
+                                                    (prev) => ({
+                                                        ...prev,
+                                                        chief_complaint: false,
+                                                    }),
+                                                )
+                                            }
+                                        >
+                                            Abaikan
+                                        </button>
+                                    </div>
+                                )}
+                        </div>
+                        <div className="space-y-1">
+                            <TextField
+                                id="anamnesis.additional_complaint"
+                                label="Keluhan tambahan / Anamnesa"
+                                value={anamnesis.additional_complaint}
+                                error={error('anamnesis.additional_complaint')}
+                                onChange={(value) =>
+                                    patch('anamnesis', {
+                                        additional_complaint: value,
+                                    })
+                                }
+                            />
+                            {renderComplaintSnomed('additional_complaint')}
+                            {!disabled &&
+                                healthyVisitPrompt.additional_complaint &&
+                                !(
+                                    anamnesis.additional_complaint ?? ''
+                                ).trim() && (
+                                    <div className="flex flex-wrap items-center gap-2 rounded-md border border-success/35 bg-success/10 px-2.5 py-1.5 text-xs text-foreground">
+                                        <span>
+                                            Kunjungan sehat? Isi kolom wajib ini
+                                            dengan kode 248264000:
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="rounded bg-success px-2 py-0.5 font-medium text-success-foreground hover:bg-success/90"
+                                            onClick={() => {
+                                                patch('anamnesis', {
+                                                    additional_complaint:
+                                                        'Tidak ada keluhan',
+                                                });
+                                                setHealthyVisitPrompt(
+                                                    (prev) => ({
+                                                        ...prev,
+                                                        additional_complaint: false,
+                                                    }),
+                                                );
+                                            }}
+                                        >
+                                            + Isi &quot;Tidak ada keluhan&quot;
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="text-success hover:underline"
+                                            onClick={() =>
+                                                setHealthyVisitPrompt(
+                                                    (prev) => ({
+                                                        ...prev,
+                                                        additional_complaint: false,
+                                                    }),
+                                                )
+                                            }
+                                        >
+                                            Abaikan
+                                        </button>
+                                    </div>
+                                )}
+                        </div>
                         <FieldSet className="gap-1.5">
                             <FieldLegend variant="label">
                                 Lama sakit
@@ -658,33 +2360,138 @@ export function MedicalRecordPanels({
                             </div>
                             {!history.none && (
                                 <FormGrid columns={1}>
-                                    <TextField
-                                        id="history.present"
-                                        label="Riwayat penyakit pasien"
-                                        value={history.present}
-                                        error={error('history.present')}
-                                        onChange={(value) =>
-                                            patch('history', { present: value })
-                                        }
-                                    />
-                                    <TextField
-                                        id="history.past"
-                                        label="Riwayat penyakit dahulu"
-                                        value={history.past}
-                                        error={error('history.past')}
-                                        onChange={(value) =>
-                                            patch('history', { past: value })
-                                        }
-                                    />
-                                    <TextField
-                                        id="history.family"
-                                        label="Riwayat penyakit keluarga"
-                                        value={history.family}
-                                        error={error('history.family')}
-                                        onChange={(value) =>
-                                            patch('history', { family: value })
-                                        }
-                                    />
+                                    <div className="space-y-1">
+                                        <TextField
+                                            id="history.present"
+                                            label="Riwayat penyakit pasien"
+                                            value={history.present}
+                                            error={error('history.present')}
+                                            onChange={(value) =>
+                                                patch('history', {
+                                                    present: value,
+                                                })
+                                            }
+                                        />
+                                        <DomainSnomedStrip
+                                            domain="personal_history"
+                                            sourceField="history_present"
+                                            text={history.present ?? ''}
+                                            items={(
+                                                draft.domain_snomed ?? []
+                                            ).filter(
+                                                (i) =>
+                                                    i.source_field ===
+                                                    'history_present',
+                                            )}
+                                            disabled={disabled}
+                                            onApplySuggestion={(s) =>
+                                                applyCrossFieldSuggestion(
+                                                    s,
+                                                    'history_present',
+                                                )
+                                            }
+                                            onChangeItems={(next) =>
+                                                setDraft((current) => ({
+                                                    ...current,
+                                                    domain_snomed:
+                                                        replaceDomainSnomedRows(
+                                                            current.domain_snomed ??
+                                                                [],
+                                                            'history_present',
+                                                            next,
+                                                        ),
+                                                }))
+                                            }
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <TextField
+                                            id="history.past"
+                                            label="Riwayat penyakit dahulu"
+                                            value={history.past}
+                                            error={error('history.past')}
+                                            onChange={(value) =>
+                                                patch('history', {
+                                                    past: value,
+                                                })
+                                            }
+                                        />
+                                        <DomainSnomedStrip
+                                            domain="personal_history"
+                                            sourceField="history_past"
+                                            text={history.past ?? ''}
+                                            items={(
+                                                draft.domain_snomed ?? []
+                                            ).filter(
+                                                (i) =>
+                                                    i.source_field ===
+                                                    'history_past',
+                                            )}
+                                            disabled={disabled}
+                                            onApplySuggestion={(s) =>
+                                                applyCrossFieldSuggestion(
+                                                    s,
+                                                    'history_past',
+                                                )
+                                            }
+                                            onChangeItems={(next) =>
+                                                setDraft((current) => ({
+                                                    ...current,
+                                                    domain_snomed:
+                                                        replaceDomainSnomedRows(
+                                                            current.domain_snomed ??
+                                                                [],
+                                                            'history_past',
+                                                            next,
+                                                        ),
+                                                }))
+                                            }
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <TextField
+                                            id="history.family"
+                                            label="Riwayat penyakit keluarga"
+                                            value={history.family}
+                                            error={error('history.family')}
+                                            onChange={(value) =>
+                                                patch('history', {
+                                                    family: value,
+                                                })
+                                            }
+                                        />
+                                        <DomainSnomedStrip
+                                            domain="personal_history"
+                                            sourceField="history_family"
+                                            text={history.family ?? ''}
+                                            items={(
+                                                draft.domain_snomed ?? []
+                                            ).filter(
+                                                (i) =>
+                                                    i.source_field ===
+                                                    'history_family',
+                                            )}
+                                            disabled={disabled}
+                                            onApplySuggestion={(s) =>
+                                                applyCrossFieldSuggestion(
+                                                    s,
+                                                    'history_family',
+                                                )
+                                            }
+                                            onChangeItems={(next) =>
+                                                setDraft((current) => ({
+                                                    ...current,
+                                                    domain_snomed:
+                                                        replaceDomainSnomedRows(
+                                                            current.domain_snomed ??
+                                                                [],
+                                                            'history_family',
+                                                            next,
+                                                        ),
+                                                }))
+                                            }
+                                        />
+                                    </div>
                                 </FormGrid>
                             )}
                         </div>
@@ -725,6 +2532,55 @@ export function MedicalRecordPanels({
                                 canCreate={metadata.permissions.create_drug}
                                 errors={errors}
                                 disabled={disabled}
+                            />
+                            <DomainSnomedStrip
+                                domain="allergy_substance"
+                                sourceField="allergy_other"
+                                text={allergy.items
+                                    .filter(
+                                        (row) =>
+                                            row.category === 'lainnya' &&
+                                            row.name?.trim(),
+                                    )
+                                    .map((row) => row.name?.trim() ?? '')
+                                    .join(', ')}
+                                items={(draft.domain_snomed ?? []).filter(
+                                    (i) => i.source_field === 'allergy_other',
+                                )}
+                                disabled={disabled}
+                                onChangeItems={(next) =>
+                                    setDraft((current) => ({
+                                        ...current,
+                                        domain_snomed: replaceDomainSnomedRows(
+                                            current.domain_snomed ?? [],
+                                            'allergy_other',
+                                            next,
+                                        ),
+                                    }))
+                                }
+                            />
+                            <DomainSnomedStrip
+                                domain="allergy_reaction"
+                                sourceField="allergy_reaction"
+                                text={allergy.items
+                                    .filter((row) => row.reaction?.trim())
+                                    .map((row) => row.reaction?.trim() ?? '')
+                                    .join(', ')}
+                                items={(draft.domain_snomed ?? []).filter(
+                                    (i) =>
+                                        i.source_field === 'allergy_reaction',
+                                )}
+                                disabled={disabled}
+                                onChangeItems={(next) =>
+                                    setDraft((current) => ({
+                                        ...current,
+                                        domain_snomed: replaceDomainSnomedRows(
+                                            current.domain_snomed ?? [],
+                                            'allergy_reaction',
+                                            next,
+                                        ),
+                                    }))
+                                }
                             />
                         </div>
                     </div>
@@ -1126,15 +2982,36 @@ export function MedicalRecordPanels({
                                 patch('pain', { quality: value })
                             }
                         />
-                        <LineField
-                            id="pain.location"
-                            label="Lokasi"
-                            value={pain.location}
-                            error={error('pain.location')}
-                            onChange={(value) =>
-                                patch('pain', { location: value })
-                            }
-                        />
+                        <div className="space-y-1.5">
+                            <LineField
+                                id="pain.location"
+                                label="Lokasi"
+                                value={pain.location}
+                                error={error('pain.location')}
+                                onChange={(value) =>
+                                    patch('pain', { location: value })
+                                }
+                            />
+                            <DomainSnomedStrip
+                                domain="body_structure"
+                                sourceField="pain_location"
+                                text={pain.location ?? ''}
+                                items={(draft.domain_snomed ?? []).filter(
+                                    (i) => i.source_field === 'pain_location',
+                                )}
+                                disabled={disabled}
+                                onChangeItems={(next) =>
+                                    setDraft((current) => ({
+                                        ...current,
+                                        domain_snomed: replaceDomainSnomedRows(
+                                            current.domain_snomed ?? [],
+                                            'pain_location',
+                                            next,
+                                        ),
+                                    }))
+                                }
+                            />
+                        </div>
                         <FormControl
                             error={error('pain.scale')}
                             data-error-field="pain.scale"
@@ -1456,6 +3333,28 @@ export function MedicalRecordPanels({
                                 }))
                             }
                         />
+                        <DomainSnomedStrip
+                            domain="body_structure"
+                            sourceField="anatomy_body_part"
+                            text={(draft.anatomy ?? [])
+                                .filter((row) => row.body_part?.trim())
+                                .map((row) => row.body_part?.trim() ?? '')
+                                .join(', ')}
+                            items={(draft.domain_snomed ?? []).filter(
+                                (i) => i.source_field === 'anatomy_body_part',
+                            )}
+                            disabled={disabled}
+                            onChangeItems={(next) =>
+                                setDraft((current) => ({
+                                    ...current,
+                                    domain_snomed: replaceDomainSnomedRows(
+                                        current.domain_snomed ?? [],
+                                        'anatomy_body_part',
+                                        next,
+                                    ),
+                                }))
+                            }
+                        />
                     </div>
                 </CollapsibleSection>
             )}
@@ -1473,7 +3372,32 @@ export function MedicalRecordPanels({
                                 'Terapi non obat yang dianjurkan',
                             )}
                             {otherText('consumables', 'BMHP yang digunakan')}
-                            {otherText('plan', 'Rencana')}
+                            <div className="space-y-1">
+                                {otherText('plan', 'Rencana')}
+                                <DomainSnomedStrip
+                                    domain="education"
+                                    sourceField="plan"
+                                    text={other.plan ?? ''}
+                                    items={(draft.domain_snomed ?? []).filter(
+                                        (i) => i.source_field === 'plan',
+                                    )}
+                                    disabled={disabled}
+                                    onApplySuggestion={(s) =>
+                                        applyCrossFieldSuggestion(s, 'plan')
+                                    }
+                                    onChangeItems={(next) =>
+                                        setDraft((current) => ({
+                                            ...current,
+                                            domain_snomed:
+                                                replaceDomainSnomedRows(
+                                                    current.domain_snomed ?? [],
+                                                    'plan',
+                                                    next,
+                                                ),
+                                        }))
+                                    }
+                                />
+                            </div>
                             {otherFlag('smoking', 'Merokok')}
                             {otherFlag('alcohol', 'Konsumsi alkohol')}
                             {otherFlag(
@@ -1492,7 +3416,36 @@ export function MedicalRecordPanels({
                                     patch('other', { nursing_care_type: value })
                                 }
                             />
-                            {otherText('education', 'Edukasi')}
+                            <div className="space-y-1">
+                                {otherText('education', 'Edukasi')}
+                                <DomainSnomedStrip
+                                    domain="education"
+                                    sourceField="education"
+                                    text={other.education ?? ''}
+                                    items={(draft.domain_snomed ?? []).filter(
+                                        (i) => i.source_field === 'education',
+                                    )}
+                                    disabled={disabled}
+                                    hideNarrationOnly
+                                    onApplySuggestion={(s) =>
+                                        applyCrossFieldSuggestion(
+                                            s,
+                                            'education',
+                                        )
+                                    }
+                                    onChangeItems={(next) =>
+                                        setDraft((current) => ({
+                                            ...current,
+                                            domain_snomed:
+                                                replaceDomainSnomedRows(
+                                                    current.domain_snomed ?? [],
+                                                    'education',
+                                                    next,
+                                                ),
+                                        }))
+                                    }
+                                />
+                            </div>
                             {other.nursing_care_type !== 'Text' &&
                                 otherText(
                                     'nursing_care_description',

@@ -9,6 +9,8 @@ import {
     parseDate,
     parseDateInput,
 } from '../../src/components/date-picker.tsx';
+import { id as indonesian } from 'react-day-picker/locale';
+import { Calendar } from '../../src/components/calendar.tsx';
 import { DateTimePicker } from '../../src/components/date-time-picker.tsx';
 import { Input } from '../../src/components/input.tsx';
 
@@ -160,7 +162,23 @@ test('DatePicker calendar dates, typed input, native form values, required and r
             onValueChange: () => {},
         }),
     );
-    assert.match(localTime, /value="19\/10\/2026"/);
-    assert.match(localTime, /type="time"[^>]*value="13:45"/);
+    assert.match(localTime, /19\/10\/2026/);
+    assert.match(localTime, /13:45/);
+    assert.match(localTime, /Mulai<span class="text-destructive"> \*<\/span>/);
     assert.doesNotMatch(localTime, /datetime-local/);
+
+    const calendarHtml = renderToStaticMarkup(
+        React.createElement(Calendar, {
+            mode: 'single',
+            locale: indonesian,
+            month: new Date(2026, 11, 7),
+        }),
+    );
+    assert.match(calendarHtml, /rdp-months_dropdown/);
+    assert.match(calendarHtml, /rdp-years_dropdown/);
+    assert.match(calendarHtml, />Mei</);
+    assert.match(calendarHtml, />Agu</);
+    assert.match(calendarHtml, />Des</);
+    assert.match(calendarHtml, />1900</);
+    assert.match(calendarHtml, />2030</);
 });

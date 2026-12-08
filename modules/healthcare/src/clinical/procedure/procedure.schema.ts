@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { listParametersSchema } from '@core/platform/http/index.ts';
+import { procedureLabParameterRowSchema } from './procedure-lab.schema.ts';
 import { procedurePriceRowSchema } from './procedure-price.schema.ts';
 
 // Tindakan milik tenant (SIMmListJasa sistem lama), dipilih di baris Biaya Tindakan pemeriksaan.
@@ -11,6 +12,8 @@ export const procedureRowSchema = z.object({
     international_name: z.string().nullable(),
     // Procedure.code di SATUSEHAT.
     icd9cm_code: z.string().nullable(),
+    // ServiceRequest.code / DiagnosticReport.code di SATUSEHAT.
+    loinc_code: z.string().nullable(),
     group_id: z.string().nullable(),
     group_name: z.string().nullable(),
     category_id: z.string().nullable(),
@@ -48,6 +51,7 @@ export const procedureRowSchema = z.object({
 // Kartu satu tindakan: baris daftar ditambah tab Detail Harga.
 export const procedureRecordSchema = procedureRowSchema.extend({
     prices: z.array(procedurePriceRowSchema),
+    lab_parameters: z.array(procedureLabParameterRowSchema),
 });
 
 export const procedureListQuerySchema = listParametersSchema.extend({
@@ -62,6 +66,7 @@ export const procedureInputSchema = z.object({
     name: z.string(),
     international_name: z.string().nullable().optional(),
     icd9cm_code: z.string().nullable().optional(),
+    loinc_code: z.string().nullable().optional(),
     group_id: z.string().nullable().optional(),
     category_id: z.string().nullable().optional(),
     benefit_limit_category_id: z.string().nullable().optional(),
@@ -72,6 +77,7 @@ export const procedureInputSchema = z.object({
     // Baris harga (procedurePriceInputSchema), dikirim lengkap seperti section_ids dan diperiksa per baris. Tanpa
     // prices, harga tindakan tidak disentuh.
     prices: z.array(z.unknown()).optional(),
+    lab_parameters: z.array(z.unknown()).optional(),
     // Teks desimal (12.5) atau angka.
     hospital_cost_percent: z.union([z.string(), z.number()]).optional(),
     hospital_cost_amount: z.union([z.string(), z.number()]).optional(),

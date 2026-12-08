@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import * as React from 'react';
 import type { GroupImperativeHandle, Layout } from 'react-resizable-panels';
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import { Button } from './button';
 import {
@@ -37,6 +38,7 @@ function MasterDetailLayout({
     detailOpen: boolean;
     onDetailOpenChange: (open: boolean) => void;
 }) {
+    const t = useT();
     const wide = React.useSyncExternalStore(
         subscribeToWidth,
         getWideSnapshot,
@@ -77,7 +79,7 @@ function MasterDetailLayout({
                         onClick={() => onDetailOpenChange(false)}
                     >
                         <ArrowLeft className="size-4" />
-                        Daftar
+                        {t('Daftar')}
                     </Button>
                 </div>
             )}
@@ -105,8 +107,8 @@ function MasterDetailLayout({
                 </ResizablePanel>
                 <ResizableHandle
                     className="hidden xl:flex"
-                    aria-label="Ubah lebar daftar dan detail"
-                    title="Geser untuk mengatur lebar panel"
+                    aria-label={t('Ubah lebar daftar dan detail')}
+                    title={t('Geser untuk mengatur lebar panel')}
                 />
                 <ResizablePanel
                     id={detailId}

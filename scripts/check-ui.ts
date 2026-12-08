@@ -89,10 +89,10 @@ function elementsUnder(node: ts.Node): Element[] {
 function elementText(node: ts.Node): string[] {
     const found: string[] = [];
     const visit = (child: ts.Node) => {
+        if (ts.isJsxAttribute(child)) return;
         if (ts.isJsxText(child) && child.text.trim())
             found.push(child.text.trim());
-        if (ts.isStringLiteral(child) && !ts.isJsxAttribute(child.parent))
-            found.push(child.text);
+        if (ts.isStringLiteral(child)) found.push(child.text);
         ts.forEachChild(child, visit);
     };
     ts.forEachChild(node, visit);
@@ -470,6 +470,89 @@ for (const file of coreFiles)
             violations.push(
                 `${shown(file)}:${index + 1}: Core memakai istilah netral (organization, facility, service group, catalog, policy); istilah dinas kesehatan milik module layanan kesehatan.`,
             );
+
+// Teks layar melalui t(...): tolak teks JSX telanjang dan properti teks pengguna yang tidak dibungkus terjemahan
+// pada berkas .tsx di luar daftar tunggu migrasi (scripts/check-ui-i18n-allowlist.json).
+const allowlistPath = join(root, 'scripts/check-ui-i18n-allowlist.json');
+const i18nAllowlist = new Set<string>();
+if (existsSync(allowlistPath)) {
+    const parsed: unknown = JSON.parse(readFileSync(allowlistPath, 'utf8'));
+    if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+            if (typeof item === 'string') i18nAllowlist.add(item);
+        }
+    }
+}
+const userFacingProps = new Set([
+    'title',
+    'label',
+    'placeholder',
+    'focusedPlaceholder',
+    'description',
+    'emptyMessage',
+    'searchPlaceholder',
+    'confirmLabel',
+    'operation',
+    'aria-label',
+]);
+const hasLetters = /\p{L}/u;
+const entityOnly = /^(?:\s|&[a-zA-Z0-9#]+;)+$/;
+
+function stringLeaves(expr: ts.Expression): string[] {
+    if (ts.isStringLiteralLike(expr)) return [expr.text];
+    if (ts.isParenthesizedExpression(expr))
+        return stringLeaves(expr.expression);
+    if (ts.isConditionalExpression(expr)) {
+        return [
+            ...stringLeaves(expr.whenTrue),
+            ...stringLeaves(expr.whenFalse),
+        ];
+    }
+    return [];
+}
+
+const i18nHint =
+    'Teks layar harus lewat t(...) dari @operations-metta/ui/i18n, bukan ditulis langsung sebagai literal.';
+const uiTsxFiles = browserCode.filter((file) => file.endsWith('.tsx'));
+for (const file of uiTsxFiles) {
+    if (i18nAllowlist.has(shown(file))) continue;
+    const source = parse(file);
+    const report = reporter(file, source);
+    const visit = (node: ts.Node) => {
+        if (ts.isJsxText(node)) {
+            const text = node.text.trim();
+            const parentTag = ts.isJsxElement(node.parent)
+                ? node.parent.openingElement.tagName.getText(source)
+                : '';
+            if (
+                parentTag.toLowerCase() !== 'kbd' &&
+                hasLetters.test(text) &&
+                !entityOnly.test(text)
+            )
+                report(node, i18nHint);
+        }
+        if (ts.isJsxAttribute(node)) {
+            const propName = node.name.getText(source);
+            if (userFacingProps.has(propName) && node.initializer) {
+                if (
+                    ts.isStringLiteral(node.initializer) &&
+                    hasLetters.test(node.initializer.text)
+                ) {
+                    report(node, i18nHint);
+                } else if (
+                    ts.isJsxExpression(node.initializer) &&
+                    node.initializer.expression
+                ) {
+                    const literals = stringLeaves(node.initializer.expression);
+                    if (literals.some((text) => hasLetters.test(text)))
+                        report(node, i18nHint);
+                }
+            }
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(source);
+}
 
 if (violations.length) {
     console.error(violations.join('\n'));

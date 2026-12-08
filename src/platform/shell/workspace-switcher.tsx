@@ -7,6 +7,7 @@ import {
     FieldLabel,
 } from '@operations-metta/ui/field';
 import { FormGrid } from '@operations-metta/ui/form-control';
+import { useT } from '@operations-metta/ui/i18n';
 import { Select } from '@operations-metta/ui/select';
 import {
     Sheet,
@@ -32,6 +33,7 @@ export function WorkspaceSwitcher({
     membership: NonNullable<ShellData['auth']['membership']>;
     workspace: ShellData['workspace'];
 }) {
+    const t = useT();
     const contentRef = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
     const [membershipId, setMembershipId] = useState(membership.id);
@@ -90,7 +92,11 @@ export function WorkspaceSwitcher({
             if (caught instanceof ApiError && caught.status < 500)
                 setFieldErrors(caught.errors);
             setError(
-                errorText(caught, 'Tempat kerja belum berubah. Coba lagi.'),
+                errorText(
+                    caught,
+                    t('Tempat kerja belum berubah. Coba lagi.'),
+                    t,
+                ),
             );
             setSaving(false);
         }
@@ -102,7 +108,9 @@ export function WorkspaceSwitcher({
                 <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Pilih tempat kerja: ${contextLabel}`}
+                    aria-label={t('Pilih tempat kerja: {context}', {
+                        context: contextLabel,
+                    })}
                     title={contextLabel}
                 >
                     <Building2 aria-hidden="true" />
@@ -115,11 +123,11 @@ export function WorkspaceSwitcher({
                 showCloseButton={!saving}
             >
                 <SheetHeader className="border-b px-6 py-5 pr-12">
-                    <SheetTitle>Tempat kerja</SheetTitle>
+                    <SheetTitle>{t('Tempat kerja')}</SheetTitle>
                     <SheetDescription>
-                        Daftar transaksi mengikuti legal entity aktif. Unit
-                        kerja menjadi pilihan awal transaksi baru. Hak akses
-                        Anda tetap berlaku.
+                        {t(
+                            'Daftar transaksi mengikuti legal entity aktif. Unit kerja menjadi pilihan awal transaksi baru. Hak akses Anda tetap berlaku.',
+                        )}
                     </SheetDescription>
                 </SheetHeader>
                 {(error || Object.keys(fieldErrors).length > 0) && (
@@ -128,7 +136,7 @@ export function WorkspaceSwitcher({
                         scopeRef={contentRef}
                         message={error}
                         errors={fieldErrors}
-                        operation="Tempat kerja belum berubah"
+                        operation={t('Tempat kerja belum berubah')}
                     />
                 )}
                 <form
@@ -148,7 +156,7 @@ export function WorkspaceSwitcher({
                                 >
                                     {workspace.memberships.length > 1 ? (
                                         <Select
-                                            label="Ruang kerja"
+                                            label={t('Ruang kerja')}
                                             value={membershipId}
                                             onValueChange={(value) =>
                                                 value && setMembershipId(value)
@@ -159,13 +167,19 @@ export function WorkspaceSwitcher({
                                                     label: item.tenant_name,
                                                 }),
                                             )}
-                                            searchPlaceholder="Cari ruang kerja…"
-                                            emptyMessage="Ruang kerja tidak ditemukan."
+                                            searchPlaceholder={t(
+                                                'Cari ruang kerja…',
+                                            )}
+                                            emptyMessage={t(
+                                                'Ruang kerja tidak ditemukan.',
+                                            )}
                                             portalContainer={contentRef}
                                         />
                                     ) : (
                                         <>
-                                            <FieldLabel>Ruang kerja</FieldLabel>
+                                            <FieldLabel>
+                                                {t('Ruang kerja')}
+                                            </FieldLabel>
                                             <p className="text-sm">
                                                 {membership.tenant_name}
                                             </p>
@@ -177,9 +191,9 @@ export function WorkspaceSwitcher({
                                 </Field>
                                 {changingWorkspace ? (
                                     <FieldDescription>
-                                        Terapkan untuk membuka ruang kerja ini.
-                                        Setelah itu, pilih legal entity dan unit
-                                        yang tersedia di dalamnya.
+                                        {t(
+                                            'Terapkan untuk membuka ruang kerja ini. Setelah itu, pilih legal entity dan unit yang tersedia di dalamnya.',
+                                        )}
                                     </FieldDescription>
                                 ) : (
                                     <>
@@ -192,7 +206,7 @@ export function WorkspaceSwitcher({
                                             {workspace.legal_entities.length >
                                             1 ? (
                                                 <Select
-                                                    label="Legal entity"
+                                                    label={t('Legal entity')}
                                                     value={legalEntityId}
                                                     onValueChange={(value) =>
                                                         value &&
@@ -204,20 +218,26 @@ export function WorkspaceSwitcher({
                                                             label: item.name,
                                                         }),
                                                     )}
-                                                    searchPlaceholder="Cari legal entity…"
-                                                    emptyMessage="Legal entity tidak ditemukan."
+                                                    searchPlaceholder={t(
+                                                        'Cari legal entity…',
+                                                    )}
+                                                    emptyMessage={t(
+                                                        'Legal entity tidak ditemukan.',
+                                                    )}
                                                     portalContainer={contentRef}
                                                 />
                                             ) : (
                                                 <>
                                                     <FieldLabel>
-                                                        Legal entity
+                                                        {t('Legal entity')}
                                                     </FieldLabel>
                                                     <p className="text-sm">
                                                         {workspace
                                                             .active_legal_entity
                                                             ?.name ??
-                                                            'Belum ada legal entity yang tersedia.'}
+                                                            t(
+                                                                'Belum ada legal entity yang tersedia.',
+                                                            )}
                                                     </p>
                                                 </>
                                             )}
@@ -235,7 +255,7 @@ export function WorkspaceSwitcher({
                                         >
                                             {workspace.org_units.length > 1 ? (
                                                 <Select
-                                                    label="Unit kerja"
+                                                    label={t('Unit kerja')}
                                                     value={orgUnitId}
                                                     onValueChange={(value) =>
                                                         value &&
@@ -247,20 +267,26 @@ export function WorkspaceSwitcher({
                                                             label: item.name,
                                                         }),
                                                     )}
-                                                    searchPlaceholder="Cari unit kerja…"
-                                                    emptyMessage="Unit kerja tidak ditemukan."
+                                                    searchPlaceholder={t(
+                                                        'Cari unit kerja…',
+                                                    )}
+                                                    emptyMessage={t(
+                                                        'Unit kerja tidak ditemukan.',
+                                                    )}
                                                     portalContainer={contentRef}
                                                 />
                                             ) : (
                                                 <>
                                                     <FieldLabel>
-                                                        Unit kerja
+                                                        {t('Unit kerja')}
                                                     </FieldLabel>
                                                     <p className="text-sm">
                                                         {workspace
                                                             .active_org_unit
                                                             ?.name ??
-                                                            'Belum ada unit kerja yang tersedia.'}
+                                                            t(
+                                                                'Belum ada unit kerja yang tersedia.',
+                                                            )}
                                                     </p>
                                                 </>
                                             )}
@@ -273,9 +299,9 @@ export function WorkspaceSwitcher({
                                     </>
                                 )}
                                 <FieldDescription>
-                                    Halaman akan dimuat ulang saat diterapkan.
-                                    Selesaikan isian yang belum disimpan sebelum
-                                    berpindah.
+                                    {t(
+                                        'Halaman akan dimuat ulang saat diterapkan. Selesaikan isian yang belum disimpan sebelum berpindah.',
+                                    )}
                                 </FieldDescription>
                             </FormGrid>
                         </fieldset>
@@ -291,7 +317,7 @@ export function WorkspaceSwitcher({
                             type="submit"
                             disabled={saving || !changed || !membershipId}
                         >
-                            {saving ? 'Menerapkan…' : 'Terapkan'}
+                            {saving ? t('Menerapkan…') : t('Terapkan')}
                         </Button>
                     </SheetFooter>
                 </form>

@@ -26,6 +26,7 @@ export const receiptLineInputSchema = z.object({
     funding_source_id: z.string().nullable().optional(),
     procurement_program_id: z.string().nullable().optional(),
     budget_year: z.number().nullable().optional(),
+    order_line_id: z.string().nullable().optional(),
 });
 
 export const receiptInputSchema = z.object({
@@ -59,6 +60,8 @@ export const receiptLineRowSchema = z.object({
     funding_source: reference.nullable(),
     procurement_program: reference.nullable(),
     budget_year: z.number().nullable(),
+    order_line_id: z.string().nullable(),
+    order_outstanding: z.string().nullable(),
 });
 
 export const receiptRowSchema = z.object({
@@ -68,6 +71,7 @@ export const receiptRowSchema = z.object({
     status: z.enum(receiptStatuses),
     vendor: z.object({ id: z.string(), number: z.string(), name: z.string() }),
     location: reference,
+    order: z.object({ id: z.string(), number: z.string() }).nullable(),
     vendor_document_number: z.string().nullable(),
     description: z.string().nullable(),
     prices_including_vat: z.boolean(),

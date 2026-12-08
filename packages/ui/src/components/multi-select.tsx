@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useT } from '../i18n';
 import { cn } from '../utils';
 import {
     Combobox,
@@ -62,9 +63,9 @@ function MultiSelect({
     onValueChange,
     label,
     ariaLabel,
-    placeholder = 'Select items',
-    searchPlaceholder = 'Search...',
-    emptyMessage = 'No items found.',
+    placeholder,
+    searchPlaceholder,
+    emptyMessage,
     className,
     portalContainer,
     incremental,
@@ -73,6 +74,10 @@ function MultiSelect({
     onSearchChange,
     searchValue,
 }: MultiSelectProps) {
+    const t = useT();
+    const resolvedPlaceholder = placeholder ?? t('Select items');
+    const resolvedSearchPlaceholder = searchPlaceholder ?? t('Search...');
+    const resolvedEmptyMessage = emptyMessage ?? t('No items found.');
     const normalized = React.useMemo<NormalizedItem[]>(
         () =>
             items.map((item) =>
@@ -143,12 +148,14 @@ function MultiSelect({
                     aria-label={ariaLabel ?? label}
                     className={cn(
                         label
-                            ? 'flex h-9 w-full items-center justify-between gap-2 rounded-[4px] border border-[#d9dfe7] bg-white px-3 py-1 text-left text-sm text-[#1f2937] shadow-none transition-colors outline-none focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/15 disabled:cursor-not-allowed disabled:opacity-50 data-[popup-open]:border-[#0284c7] data-[popup-open]:ring-2 data-[popup-open]:ring-[#0284c7]/15 dark:border-input dark:bg-input/30 dark:text-foreground [&>[data-slot=combobox-trigger-icon]]:ml-auto [&>[data-slot=combobox-trigger-icon]]:shrink-0'
-                            : 'flex min-h-9 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 py-1.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-muted-foreground dark:bg-input/30',
+                            ? 'flex h-9 w-full items-center justify-between gap-2 rounded-[4px] border border-control-border bg-control px-3 py-1 text-left text-sm text-control-foreground shadow-none transition-colors outline-none focus:border-control-focus focus:ring-2 focus:ring-control-focus/15 disabled:cursor-not-allowed disabled:opacity-50 data-[popup-open]:border-control-focus data-[popup-open]:ring-2 data-[popup-open]:ring-control-focus/15 [&>[data-slot=combobox-trigger-icon]]:ml-auto [&>[data-slot=combobox-trigger-icon]]:shrink-0'
+                            : 'flex min-h-9 w-full items-center justify-between rounded-md border border-control-border bg-control px-3 py-1.5 text-sm text-control-foreground shadow-xs outline-none focus-visible:border-control-focus focus-visible:ring-[3px] focus-visible:ring-control-focus/15 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-control-placeholder',
                         className,
                     )}
                 >
-                    <ComboboxValue placeholder={label ? '' : placeholder}>
+                    <ComboboxValue
+                        placeholder={label ? '' : resolvedPlaceholder}
+                    >
                         {(values: NormalizedItem[] | null) => (
                             <span className="min-w-0 flex-1 truncate">
                                 {[
@@ -156,11 +163,14 @@ function MultiSelect({
                                         ?.map((item) => item.label)
                                         .join(', '),
                                     unknownSelected.length
-                                        ? `${unknownSelected.length} pilihan tersimpan`
+                                        ? t('{count} pilihan tersimpan', {
+                                              count: unknownSelected.length,
+                                          })
                                         : '',
                                 ]
                                     .filter(Boolean)
-                                    .join(', ') || (label ? '' : placeholder)}
+                                    .join(', ') ||
+                                    (label ? '' : resolvedPlaceholder)}
                             </span>
                         )}
                     </ComboboxValue>
@@ -168,10 +178,11 @@ function MultiSelect({
                 {label && (
                     <label
                         htmlFor={inputId}
+                        data-slot={hasValue ? 'floating-label' : undefined}
                         className={cn(
                             'pointer-events-none absolute start-3 z-10 px-1 leading-none transition-all',
                             hasValue
-                                ? 'top-0 -translate-y-1/2 bg-white text-xs text-foreground group-has-[button[data-popup-open]]/select:text-[#0284c7] dark:bg-input/30'
+                                ? 'top-0 -translate-y-1/2 bg-control text-xs text-foreground group-has-[button[data-popup-open]]/select:text-control-focus'
                                 : 'top-1/2 -translate-y-1/2 text-sm text-foreground',
                         )}
                     >
@@ -181,14 +192,14 @@ function MultiSelect({
             </div>
             <ComboboxContent container={portalContainer}>
                 <ComboboxInput
-                    placeholder={searchPlaceholder}
+                    placeholder={resolvedSearchPlaceholder}
                     showSearchIcon
                     showTrigger={false}
                 />
                 <ComboboxEmpty>
                     {incremental?.loading
-                        ? 'Memuat pilihan…'
-                        : incremental?.error || emptyMessage}
+                        ? t('Memuat pilihan…')
+                        : incremental?.error || resolvedEmptyMessage}
                 </ComboboxEmpty>
                 <ComboboxList>
                     <ComboboxCollection>

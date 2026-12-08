@@ -32,6 +32,10 @@ import {
     FormErrorHeader,
     type ApiBody,
 } from '@core/platform/shell/index.ts';
+import {
+    CoverageLogoField,
+    CoverageLogoMark,
+} from '../coverage-logo-field.tsx';
 
 // Penjamin cara bayar pasien: organisasi di buku alamat (misalnya BPJS Kesehatan) yang menjamin satu tipe pasien.
 // Nama penjamin adalah nama organisasinya, jadi setelah dibuat ia diubah di Buku alamat.
@@ -68,13 +72,19 @@ function GuarantorCard({
         // Penjamin baru langsung aktif.
         is_active: guarantor?.is_active ?? true,
         is_default: guarantor?.is_default ?? false,
+        card_number_label: guarantor?.card_number_label ?? '',
     };
     const [form, setForm] = useState(blank);
+    const [logoFile, setLogoFile] = useState<File | null>(null);
+    const [removeLogo, setRemoveLogo] = useState(false);
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState<Errors>({});
     const [message, setMessage] = useState<string | null>(null);
     const { confirm, confirmation } = useConfirmation();
-    const dirty = JSON.stringify(form) !== JSON.stringify(blank);
+    const dirty =
+        JSON.stringify(form) !== JSON.stringify(blank) ||
+        logoFile !== null ||
+        removeLogo;
     usePageDialogRecord({
         recordTitle: guarantor?.name ?? 'Penjamin baru',
         editing,
@@ -103,6 +113,7 @@ function GuarantorCard({
         setMessage(null);
         const patientTypeId = form.patient_type?.id ?? '';
         try {
+            const cardNumberLabel = form.card_number_label.trim() || null;
             const { body } = guarantor
                 ? await api.healthcareGuarantorUpdate({
                       params: { id: guarantor.id },
@@ -110,6 +121,7 @@ function GuarantorCard({
                           patient_type_id: patientTypeId,
                           is_active: form.is_active,
                           is_default: form.is_default,
+                          card_number_label: cardNumberLabel,
                           version: guarantor.version,
                       },
                   })
@@ -119,12 +131,33 @@ function GuarantorCard({
                           patient_type_id: patientTypeId,
                           is_active: form.is_active,
                           is_default: form.is_default,
+                          card_number_label: cardNumberLabel,
                       },
                   });
+            let saved = body.data;
+            if (logoFile) {
+                try {
+                    const uploaded = await api.healthcareGuarantorLogoUpload({
+                        params: { id: saved.id },
+                        body: { file: logoFile },
+                    });
+                    saved = uploaded.body.data;
+                    setLogoFile(null);
+                } catch (logoError) {
+                    onSaved(saved);
+                    throw logoError;
+                }
+            } else if (removeLogo && guarantor?.logo_url) {
+                const cleared = await api.healthcareGuarantorLogoDelete({
+                    params: { id: saved.id },
+                });
+                saved = cleared.body.data;
+                setRemoveLogo(false);
+            }
             toast.success(
                 guarantor ? 'Penjamin diperbarui.' : 'Penjamin dibuat.',
             );
-            onSaved(body.data);
+            onSaved(saved);
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
@@ -188,6 +221,8 @@ function GuarantorCard({
                                     return;
                                 }
                                 setForm(blank);
+                                setLogoFile(null);
+                                setRemoveLogo(false);
                                 setErrors({});
                             }}
                         />
@@ -252,6 +287,8 @@ function GuarantorCard({
                                                   null,
                                               procedure_tariff_price_group_name:
                                                   null,
+                                              card_number_label: null,
+                                              logo_url: null,
                                               version: 0,
                                           }
                                         : null
@@ -292,6 +329,36 @@ function GuarantorCard({
                             />
                         )}
                     </FormControl>
+                    <FormControl
+                        error={errors.card_number_label?.[0]}
+                        hint="Override label nomor kartu khusus penjamin ini, mis. No. kartu Prudential. Kosong memakai label tipe pasien atau No. kartu."
+                    >
+                        <Input
+                            label="Label nomor kartu"
+                            maxLength={40}
+                            placeholder="No. kartu"
+                            data-error-field="card_number_label"
+                            value={form.card_number_label}
+                            readOnly={!editing}
+                            onChange={(event) =>
+                                setForm({
+                                    ...form,
+                                    card_number_label: event.target.value,
+                                })
+                            }
+                        />
+                    </FormControl>
+                    <CoverageLogoField
+                        currentUrl={guarantor?.logo_url ?? null}
+                        draftFile={logoFile}
+                        removeLogo={removeLogo}
+                        label={form.name}
+                        editing={editing}
+                        error={errors.file?.[0]}
+                        hint="Logo asuransi atau perusahaan penjamin ini di daftar antrean poli."
+                        onDraftFileChange={setLogoFile}
+                        onRemoveLogoChange={setRemoveLogo}
+                    />
                     <Field orientation="horizontal" className="w-auto">
                         <Switch
                             id="guarantor-active"
@@ -412,7 +479,17 @@ function GuarantorsPage(): ReactNode {
                             header: 'Penjamin',
                             width: 280,
                             cell: (guarantor) => (
-                                <DataTableText>{guarantor.name}</DataTableText>
+                                <div className="flex items-center gap-2">
+                                    <CoverageLogoMark
+                                        logoUrl={guarantor.logo_url}
+                                        label={guarantor.name}
+                                        hasIdentity
+                                        size="sm"
+                                    />
+                                    <DataTableText>
+                                        {guarantor.name}
+                                    </DataTableText>
+                                </div>
                             ),
                             sortValue: (guarantor) => guarantor.name,
                         },

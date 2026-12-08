@@ -23,7 +23,7 @@ import type { ItemCategory } from './item-category-lookup.tsx';
 // menutup kategori hanya menyembunyikan turunannya yang sudah dimuat. Hasil pencarian tampil rata, karena induk baris
 // yang cocok belum tentu ikut cocok.
 
-const route = getRouteApi('/_app/sysadmin/inventory/item-categories');
+const route = getRouteApi('/_app/inventory/item-categories');
 const searchSchema = z.object({ q: z.string().max(200).optional() });
 
 type Open =
@@ -262,9 +262,11 @@ function ItemCategoriesPage(): ReactNode {
 }
 
 export const page = definePage({
-    path: '/sysadmin/inventory/item-categories',
+    path: '/inventory/item-categories',
+    previousPaths: ['/sysadmin/inventory/item-categories'],
     layout: 'app',
     title: 'Kategori barang',
+    usageCategory: 'list',
     validateSearch: searchSchema,
     component: ItemCategoriesPage,
 });

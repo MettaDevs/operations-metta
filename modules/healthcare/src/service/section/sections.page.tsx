@@ -41,6 +41,7 @@ import {
     orpc,
     type ApiBody,
 } from '@core/platform/shell/index.ts';
+import { OperatingUnitLookup } from '../room/operating-unit-lookup.tsx';
 import { isSectionKind, sectionKinds } from './section.kinds.ts';
 import {
     defaultQueueMode,
@@ -102,6 +103,7 @@ function SectionCard({
         bpjs_clinic_code: section?.bpjs_clinic_code ?? '',
         queue_mode: section?.queue_mode ?? defaultQueueMode,
         queue_prefix: section?.queue_prefix ?? '',
+        uses_room: section?.uses_room ?? true,
         room_ids: (section?.rooms ?? []).map((room) => room.id),
         cluster_ids: (section?.clusters ?? []).map((cluster) => cluster.id),
         // Section baru memakai bagian pemeriksaan bawaan.
@@ -124,10 +126,6 @@ function SectionCard({
         editing,
         dirty,
     });
-    const units = metadata.operating_units.map((unit) => ({
-        value: unit.id,
-        label: unit.name,
-    }));
     const rooms = metadata.rooms
         .filter((room) => room.operating_unit_id === form.operating_unit_id)
         .map((room) => ({
@@ -158,7 +156,8 @@ function SectionCard({
             bpjs_clinic_code: form.bpjs_clinic_code || null,
             queue_mode: form.queue_mode,
             queue_prefix: form.queue_prefix || null,
-            room_ids: form.room_ids,
+            uses_room: form.uses_room,
+            room_ids: form.uses_room ? form.room_ids : [],
             cluster_ids: form.cluster_ids,
             examination_panels: form.examination_panels,
             is_active: form.is_active,
@@ -257,24 +256,19 @@ function SectionCard({
                 <FormGrid>
                     <FormControl error={errors.operating_unit_id?.[0]}>
                         {editing ? (
-                            <Select
-                                label="Unit"
-                                required
-                                items={units}
+                            <OperatingUnitLookup
+                                units={metadata.operating_units}
                                 value={form.operating_unit_id}
-                                onValueChange={(value) =>
+                                onChange={(id) =>
                                     setForm({
                                         ...form,
-                                        operating_unit_id: value,
+                                        operating_unit_id: id,
                                         room_ids:
-                                            value === form.operating_unit_id
+                                            id === form.operating_unit_id
                                                 ? form.room_ids
                                                 : [],
                                     })
                                 }
-                                placeholder="Pilih unit"
-                                searchPlaceholder="Cari unit"
-                                emptyMessage="Unit tidak ditemukan."
                                 portalContainer={portalContainer}
                             />
                         ) : (
@@ -422,34 +416,53 @@ function SectionCard({
                             }
                         />
                     </FormControl>
-                    <FormControl error={errors.room_ids?.[0]}>
-                        {editing ? (
-                            <MultiSelect
-                                label="Ruangan"
-                                items={rooms}
-                                value={form.room_ids}
-                                onValueChange={(roomIds) =>
-                                    setForm({ ...form, room_ids: roomIds })
-                                }
-                                placeholder={
-                                    form.operating_unit_id
-                                        ? 'Pilih ruangan'
-                                        : 'Pilih unit dulu'
-                                }
-                                searchPlaceholder="Cari ruangan"
-                                emptyMessage="Belum ada ruangan di unit ini. Tambahkan di layar Ruangan."
-                                portalContainer={portalContainer}
-                            />
-                        ) : (
-                            <Input
-                                label="Ruangan"
-                                value={(section?.rooms ?? [])
-                                    .map((room) => room.name)
-                                    .join(', ')}
-                                readOnly
-                            />
-                        )}
-                    </FormControl>
+                    <Field orientation="horizontal" className="w-auto">
+                        <Switch
+                            id="section-uses-room"
+                            checked={form.uses_room}
+                            disabled={!editing}
+                            onCheckedChange={(checked) =>
+                                setForm({
+                                    ...form,
+                                    uses_room: checked,
+                                    room_ids: checked ? form.room_ids : [],
+                                })
+                            }
+                        />
+                        <FieldLabel htmlFor="section-uses-room">
+                            Memakai ruangan
+                        </FieldLabel>
+                    </Field>
+                    {form.uses_room && (
+                        <FormControl error={errors.room_ids?.[0]}>
+                            {editing ? (
+                                <MultiSelect
+                                    label="Ruangan"
+                                    items={rooms}
+                                    value={form.room_ids}
+                                    onValueChange={(roomIds) =>
+                                        setForm({ ...form, room_ids: roomIds })
+                                    }
+                                    placeholder={
+                                        form.operating_unit_id
+                                            ? 'Pilih ruangan'
+                                            : 'Pilih unit dulu'
+                                    }
+                                    searchPlaceholder="Cari ruangan"
+                                    emptyMessage="Belum ada ruangan di unit ini. Tambahkan di layar Ruangan."
+                                    portalContainer={portalContainer}
+                                />
+                            ) : (
+                                <Input
+                                    label="Ruangan"
+                                    value={(section?.rooms ?? [])
+                                        .map((room) => room.name)
+                                        .join(', ')}
+                                    readOnly
+                                />
+                            )}
+                        </FormControl>
+                    )}
                     <FormControl
                         error={errors.cluster_ids?.[0]}
                         hint="Pasien hanya bisa didaftarkan ke section ini bila klasternya dipilih di sini. Kosongkan bila section melayani semua klaster."
@@ -629,7 +642,6 @@ function SectionsPage(): ReactNode {
                         <FilterPane
                             id={filterPanelId}
                             title="Filter"
-                            description="Hasil diperbarui otomatis saat filter diubah."
                             onClose={() => setFiltersOpen(false)}
                         >
                             <div className="p-4">

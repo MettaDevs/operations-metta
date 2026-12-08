@@ -23,6 +23,7 @@ import {
     registerPageDialog,
     subscribePageDialogs,
 } from '../lib/page-dialog-stack';
+import { useT } from '../i18n';
 import type {} from '../css-properties';
 import { cn } from '../utils';
 import { Badge } from './badge';
@@ -402,6 +403,7 @@ function PageDialogHeader({
     onNew?: () => void;
     navigation?: PageDialogNavigation;
 }) {
+    const t = useT();
     const page = React.useContext(PageDialogContext);
     const store = React.useContext(PageDialogRecordContext);
 
@@ -430,9 +432,9 @@ function PageDialogHeader({
             await navigator.clipboard.writeText(
                 new URL(record.recordUrl, window.location.href).href,
             );
-            toast.success('Tautan disalin.');
+            toast.success(t('Tautan disalin.'));
         } catch {
-            toast.error('Tautan belum dapat disalin.');
+            toast.error(t('Tautan belum dapat disalin.'));
         }
     };
 
@@ -446,7 +448,7 @@ function PageDialogHeader({
                 type="button"
                 size="icon-sm"
                 variant="ghost"
-                aria-label="Bantuan halaman"
+                aria-label={t('Bantuan halaman')}
             >
                 <Info />
             </Button>
@@ -462,7 +464,7 @@ function PageDialogHeader({
                 className="rounded-none border-b border-primary text-primary"
                 onClick={page.focusContent}
             >
-                Beranda
+                {t('Beranda')}
             </Button>
         ) : (
             record.mainNavigation
@@ -481,8 +483,8 @@ function PageDialogHeader({
                         className="rounded-full bg-accent/60 text-accent-foreground"
                         size="icon-sm"
                         variant="ghost"
-                        aria-label="Kembali ke halaman sebelumnya"
-                        title="Kembali (Esc)"
+                        aria-label={t('Kembali ke halaman sebelumnya')}
+                        title={t('Kembali (Esc)')}
                         disabled={page.busy}
                     >
                         <ArrowLeft />
@@ -500,15 +502,15 @@ function PageDialogHeader({
                 <div
                     className="core-page-dialog-record-actions"
                     role="group"
-                    aria-label="Aksi record"
+                    aria-label={t('Aksi record')}
                 >
                     {(Boolean(record.onEdit) || record.editing) && (
                         <Button
                             type="button"
                             size="icon-sm"
                             variant="ghost"
-                            aria-label="Ubah"
-                            title="Ubah"
+                            aria-label={t('Ubah')}
+                            title={t('Ubah')}
                             aria-pressed={record.editing}
                             className={
                                 record.editing
@@ -528,8 +530,8 @@ function PageDialogHeader({
                             type="button"
                             size="icon-sm"
                             variant="ghost"
-                            aria-label="Bagikan"
-                            title="Salin tautan"
+                            aria-label={t('Bagikan')}
+                            title={t('Salin tautan')}
                             disabled={page.busy}
                             onClick={() => void shareRecord()}
                         >
@@ -543,8 +545,8 @@ function PageDialogHeader({
                             variant="ghost"
                             disabled={page.busy}
                             onClick={onNew}
-                            aria-label="Baru"
-                            title="Baru"
+                            aria-label={t('Baru')}
+                            title={t('Baru')}
                         >
                             <Plus />
                         </Button>
@@ -554,8 +556,8 @@ function PageDialogHeader({
                             type="button"
                             size="icon-sm"
                             variant="ghost"
-                            aria-label="Delete"
-                            title="Delete"
+                            aria-label={t('Delete')}
+                            title={t('Delete')}
                             disabled={page.busy}
                             onClick={record.onDelete}
                         >
@@ -569,8 +571,12 @@ function PageDialogHeader({
                             variant="outline"
                             className="shrink-0 text-xs"
                             role="status"
-                            aria-label={`${page.count} halaman terbuka`}
-                            title={`${page.count} halaman terbuka`}
+                            aria-label={t('{count} halaman terbuka', {
+                                count: page.count,
+                            })}
+                            title={t('{count} halaman terbuka', {
+                                count: page.count,
+                            })}
                         >
                             {page.count}
                         </Badge>
@@ -583,8 +589,8 @@ function PageDialogHeader({
                                 href={record.recordUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                aria-label="Buka di tab baru"
-                                title="Buka di tab baru"
+                                aria-label={t('Buka di tab baru')}
+                                title={t('Buka di tab baru')}
                             >
                                 <ExternalLink />
                             </a>
@@ -603,8 +609,8 @@ function PageDialogHeader({
                         variant="ghost"
                         aria-label={
                             page.expanded
-                                ? 'Kembalikan ukuran halaman'
-                                : 'Perbesar halaman'
+                                ? t('Kembalikan ukuran halaman')
+                                : t('Perbesar halaman')
                         }
                         onClick={() => page.setExpanded(!page.expanded)}
                     >
@@ -615,7 +621,7 @@ function PageDialogHeader({
                             type="button"
                             size="icon-sm"
                             variant="ghost"
-                            aria-label="Tutup halaman"
+                            aria-label={t('Tutup halaman')}
                             disabled={page.busy}
                         >
                             <X />
@@ -639,7 +645,7 @@ function PageDialogHeader({
             {mainNavigation && (
                 <nav
                     className="core-page-dialog-main-navigation"
-                    aria-label="Navigasi utama kartu"
+                    aria-label={t('Navigasi utama kartu')}
                 >
                     {mainNavigation}
                     {help && <span className="ms-auto">{help}</span>}
@@ -649,7 +655,7 @@ function PageDialogHeader({
                 <div
                     className="core-page-dialog-secondary-navigation"
                     role="group"
-                    aria-label="Aksi bagian kartu"
+                    aria-label={t('Aksi bagian kartu')}
                 >
                     {record.secondaryNavigation}
                 </div>
@@ -667,6 +673,8 @@ function RecordNavigationButtons({
     busy: boolean;
     edges?: boolean;
 }) {
+    const t = useT();
+
     return (
         <div
             className={
@@ -680,7 +688,7 @@ function RecordNavigationButtons({
                 variant={edges ? 'secondary' : 'ghost'}
                 size="icon-sm"
                 className={edges ? 'core-page-dialog-previous' : undefined}
-                aria-label="Data sebelumnya"
+                aria-label={t('Data sebelumnya')}
                 disabled={
                     busy || !navigation.previous || navigation.previousDisabled
                 }
@@ -693,7 +701,7 @@ function RecordNavigationButtons({
                 variant={edges ? 'secondary' : 'ghost'}
                 size="icon-sm"
                 className={edges ? 'core-page-dialog-next' : undefined}
-                aria-label="Data berikutnya"
+                aria-label={t('Data berikutnya')}
                 disabled={busy || !navigation.next || navigation.nextDisabled}
                 onClick={navigation.next}
             >

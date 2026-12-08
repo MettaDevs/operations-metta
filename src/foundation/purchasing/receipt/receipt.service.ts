@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Workspace } from '../../../platform/access/index.ts';
+import { refuse, type Workspace } from '../../../platform/access/index.ts';
 import {
     isoSql,
     nowSql,
@@ -17,32 +17,38 @@ import {
 } from '../../../platform/http/index.ts';
 import {
     activeLegalEntity,
-    baseQuantity,
-    decimalInput,
-    defaultUnit,
-    exists,
     fromNumeric,
+    exists,
+    allowedLocationsSql,
     parseInput,
     postItemLines,
-    quantityHint,
     quantityScale,
     raiseBasePrices,
+    requireLocationAccess,
     reverseItemEntries,
     toNumeric,
-    unitConversion,
-    unitCostInput,
 } from '../../inventory/index.ts';
-import {
-    decimalsHint,
-    percentHint,
-    percentInput,
-} from '../../../platform/money/index.ts';
 import {
     Currency,
     localCurrencyCode,
     unitAmountDecimals,
+    type AmountDecimals,
 } from '../../currency/index.ts';
 import { NumberIssuer } from '../../number-sequence/index.ts';
+import {
+    checkPriceLine,
+    pricedLinesSchema,
+    pricedLinesSql,
+    withAmount,
+    withTotals,
+    type PriceLine,
+} from '../purchase-line.service.ts';
+import {
+    receiveOnOrder,
+    unreceiveOnOrder,
+} from '../purchase-order/purchase-order.service.ts';
+import { refuseInvoicedReceipt } from '../purchase-invoice/purchase-invoice.service.ts';
+import { firstReturnNumber } from '../purchase-return/purchase-return.service.ts';
 import {
     receiptBasePrices,
     receiptItemLine,
@@ -57,8 +63,6 @@ import {
 } from './receipt.schema.ts';
 
 const numberReference = 'core.purchase-receipt-number';
-const one = 10n ** BigInt(quantityScale);
-const hundredPercent = 100n * one;
 
 // Dua perpindahan status yang sah, beserta kolom yang mencatat kapan dan oleh siapa.
 const transitions = {
@@ -74,15 +78,22 @@ const transitions = {
     },
 } as const;
 
-type LineDraft = {
+export type OrderLinePick = {
+    orderLineId: string;
+    orderUnitQuantity: string;
+    batchNumber: string | null;
+    expiry: string | null;
+};
+
+type OrderDraft = {
+    postingDate: string;
+    vendorDocument: string | null;
+    picks: readonly OrderLinePick[] | null;
+};
+
+type LineDraft = PriceLine & {
     id: string | null;
-    itemId: string;
-    unitId: string;
-    conversion: bigint;
-    quantity: bigint;
-    unitCost: bigint;
-    discountPercent: bigint;
-    vatPercent: bigint;
+    orderLineId: string | null;
     batchNumber: string | null;
     expiry: string | null;
     fundingSourceId: string | null;
@@ -90,33 +101,30 @@ type LineDraft = {
     budgetYear: number | null;
 };
 
-// Nilai baris = jumlah x harga satuan x (100 - diskon) / 100, dibulatkan ke presisi jumlah mata uang lokal;
-// amountDecimals bilangan bulat 0 sampai 4 dari setelan mata uang, bukan isian pengguna. PPN dokumen = jumlah nilai
-// baris x tarif PPN / 100, dibulatkan sekali, seperti Pajak = subtotal x persen PPN / 100 di layar lama.
-const lineAmountSql = (alias: string, amountDecimals: number) =>
-    `round(${alias}.jumlah * ${alias}.harga_satuan * (100 - ${alias}.diskon_persen) / 100, ${amountDecimals})`;
-
-const rowSql = (amountDecimals: number) => `select * from (
+const rowSql = `select * from (
                     select h.id, h.nomor as number, h.tanggal::text as posting_date, h.status, h.version,
                            h.no_dokumen_vendor as vendor_document_number, h.keterangan as description,
+                           h.lokasi_id as location_id,
                            p.name as vendor_name, l.kode as location_code, h.termasuk_ppn as prices_including_vat,
                            json_build_object('id', v.id, 'number', v.number, 'name', p.name) as vendor,
                            json_build_object('id', l.id, 'code', l.kode, 'name', l.nama) as location,
-                           coalesce(trim_scale(t.amount)::text, '0') as amount,
-                           coalesce(trim_scale(round(t.vat, ${amountDecimals}))::text, '0') as vat_amount,
+                           case when o.id is null then null
+                                else json_build_object('id', o.id, 'number', o.nomor) end as "order",
+                           o.nomor as order_number,
+                           ${pricedLinesSql('bl_tr_penerimaan_detail', 'penerimaan_id', 'h')} as priced_lines,
                            ${isoSql('h.diposting_pada')} as posted_at, ${isoSql('h.dibatalkan_pada')} as reversed_at
                     from bl_tr_penerimaan h
                     join vendors v on v.tenant_id = h.tenant_id and v.id = h.vendor_id
                     join parties p on p.tenant_id = v.tenant_id and p.id = v.party_id
                     join gd_m_lokasi l on l.tenant_id = h.tenant_id and l.id = h.lokasi_id
-                    left join lateral (
-                        select sum(line.amount) as amount, sum(line.amount * line.tarif_ppn / 100) as vat
-                        from (select ${lineAmountSql('d', amountDecimals)} as amount, d.tarif_ppn
-                              from bl_tr_penerimaan_detail d
-                              where d.tenant_id = h.tenant_id and d.penerimaan_id = h.id
-                                and d.deleted_at is null) line) t on true
+                    left join bl_tr_order o on o.tenant_id = h.tenant_id and o.id = h.order_id
                     where h.tenant_id = $1 and h.legal_entity_id = $2 and h.deleted_at is null) receipts
                 where true`;
+
+const storedRowSchema = receiptRowSchema
+    .omit({ amount: true, vat_amount: true })
+    .extend({ priced_lines: pricedLinesSchema });
+const shownLineSchema = receiptLineRowSchema.omit({ amount: true });
 
 const reference = (alias: string) =>
     `case when ${alias}.id is null then null else json_build_object(
@@ -135,6 +143,8 @@ const storedLineSchema = z.object({
     funding_source_id: z.string().nullable(),
     procurement_program_id: z.string().nullable(),
     budget_year: z.number().nullable(),
+    unit_id: z.string(),
+    order_line_id: z.string().nullable(),
 }) satisfies z.ZodType<StoredReceiptLine>;
 
 const messages = {
@@ -183,7 +193,7 @@ export class Receipts {
         return unitAmountDecimals(await this.precision());
     }
 
-    private async amountDecimals(): Promise<number> {
+    private async amountDecimals(): Promise<AmountDecimals> {
         return (await this.precision()).amount_decimals;
     }
 
@@ -196,11 +206,12 @@ export class Receipts {
         const status = z
             .enum(receiptStatuses)
             .safeParse(parameters.get('status'));
-        const filter = status.success
-            ? ` and status = $${bindings.push(status.data)}`
-            : '';
+        let filter = ` and ${allowedLocationsSql(this.workspace, bindings, ['location_id'])}`;
+        if (status.success)
+            filter += ` and status = $${bindings.push(status.data)}`;
+        const decimals = await this.amountDecimals();
         const batch = await incrementalList(this.db, {
-            query: `${rowSql(await this.amountDecimals())}${filter}`,
+            query: `${rowSql}${filter}`,
             bindings,
             parameters,
             columns: {
@@ -215,16 +226,19 @@ export class Receipts {
                 'vendor_name',
                 'location_code',
                 'vendor_document_number',
+                'order_number',
             ],
             numericColumns: [],
             defaultSort: 'posting_date',
             defaultDirection: 'desc',
         });
         return {
-            data: batch.data.map((row) => receiptRowSchema.parse(row)),
+            data: batch.data.map((row) =>
+                withTotals(storedRowSchema.parse(row), decimals),
+            ),
             next_cursor: batch.next_cursor,
             permissions: this.permissions(),
-            amount_decimals: await this.amountDecimals(),
+            amount_decimals: decimals,
         };
     }
 
@@ -245,21 +259,23 @@ export class Receipts {
     }
 
     private async header(id: string) {
+        const bindings = [this.scope.tenantId, this.scope.legalEntityId, id];
         const found = lookupId(id)
             ? await this.db.one(
-                  receiptRowSchema,
-                  `${rowSql(await this.amountDecimals())} and receipts.id = $3`,
-                  [this.scope.tenantId, this.scope.legalEntityId, id],
+                  storedRowSchema,
+                  `${rowSql} and receipts.id = $3 and ${allowedLocationsSql(this.workspace, bindings, ['location_id'])}`,
+                  bindings,
               )
             : undefined;
         if (!found) abort(404, 'Not Found');
-        return found;
+        return withTotals(found, await this.amountDecimals());
     }
 
     private async document(id: string) {
         const header = await this.header(id);
+        const decimals = await this.amountDecimals();
         const lines = await this.db.rows(
-            receiptLineRowSchema,
+            shownLineSchema,
             `select d.id, d.urutan as line_no,
                     json_build_object('id', b.id, 'code', b.kode, 'name', b.nama, 'base_unit', base.kode,
                                       'batch_required', coalesce(t.wajib_batch, false),
@@ -269,10 +285,10 @@ export class Receipts {
                     trim_scale(d.harga_satuan)::text as unit_cost,
                     trim_scale(d.diskon_persen)::text as discount_percent,
                     trim_scale(d.tarif_ppn)::text as vat_percent,
-                    trim_scale(${lineAmountSql('d', await this.amountDecimals())})::text as amount,
                     d.no_batch as batch_number, d.kedaluwarsa::text as expiry_date,
                     ${reference('f')} as funding_source, ${reference('g')} as procurement_program,
-                    d.tahun_anggaran as budget_year
+                    d.tahun_anggaran as budget_year, d.order_detail_id as order_line_id,
+                    trim_scale(od.jumlah - od.jumlah_diterima)::text as order_outstanding
              from bl_tr_penerimaan_detail d
              join gd_m_barang b on b.tenant_id = d.tenant_id and b.id = d.barang_id
              join gd_m_satuan base on base.tenant_id = b.tenant_id and base.id = b.satuan_dasar_id
@@ -280,11 +296,15 @@ export class Receipts {
              left join gd_m_profil_pelacakan t on t.tenant_id = b.tenant_id and t.id = b.profil_pelacakan_id
              left join gd_m_sumber_dana f on f.tenant_id = d.tenant_id and f.id = d.sumber_dana_id
              left join gd_m_program_pengadaan g on g.tenant_id = d.tenant_id and g.id = d.program_pengadaan_id
+             left join bl_tr_order_detail od on od.tenant_id = d.tenant_id and od.id = d.order_detail_id
              where d.tenant_id = $1 and d.penerimaan_id = $2 and d.deleted_at is null
              order by d.urutan, d.id`,
             [this.scope.tenantId, header.id],
         );
-        return { ...header, lines };
+        return {
+            ...header,
+            lines: lines.map((line) => withAmount(line, decimals)),
+        };
     }
 
     async show(id: string) {
@@ -308,9 +328,16 @@ export class Receipts {
 
     // Isian dokumen. Kecocokan batch dan kedaluwarsa dengan profil pelacakan barang diperiksa saat posting, oleh mesin
     // posting, supaya draf boleh disimpan setengah jadi.
-    private async checked(body: unknown) {
+    private async checked(body: unknown, orderId: string | null) {
         const data = parseInput(receiptInputSchema, body, messages);
         const errors: Record<string, string> = {};
+        const order = orderId ? await this.orderOf(orderId) : null;
+        if (order && order.vendor_id !== data.vendor_id)
+            errors.vendor_id =
+                'Vendor penerimaan dari order harus sama dengan vendor ordernya.';
+        if (order && order.location_id !== data.location_id)
+            errors.location_id =
+                'Lokasi penerimaan dari order harus sama dengan lokasi tujuan ordernya.';
         if (!dateSchema.safeParse(data.posting_date).success)
             errors.posting_date = messages.posting_date;
         const vendor = await this.activeVendor(data.vendor_id);
@@ -338,6 +365,8 @@ export class Receipts {
         else if (location.transit)
             errors.location_id =
                 'Pilih lokasi yang bukan lokasi transit. Lokasi transit hanya dipakai mutasi.';
+        else
+            await requireLocationAccess(this.db, this.workspace, [location.id]);
         const vendorDocument = data.vendor_document_number?.trim() || null;
         if (vendorDocument && vendorDocument.length > 50)
             errors.vendor_document_number = messages.vendor_document_number;
@@ -351,61 +380,13 @@ export class Receipts {
             const fail = (name: string, message: string) => {
                 errors[`${field}.${name}`] = message;
             };
-            if (
-                !(await exists(
-                    this.db,
-                    'gd_m_barang',
-                    this.scope,
-                    line.item_id,
-                ))
-            )
-                fail('item_id', messages.item_id);
-            // Seperti baris pembelian BC yang mengisi Unit of Measure Code dari Purch. Unit of Measure barang.
-            const unit = line.unit_id
-                ? {
-                      unitId: line.unit_id,
-                      conversion: await unitConversion(
-                          this.db,
-                          this.scope,
-                          line.item_id,
-                          line.unit_id,
-                      ),
-                  }
-                : await defaultUnit(
-                      this.db,
-                      this.scope,
-                      line.item_id,
-                      'purchase',
-                  );
-            const conversion = unit?.conversion ?? null;
-            if (conversion === null) fail('unit_id', messages.unit_id);
-            const quantity = decimalInput(line.quantity);
-            if (quantity === null || quantity <= 0n)
-                fail('quantity', `Isi jumlah lebih dari 0, ${quantityHint}.`);
-            else if (
-                conversion !== null &&
-                baseQuantity(quantity, conversion) === null
-            )
-                fail(
-                    'quantity',
-                    `Jumlah ini dalam satuan dasar harus ${quantityHint} dan tidak terlalu besar. Ubah jumlah atau satuannya.`,
-                );
-            const unitCost = unitCostInput(line.unit_cost, unitCostDecimals);
-            if (unitCost === null)
-                fail(
-                    'unit_cost',
-                    `Isi harga satuan 0 atau lebih, ${decimalsHint(unitCostDecimals)}.`,
-                );
-            const discount =
-                line.discount_percent === null ||
-                line.discount_percent === undefined ||
-                line.discount_percent === ''
-                    ? 0n
-                    : decimalInput(line.discount_percent);
-            if (discount === null || discount < 0n || discount > hundredPercent)
-                fail('discount_percent', messages.discount_percent);
-            const vat = percentInput(line.vat_percent || 0);
-            if (vat === null) fail('vat_percent', percentHint());
+            const price = await checkPriceLine(
+                this.db,
+                this.scope,
+                line,
+                unitCostDecimals,
+                fail,
+            );
             const batchNumber = line.batch_number?.trim().toUpperCase() || null;
             if (batchNumber && batchNumber.length > 50)
                 fail('batch_number', 'Nomor batch paling banyak 50 karakter.');
@@ -447,15 +428,17 @@ export class Receipts {
                     budgetYear > 2999)
             )
                 fail('budget_year', messages.budget_year);
+            const orderLineId = line.order_line_id || null;
+            if (order && (!orderLineId || !order.lines.has(orderLineId)))
+                fail(
+                    'item_id',
+                    'Penerimaan dari order hanya berisi barang order itu. Hapus baris ini, atau catat barang lain di penerimaan tersendiri.',
+                );
+            if (!order && orderLineId) fail('item_id', messages.id);
             lines.push({
                 id: line.id ?? null,
-                itemId: line.item_id,
-                unitId: unit?.unitId ?? '',
-                conversion: conversion ?? one,
-                quantity: quantity ?? 0n,
-                unitCost: unitCost ?? 0n,
-                discountPercent: discount ?? 0n,
-                vatPercent: vat === null ? 0n : fromNumeric(vat, quantityScale),
+                orderLineId: order ? orderLineId : null,
+                ...price,
                 batchNumber,
                 expiry,
                 fundingSourceId,
@@ -503,6 +486,7 @@ export class Receipts {
                 sumber_dana_id: line.fundingSourceId,
                 program_pengadaan_id: line.programId,
                 tahun_anggaran: line.budgetYear,
+                order_detail_id: line.orderLineId,
             };
             if (line.id === null) {
                 await this.db.insert('bl_tr_penerimaan_detail', {
@@ -523,8 +507,8 @@ export class Receipts {
                 `update bl_tr_penerimaan_detail set urutan = $1, barang_id = $2, satuan_id = $3, konversi = $4,
                         jumlah = $5, harga_satuan = $6, diskon_persen = $7, tarif_ppn = $8, no_batch = $9,
                         kedaluwarsa = $10, sumber_dana_id = $11, program_pengadaan_id = $12, tahun_anggaran = $13,
-                        updated_at = $14
-                 where tenant_id = $15 and id = $16`,
+                        order_detail_id = $14, updated_at = $15
+                 where tenant_id = $16 and id = $17`,
                 [
                     values.urutan,
                     values.barang_id,
@@ -539,6 +523,7 @@ export class Receipts {
                     values.sumber_dana_id,
                     values.program_pengadaan_id,
                     values.tahun_anggaran,
+                    values.order_detail_id,
                     stamp,
                     this.scope.tenantId,
                     line.id,
@@ -553,9 +538,186 @@ export class Receipts {
                 );
     }
 
+    private async orderOf(orderId: string) {
+        const order = await this.db.one(
+            z.object({ vendor_id: z.string(), location_id: z.string() }),
+            `select vendor_id, lokasi_id as location_id from bl_tr_order
+             where tenant_id = $1 and legal_entity_id = $2 and id = $3`,
+            [this.scope.tenantId, this.scope.legalEntityId, orderId],
+        );
+        if (!order) return abort(404, 'Not Found');
+        const lines = await this.db.rows(
+            z.object({ id: z.string() }),
+            `select id from bl_tr_order_detail where tenant_id = $1 and order_id = $2 and deleted_at is null`,
+            [this.scope.tenantId, orderId],
+        );
+        return { ...order, lines: new Set(lines.map((line) => line.id)) };
+    }
+
+    async createFromOrder(orderId: string, body: unknown) {
+        this.workspace.guard('purchase-receipt', 'update');
+        const input = z.object({ posting_date: z.string() }).safeParse(body);
+        if (
+            !input.success ||
+            !dateSchema.safeParse(input.data.posting_date).success
+        )
+            validation({ posting_date: messages.posting_date });
+        const id = await this.draftFromOrder(orderId, {
+            postingDate: input.data.posting_date,
+            vendorDocument: null,
+            picks: null,
+        });
+        return {
+            status: 201,
+            headers: {},
+            body: { data: await this.document(id) },
+        };
+    }
+
+    async receiveOrder(orderId: string, draft: OrderDraft) {
+        this.workspace.guard('purchase-receipt', 'update');
+        this.workspace.guard('purchase-receipt', 'post');
+        return this.db.transaction(async () => {
+            const id = await this.draftFromOrder(orderId, draft);
+            await this.postDraft(id, (await this.lockHeader(id)).version);
+            return id;
+        });
+    }
+
+    private async draftFromOrder(orderId: string, draft: OrderDraft) {
+        const { postingDate, picks } = draft;
+        const id = Bun.randomUUIDv7();
+        return this.db.transaction(async () => {
+            const order = lookupId(orderId)
+                ? await this.db.one(
+                      z.object({
+                          status: z.string(),
+                          number: z.string(),
+                          vendor_id: z.string(),
+                          location_id: z.string(),
+                          operating_unit_id: z.string(),
+                          prices_including_vat: z.boolean(),
+                      }),
+                      `select status, nomor as number, vendor_id, lokasi_id as location_id, operating_unit_id,
+                              termasuk_ppn as prices_including_vat
+                       from bl_tr_order
+                       where tenant_id = $1 and legal_entity_id = $2 and id = $3 and deleted_at is null
+                       for update`,
+                      [this.scope.tenantId, this.scope.legalEntityId, orderId],
+                  )
+                : undefined;
+            if (!order) return abort(404, 'Not Found');
+            await requireLocationAccess(this.db, this.workspace, [
+                order.location_id,
+            ]);
+            if (order.status === 'terbuka')
+                validation({
+                    _form: `Order ${order.number} belum dirilis. Rilis ordernya lebih dulu, lalu terima barangnya.`,
+                });
+            if (order.status === 'selesai')
+                validation({
+                    _form: `Semua barang order ${order.number} sudah diterima.`,
+                });
+            const pending = await this.db.one(
+                z.object({ id: z.string(), number: z.string() }),
+                `select id, nomor as number from bl_tr_penerimaan
+                 where tenant_id = $1 and order_id = $2 and status = 'draf' and deleted_at is null
+                 order by nomor limit 1`,
+                [this.scope.tenantId, orderId],
+            );
+            if (pending)
+                await refuse(this.db, this.workspace, {
+                    message: `Barang order ini sedang diterima lewat draf ${pending.number}. Lanjutkan draf itu, atau hapus drafnya lebih dulu.`,
+                    open: {
+                        page: 'core.purchase-receipt',
+                        recordId: pending.id,
+                        label: `Buka penerimaan ${pending.number}`,
+                    },
+                    otherwise: `Minta petugas gudang memposting atau menghapus draf ${pending.number}.`,
+                });
+            const number = await new NumberIssuer(this.db, {
+                tenantId: this.scope.tenantId,
+                moduleId: 'core',
+            }).issue({
+                reference: numberReference,
+                key: `${sourceType}:${id}`,
+                documentDate: postingDate,
+                legalEntityId: this.scope.legalEntityId,
+            });
+            const stamp = nowSql();
+            await this.db.insert('bl_tr_penerimaan', {
+                id,
+                tenant_id: this.scope.tenantId,
+                legal_entity_id: this.scope.legalEntityId,
+                operating_unit_id: order.operating_unit_id,
+                lokasi_id: order.location_id,
+                vendor_id: order.vendor_id,
+                order_id: orderId,
+                nomor: number,
+                tanggal: postingDate,
+                termasuk_ppn: order.prices_including_vat,
+                no_dokumen_vendor: draft.vendorDocument,
+                created_at: stamp,
+                updated_at: stamp,
+            });
+            const outstanding = await this.db.rows(
+                z.object({
+                    barang_id: z.string(),
+                    satuan_id: z.string(),
+                    konversi: z.string(),
+                    jumlah: z.string(),
+                    harga_satuan: z.string(),
+                    diskon_persen: z.string(),
+                    tarif_ppn: z.string(),
+                    order_detail_id: z.string(),
+                }),
+                `select barang_id, satuan_id, konversi::text, (jumlah - jumlah_diterima)::text as jumlah,
+                        harga_satuan::text, diskon_persen::text, tarif_ppn::text, id as order_detail_id
+                 from bl_tr_order_detail
+                 where tenant_id = $1 and order_id = $2 and deleted_at is null ${picks ? '' : 'and jumlah > jumlah_diterima'}
+                 order by urutan, id`,
+                [this.scope.tenantId, orderId],
+            );
+            const lines = picks
+                ? picks.flatMap((pick) => {
+                      const line = outstanding.find(
+                          (candidate) =>
+                              candidate.order_detail_id === pick.orderLineId,
+                      );
+                      return line
+                          ? [
+                                {
+                                    ...line,
+                                    jumlah: pick.orderUnitQuantity,
+                                    no_batch: pick.batchNumber,
+                                    kedaluwarsa: pick.expiry,
+                                },
+                            ]
+                          : [];
+                  })
+                : outstanding;
+            if (!lines.length)
+                validation({
+                    _form: `Semua barang order ${order.number} sudah diterima.`,
+                });
+            for (const [index, line] of lines.entries())
+                await this.db.insert('bl_tr_penerimaan_detail', {
+                    id: Bun.randomUUIDv7(),
+                    tenant_id: this.scope.tenantId,
+                    legal_entity_id: this.scope.legalEntityId,
+                    penerimaan_id: id,
+                    urutan: index + 1,
+                    ...line,
+                    created_at: stamp,
+                    updated_at: stamp,
+                });
+            return id;
+        });
+    }
+
     async create(body: unknown) {
         this.workspace.guard('purchase-receipt', 'update');
-        const data = await this.checked(body);
+        const data = await this.checked(body, null);
         const id = Bun.randomUUIDv7();
         await this.db.transaction(async () => {
             const number = await new NumberIssuer(this.db, {
@@ -596,7 +758,7 @@ export class Receipts {
     async update(request: Request, id: string, body: unknown) {
         this.workspace.guard('purchase-receipt', 'update');
         const current = await this.header(id);
-        const data = await this.checked(body);
+        const data = await this.checked(body, current.order?.id ?? null);
         const version = expectedVersion(request, body);
         await this.db.transaction(async () => {
             const locked = await this.lockHeader(current.id);
@@ -686,11 +848,12 @@ export class Receipts {
                 posting_date: z.string(),
                 location_id: z.string(),
                 vendor_id: z.string(),
+                order_id: z.string().nullable(),
             }),
             `update bl_tr_penerimaan set status = $3, ${stamp}, updated_at = $1
              where tenant_id = $4 and legal_entity_id = $5 and id = $6 and status = $7 and version = $8
                and deleted_at is null
-             returning nomor as number, tanggal::text as posting_date, lokasi_id as location_id, vendor_id`,
+             returning nomor as number, tanggal::text as posting_date, lokasi_id as location_id, vendor_id, order_id`,
             [
                 nowSql(),
                 this.workspace.userId,
@@ -715,9 +878,17 @@ export class Receipts {
     async post(request: Request, id: string, body: unknown) {
         this.workspace.guard('purchase-receipt', 'post');
         const current = await this.header(id);
-        const version = expectedVersion(request, body);
+        await this.postDraft(current.id, expectedVersion(request, body));
+        return {
+            status: 200,
+            headers: {},
+            body: { data: await this.document(current.id) },
+        };
+    }
+
+    private async postDraft(id: string, version: number) {
         await this.db.transaction(async () => {
-            const claimed = await this.transition(current.id, version, 'post');
+            const claimed = await this.transition(id, version, 'post');
             if (!claimed) return;
             const vendor = await this.activeVendor(claimed.vendor_id);
             if (vendor?.status !== 'active')
@@ -741,16 +912,39 @@ export class Receipts {
                         harga_satuan::text as unit_cost, diskon_persen::text as discount_percent,
                         tarif_ppn::text as vat_percent, no_batch as batch_number, kedaluwarsa::text as expiry,
                         sumber_dana_id as funding_source_id, program_pengadaan_id as procurement_program_id,
-                        tahun_anggaran as budget_year
+                        tahun_anggaran as budget_year, satuan_id as unit_id, order_detail_id as order_line_id
                  from bl_tr_penerimaan_detail
                  where tenant_id = $1 and penerimaan_id = $2 and deleted_at is null
                  order by urutan, id`,
-                [this.scope.tenantId, current.id],
+                [this.scope.tenantId, id],
             );
             if (!lines.length)
                 validation({
                     lines: 'Tambahkan sedikitnya satu baris sebelum posting.',
                 });
+            if (claimed.order_id)
+                await receiveOnOrder(
+                    this.db,
+                    this.workspace,
+                    this.scope,
+                    claimed.order_id,
+                    lines.flatMap((line, index) =>
+                        line.order_line_id
+                            ? [
+                                  {
+                                      index,
+                                      orderLineId: line.order_line_id,
+                                      itemId: line.item_id,
+                                      unitId: line.unit_id,
+                                      quantity: fromNumeric(
+                                          line.quantity,
+                                          quantityScale,
+                                      ),
+                                  },
+                              ]
+                            : [],
+                    ),
+                );
             const unitCostDecimals = await this.unitCostDecimals();
             await raiseBasePrices(
                 this.db,
@@ -766,7 +960,7 @@ export class Receipts {
                     postingDate: claimed.posting_date,
                     source: {
                         type: sourceType,
-                        id: current.id,
+                        id,
                         number: claimed.number,
                     },
                 },
@@ -780,11 +974,6 @@ export class Receipts {
                 ),
             );
         });
-        return {
-            status: 200,
-            headers: {},
-            body: { data: await this.document(current.id) },
-        };
     }
 
     // Dokumen yang dibatalkan tidak kembali ke draf: kunci idempoten barisnya sudah terpakai di kartu gudang, jadi
@@ -800,6 +989,18 @@ export class Receipts {
                 'reverse',
             );
             if (!claimed) return;
+            // Undo Receipt di BC ditolak begitu baris kartu gudangnya sudah diterapkan ke retur, juga sesudah returnya
+            // dibatalkan, karena Batal retur memasukkan barang lewat baris baru.
+            const returned = await firstReturnNumber(
+                this.db,
+                this.scope.tenantId,
+                current.id,
+            );
+            if (returned)
+                validation({
+                    _form: `Barang dari penerimaan ini sudah pernah diretur ke vendor (${returned}), jadi postingnya tidak bisa dibatalkan. Kembalikan barang lain yang salah terima lewat Retur ke vendor.`,
+                });
+            await refuseInvoicedReceipt(this.db, this.workspace, current.id);
             await reverseItemEntries(
                 this.db,
                 {
@@ -809,6 +1010,28 @@ export class Receipts {
                 },
                 { type: sourceType, id: current.id },
             );
+            if (claimed.order_id)
+                await unreceiveOnOrder(
+                    this.db,
+                    this.scope,
+                    claimed.order_id,
+                    (
+                        await this.db.rows(
+                            z.object({
+                                order_line_id: z.string(),
+                                quantity: z.string(),
+                            }),
+                            `select order_detail_id as order_line_id, jumlah::text as quantity
+                             from bl_tr_penerimaan_detail
+                             where tenant_id = $1 and penerimaan_id = $2 and deleted_at is null
+                               and order_detail_id is not null`,
+                            [this.scope.tenantId, current.id],
+                        )
+                    ).map((line) => ({
+                        orderLineId: line.order_line_id,
+                        quantity: fromNumeric(line.quantity, quantityScale),
+                    })),
+                );
         });
         return {
             status: 200,

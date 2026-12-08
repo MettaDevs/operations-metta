@@ -411,5 +411,6 @@ export const page = definePage({
     path: '/billing/clerk',
     layout: 'app',
     title: 'Clerk',
+    usageCategory: 'task',
     component: ClerkPage,
 });

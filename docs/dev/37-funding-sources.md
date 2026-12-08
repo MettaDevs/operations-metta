@@ -11,7 +11,7 @@ Sumber dana menyatakan asal pembiayaan barang yang masuk, misalnya APBD atau BLU
 | `bl_tr_penerimaan_detail.sumber_dana_id`, `program_pengadaan_id`, `tahun_anggaran` | Asal pembiayaan per baris penerimaan barang |
 | `gd_tr_kartu_gudang.sumber_dana_id`, `program_pengadaan_id`, `tahun_anggaran` | Asal pembiayaan yang melekat pada baris stok masuk |
 
-Tabelnya lahir di migration `database/migrations/0025_purchase_receipt.sql`. Kodenya di `src/foundation/inventory/code-list/`, satu layanan untuk daftar kode persediaan yang berbentuk sama, misalnya satuan, alasan penyesuaian, sumber dana, dan program pengadaan. Layarnya **Sumber dana** di `/sysadmin/inventory/funding-sources` dan **Program pengadaan** di `/sysadmin/inventory/procurement-programs`.
+Tabelnya lahir di migration `database/migrations/0025_purchase_receipt.sql`. Kodenya di `src/foundation/inventory/code-list/`, satu layanan untuk daftar kode persediaan yang berbentuk sama, misalnya satuan, alasan penyesuaian, sumber dana, dan program pengadaan. Layarnya **Sumber dana** di `/inventory/funding-sources` dan **Program pengadaan** di `/inventory/procurement-programs`.
 
 ## Aturan yang dijaga
 

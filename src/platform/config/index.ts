@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { S3StorageConfig } from '../storage/index.ts';
 
 const environmentSchema = z.object({
     DB_HOST: z.string().min(1),
@@ -34,6 +35,13 @@ const environmentSchema = z.object({
     SESSION_LOTTERY_HITS: z.coerce.number().int().min(0).default(2),
     SESSION_LOTTERY_OUT_OF: z.coerce.number().int().positive().default(100),
     DB_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
+    DB_MAX_CONNECTIONS: z.coerce.number().int().min(1).max(1000).default(80),
+    // Database referensi read-only bersama (SNOMED CT, ICD-10, SDKI, KFA, glosarium) untuk deployment SaaS multi-tenant.
+    // Kosong berarti memakai database tenant/runtime masing-masing (mode on-prem atau single-DB).
+    REFERENCE_DB_DATABASE: z.preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.string().min(1).optional(),
+    ),
     TRACE_FILE: z.string().optional(),
     SESSION_BACKEND: z.enum(['database', 'valkey']).default('database'),
     VALKEY_HOST: z.string().min(1).default('valkey'),
@@ -65,6 +73,38 @@ const environmentSchema = z.object({
     SSO_ISSUER: z.url().optional(),
     SSO_CLIENT_ID: z.string().min(1).optional(),
     SSO_CLIENT_SECRET: z.string().min(1).optional(),
+    // Gotenberg yang mengubah dokumen cetak Word menjadi PDF (src/platform/reporting/). Kosong berarti cetak hanya bisa
+    // diunduh sebagai Word. Tenggatnya menutup start dingin LibreOffice yang terukur sekitar 13 detik.
+    RENDERER_URL: z.preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.url().optional(),
+    ),
+    RENDERER_TIMEOUT_SECONDS: z.coerce
+        .number()
+        .int()
+        .min(5)
+        .max(300)
+        .default(30),
+    STORAGE_DRIVER: z.enum(['auto', 's3', 'database']).default('auto'),
+    S3_ENDPOINT: z.preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.url().optional(),
+    ),
+    S3_REGION: z.string().trim().min(1).default('auto'),
+    S3_BUCKET: z.preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.string().trim().min(1).optional(),
+    ),
+    S3_ACCESS_KEY_ID: z.preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.string().trim().min(1).optional(),
+    ),
+    S3_SECRET_ACCESS_KEY: z.preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.string().trim().min(1).optional(),
+    ),
+    S3_PREFIX: z.string().trim().default(''),
+    S3_VIRTUAL_HOSTED_STYLE: z.enum(['true', 'false']).default('false'),
 });
 
 // Cukup untuk membuka koneksi database, tanpa APP_KEY dan setelan server: dipakai migrate dan dev:setup.
@@ -87,7 +127,18 @@ export function loadConfig(
     if (key.length !== 32) {
         throw new Error('APP_KEY must contain a 32-byte AES-256 key.');
     }
-    return { ...values, key, sso: ssoSettings(values) };
+    return {
+        ...values,
+        key,
+        sso: ssoSettings(values),
+        storage: storageSettings(values),
+        renderer: values.RENDERER_URL
+            ? {
+                  url: values.RENDERER_URL,
+                  timeoutMs: values.RENDERER_TIMEOUT_SECONDS * 1000,
+              }
+            : null,
+    };
 }
 
 export type SsoSettings = {
@@ -95,6 +146,46 @@ export type SsoSettings = {
     clientId: string;
     clientSecret: string;
 };
+
+function storageSettings(
+    values: z.infer<typeof environmentSchema>,
+): S3StorageConfig | null {
+    if (values.STORAGE_DRIVER === 'database') return null;
+    const {
+        S3_ENDPOINT,
+        S3_REGION,
+        S3_BUCKET,
+        S3_ACCESS_KEY_ID,
+        S3_SECRET_ACCESS_KEY,
+        S3_PREFIX,
+        S3_VIRTUAL_HOSTED_STYLE,
+    } = values;
+    const anyConfigured = Boolean(
+        S3_ENDPOINT ||
+        S3_BUCKET ||
+        S3_ACCESS_KEY_ID ||
+        S3_SECRET_ACCESS_KEY ||
+        S3_PREFIX,
+    );
+    if (values.STORAGE_DRIVER === 'auto' && !anyConfigured) return null;
+    if (!S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) {
+        throw new Error(
+            values.STORAGE_DRIVER === 's3'
+                ? 'Isi S3_BUCKET, S3_ACCESS_KEY_ID, dan S3_SECRET_ACCESS_KEY saat STORAGE_DRIVER=s3.'
+                : 'Isi S3_BUCKET, S3_ACCESS_KEY_ID, dan S3_SECRET_ACCESS_KEY bersamaan, atau kosongkan ketiganya.',
+        );
+    }
+    return {
+        driver: 's3',
+        bucket: S3_BUCKET,
+        region: S3_REGION,
+        endpoint: S3_ENDPOINT,
+        accessKeyId: S3_ACCESS_KEY_ID,
+        secretAccessKey: S3_SECRET_ACCESS_KEY,
+        prefix: S3_PREFIX,
+        virtualHostedStyle: S3_VIRTUAL_HOSTED_STYLE === 'true',
+    };
+}
 
 function ssoSettings(
     values: z.infer<typeof environmentSchema>,
