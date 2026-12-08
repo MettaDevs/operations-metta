@@ -358,7 +358,7 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: '__none__',
             sample_number: '-',
-            specimen_type_name: t('Belum dipilih'),
+            specimen_type_name: '-',
         },
         ...order.specimens.map((s) => ({
             id: s.id,
@@ -665,7 +665,7 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'pemeriksaan',
             header: t('Pemeriksaan'),
-            width: 230,
+            minWidth: 190,
             cell: (entry) => {
                 if (entry.kind === 'item') {
                     const { item } = entry;
@@ -717,7 +717,7 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'tarif',
             header: t('Tarif'),
-            width: 82,
+            width: 96,
             cell: (entry) => {
                 if (entry.kind !== 'item') return null;
                 return (
@@ -734,7 +734,7 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'value',
             header: t('Hasil'),
-            width: 84,
+            width: 74,
             cell: (entry) => {
                 if (entry.kind !== 'result' || entry.result.is_parent) {
                     return null;
@@ -782,7 +782,7 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'unit',
             header: t('Satuan'),
-            width: 96,
+            width: 104,
             cell: (entry) => {
                 if (entry.kind !== 'result' || entry.result.is_parent) {
                     return null;
@@ -821,7 +821,7 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'specimen',
             header: t('Sampel'),
-            width: 144,
+            width: 118,
             cell: (entry) => {
                 if (entry.kind !== 'result' || entry.result.is_parent) {
                     return null;
@@ -837,14 +837,16 @@ function LabOrderDetailPage(): ReactNode {
                         aria-label={t('Spesimen {name}', { name: result.name })}
                         items={specimenOptions}
                         value={selectedSpecimen}
-                        displayValue={selectedSpecimen?.sample_number ?? '-'}
+                        displayValue={
+                            selectedSpecimen?.specimen_type_name ?? '-'
+                        }
                         onValueChange={(item) =>
                             patchResult(result, {
                                 specimen_id: item.id,
                             })
                         }
                         getItemValue={(item) => item.id}
-                        getItemLabel={(item) => item.sample_number}
+                        getItemLabel={(item) => item.specimen_type_name}
                         getSearchText={(item) =>
                             `${item.sample_number} ${item.specimen_type_name}`
                         }
@@ -855,16 +857,14 @@ function LabOrderDetailPage(): ReactNode {
                         columns={specimenColumns}
                     />
                 ) : (
-                    <span className="tabular-nums">
-                        {selectedSpecimen?.sample_number ?? '-'}
-                    </span>
+                    <span>{selectedSpecimen?.specimen_type_name ?? '-'}</span>
                 );
             },
         },
         {
             id: 'interpretation',
             header: t('Status'),
-            width: 112,
+            width: 106,
             cell: (entry) => {
                 if (entry.kind !== 'result' || entry.result.is_parent) {
                     return null;
@@ -1031,7 +1031,7 @@ function LabOrderDetailPage(): ReactNode {
                 )}
             </RecordActionBar>
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4">
                 <div
                     ref={splitContainerRef}
                     className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-0"
@@ -1168,7 +1168,7 @@ function LabOrderDetailPage(): ReactNode {
                             setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
                         }
                         onKeyDown={handleSplitterKeyDown}
-                        className="group hidden focus-visible:outline-none lg:flex lg:w-4 lg:shrink-0 lg:cursor-col-resize lg:items-stretch lg:justify-center lg:self-stretch lg:select-none"
+                        className="group hidden focus-visible:outline-none lg:flex lg:w-2.5 lg:shrink-0 lg:cursor-col-resize lg:items-stretch lg:justify-center lg:self-stretch lg:select-none"
                     >
                         <span
                             aria-hidden="true"
@@ -1180,8 +1180,8 @@ function LabOrderDetailPage(): ReactNode {
                         />
                     </div>
 
-                    <div className="min-w-0 flex-1 space-y-6">
-                        <div className="space-y-4 rounded-lg border bg-card p-4">
+                    <div className="min-w-0 flex-1 space-y-4">
+                        <div className="space-y-4 rounded-lg border bg-card p-3 sm:p-4">
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                 <FormControl>
                                     <Input
@@ -1366,7 +1366,7 @@ function LabOrderDetailPage(): ReactNode {
                             </div>
                         </div>
 
-                        <div className="space-y-4 rounded-lg border bg-card p-4">
+                        <div className="space-y-4 rounded-lg border bg-card p-3 sm:p-4">
                             <div className="flex gap-2 border-b">
                                 <button
                                     type="button"
