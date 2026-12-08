@@ -849,7 +849,11 @@ const modulesProcurementSrcDashboardDashboardRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: modulesProcurementSrcDashboardDashboardPage.path,
     component: modulesProcurementSrcDashboardDashboardPage.component,
-    staticData: { title: modulesProcurementSrcDashboardDashboardPage.title },
+    staticData: {
+        title: modulesProcurementSrcDashboardDashboardPage.title,
+        usageCategory:
+            modulesProcurementSrcDashboardDashboardPage.usageCategory,
+    },
 });
 
 const modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesRoute =
@@ -862,6 +866,8 @@ const modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesRoute
             modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesPage.validateSearch,
         staticData: {
             title: modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesPage.title,
+            usageCategory:
+                modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesPage.usageCategory,
         },
     });
 
@@ -873,6 +879,8 @@ const modulesProcurementSrcVendorVendorTypeVendorTypesRoute = createRoute({
         modulesProcurementSrcVendorVendorTypeVendorTypesPage.validateSearch,
     staticData: {
         title: modulesProcurementSrcVendorVendorTypeVendorTypesPage.title,
+        usageCategory:
+            modulesProcurementSrcVendorVendorTypeVendorTypesPage.usageCategory,
     },
 });
 

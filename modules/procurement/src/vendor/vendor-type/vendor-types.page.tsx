@@ -4,6 +4,7 @@ import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
 import { Field, FieldLabel } from '@operations-metta/ui/field';
 import { FilterPane } from '@operations-metta/ui/filter-pane';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
+import { useT } from '@operations-metta/ui/i18n';
 import { Input } from '@operations-metta/ui/input';
 import { ListPageLayout } from '@operations-metta/ui/list-page-layout';
 import {
@@ -60,6 +61,7 @@ function VendorTypeCard({
     onSaved: (vendorType: VendorType) => void;
     onClose: () => void;
 }): ReactNode {
+    const t = useT();
     const editing =
         vendorType === null ? permissions.create : permissions.update;
     const blank = {
@@ -77,7 +79,7 @@ function VendorTypeCard({
     usePageDialogRecord({
         recordTitle: vendorType
             ? `${vendorType.code} ${vendorType.name}`
-            : 'Jenis vendor baru',
+            : t('Jenis vendor baru'),
         editing,
         dirty,
     });
@@ -101,14 +103,17 @@ function VendorTypeCard({
                 : await api.vendorTypeCreate({ body });
             toast.success(
                 vendorType
-                    ? 'Jenis vendor diperbarui.'
-                    : 'Jenis vendor dibuat.',
+                    ? t('Jenis vendor diperbarui.')
+                    : t('Jenis vendor dibuat.'),
             );
             onSaved(saved.data);
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
-            else setMessage(errorText(caught, 'Jenis vendor belum disimpan.'));
+            else
+                setMessage(
+                    errorText(caught, t('Jenis vendor belum disimpan.'), t),
+                );
         } finally {
             setBusy(false);
         }
@@ -117,10 +122,13 @@ function VendorTypeCard({
         if (!vendorType) return;
         if (
             !(await confirm({
-                title: `Delete jenis vendor ${vendorType.name}?`,
-                description:
+                title: t('Delete jenis vendor {name}?', {
+                    name: vendorType.name,
+                }),
+                description: t(
                     'Jenis vendor ini tidak bisa dipilih lagi untuk vendor.',
-                confirmLabel: 'Delete',
+                ),
+                confirmLabel: t('Delete'),
                 destructive: true,
             }))
         )
@@ -136,7 +144,10 @@ function VendorTypeCard({
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
-            else setMessage(errorText(caught, 'Jenis vendor belum dihapus.'));
+            else
+                setMessage(
+                    errorText(caught, t('Jenis vendor belum dihapus.'), t),
+                );
         } finally {
             setBusy(false);
         }
@@ -186,13 +197,13 @@ function VendorTypeCard({
             <FormErrorHeader
                 errors={errors}
                 message={message}
-                operation="Jenis vendor belum disimpan"
+                operation={t('Jenis vendor belum disimpan')}
             />
             <PageDialogBody className="py-3">
                 <FormGrid>
                     <FormControl error={errors.code?.[0]}>
                         <Input
-                            label="Kode"
+                            label={t('Kode')}
                             required
                             maxLength={20}
                             data-error-field="code"
@@ -205,7 +216,7 @@ function VendorTypeCard({
                     </FormControl>
                     <FormControl error={errors.name?.[0]}>
                         <Input
-                            label="Nama"
+                            label={t('Nama')}
                             required
                             maxLength={150}
                             data-error-field="name"
@@ -218,7 +229,7 @@ function VendorTypeCard({
                     </FormControl>
                     <FormControl error={errors.description?.[0]}>
                         <Textarea
-                            label="Keterangan"
+                            label={t('Keterangan')}
                             maxLength={500}
                             data-error-field="description"
                             value={form.description}
@@ -241,7 +252,7 @@ function VendorTypeCard({
                             }
                         />
                         <FieldLabel htmlFor="vendor-type-active">
-                            Aktif
+                            {t('Aktif')}
                         </FieldLabel>
                     </Field>
                 </FormGrid>
@@ -252,6 +263,7 @@ function VendorTypeCard({
 }
 
 function VendorTypesPage(): ReactNode {
+    const t = useT();
     const { data: metadata } = useSuspenseQuery(
         orpc.vendorTypeMetadata.queryOptions({
             select: (response) => response.body,
@@ -307,12 +319,14 @@ function VendorTypesPage(): ReactNode {
             <ListPageLayout
                 header={
                     <RecordActionBar
-                        title="Jenis vendor"
+                        title={t('Jenis vendor')}
                         search={{
                             value: search.q ?? '',
                             onValueChange: (q) => setSearch({ q }),
-                            label: 'Cari jenis vendor',
-                            placeholder: 'Cari kode atau nama jenis vendor...',
+                            label: t('Cari jenis vendor'),
+                            placeholder: t(
+                                'Cari kode atau nama jenis vendor...',
+                            ),
                         }}
                         filter={{
                             open: filtersOpen,
@@ -333,27 +347,29 @@ function VendorTypesPage(): ReactNode {
                     filtersOpen ? (
                         <FilterPane
                             id={filterPanelId}
-                            title="Filter"
-                            description="Hasil diperbarui otomatis saat filter diubah."
+                            title={t('Filter')}
+                            description={t(
+                                'Hasil diperbarui otomatis saat filter diubah.',
+                            )}
                             onClose={() => setFiltersOpen(false)}
                         >
                             <div className="p-4">
                                 <FormGrid columns={1}>
                                     <FormControl>
                                         <Select
-                                            label="Status"
+                                            label={t('Status')}
                                             items={[
                                                 {
                                                     value: ALL,
-                                                    label: 'Semua status',
+                                                    label: t('Semua status'),
                                                 },
                                                 {
                                                     value: 'active',
-                                                    label: 'Aktif',
+                                                    label: t('Aktif'),
                                                 },
                                                 {
                                                     value: 'inactive',
-                                                    label: 'Nonaktif',
+                                                    label: t('Nonaktif'),
                                                 },
                                             ]}
                                             value={status ?? ALL}
@@ -366,8 +382,10 @@ function VendorTypesPage(): ReactNode {
                                                             : undefined,
                                                 })
                                             }
-                                            searchPlaceholder="Cari status"
-                                            emptyMessage="Status tidak ditemukan."
+                                            searchPlaceholder={t('Cari status')}
+                                            emptyMessage={t(
+                                                'Status tidak ditemukan.',
+                                            )}
                                         />
                                     </FormControl>
                                 </FormGrid>
@@ -377,7 +395,9 @@ function VendorTypesPage(): ReactNode {
                 }
                 footer={
                     <p className="p-3 text-sm text-muted-foreground">
-                        {list.items.length} jenis vendor dimuat
+                        {t('{count} jenis vendor dimuat', {
+                            count: list.items.length,
+                        })}
                     </p>
                 }
             >
@@ -387,7 +407,7 @@ function VendorTypesPage(): ReactNode {
                     getRowLabel={(vendorType) => vendorType.name}
                     showRowNumbers
                     actionsPlacement="inline"
-                    actions={[{ id: 'open', label: 'Buka' }]}
+                    actions={[{ id: 'open', label: t('Buka') }]}
                     onRowAction={(_, vendorType) => setOpen(vendorType)}
                     onRowClick={(vendorType) => setOpen(vendorType)}
                     sort={list.sort}
@@ -396,13 +416,15 @@ function VendorTypesPage(): ReactNode {
                     incremental={list}
                     emptyMessage={
                         permissions.create
-                            ? 'Belum ada jenis vendor yang cocok. Pilih Baru untuk menambahkan.'
-                            : 'Belum ada jenis vendor yang cocok.'
+                            ? t(
+                                  'Belum ada jenis vendor yang cocok. Pilih Baru untuk menambahkan.',
+                              )
+                            : t('Belum ada jenis vendor yang cocok.')
                     }
                     columns={[
                         {
                             id: 'code',
-                            header: 'Kode',
+                            header: t('Kode'),
                             width: 120,
                             cell: (vendorType) => (
                                 <DataTableText>{vendorType.code}</DataTableText>
@@ -411,7 +433,7 @@ function VendorTypesPage(): ReactNode {
                         },
                         {
                             id: 'name',
-                            header: 'Nama',
+                            header: t('Nama'),
                             width: 240,
                             cell: (vendorType) => (
                                 <DataTableText>{vendorType.name}</DataTableText>
@@ -420,7 +442,7 @@ function VendorTypesPage(): ReactNode {
                         },
                         {
                             id: 'description',
-                            header: 'Keterangan',
+                            header: t('Keterangan'),
                             width: 320,
                             cell: (vendorType) => (
                                 <DataTableText>
@@ -430,7 +452,7 @@ function VendorTypesPage(): ReactNode {
                         },
                         {
                             id: 'status',
-                            header: 'Status',
+                            header: t('Status'),
                             width: 110,
                             cell: (vendorType) => (
                                 <Badge
@@ -441,8 +463,8 @@ function VendorTypesPage(): ReactNode {
                                     }
                                 >
                                     {vendorType.is_active
-                                        ? 'Aktif'
-                                        : 'Nonaktif'}
+                                        ? t('Aktif')
+                                        : t('Nonaktif')}
                                 </Badge>
                             ),
                         },
@@ -456,7 +478,7 @@ function VendorTypesPage(): ReactNode {
                         if (!next) setOpen(null);
                     }}
                 >
-                    <PageDialogContent title="Jenis vendor">
+                    <PageDialogContent title={t('Jenis vendor')}>
                         <VendorTypeCard
                             key={
                                 open === 'new'

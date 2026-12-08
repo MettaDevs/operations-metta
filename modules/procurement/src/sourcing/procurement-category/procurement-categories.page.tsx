@@ -4,6 +4,7 @@ import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
 import { Field, FieldLabel } from '@operations-metta/ui/field';
 import { FilterPane } from '@operations-metta/ui/filter-pane';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
+import { useT } from '@operations-metta/ui/i18n';
 import { Input } from '@operations-metta/ui/input';
 import { ListPageLayout } from '@operations-metta/ui/list-page-layout';
 import {
@@ -60,6 +61,7 @@ function CategoryCard({
     onSaved: (category: Category) => void;
     onClose: () => void;
 }): ReactNode {
+    const t = useT();
     const editing = category === null ? permissions.create : permissions.update;
     const blank = {
         code: category?.code ?? '',
@@ -76,7 +78,7 @@ function CategoryCard({
     usePageDialogRecord({
         recordTitle: category
             ? `${category.code} ${category.name}`
-            : 'Kategori pengadaan baru',
+            : t('Kategori pengadaan baru'),
         editing,
         dirty,
     });
@@ -100,8 +102,8 @@ function CategoryCard({
                 : await api.procurementCategoryCreate({ body });
             toast.success(
                 category
-                    ? 'Kategori pengadaan diperbarui.'
-                    : 'Kategori pengadaan dibuat.',
+                    ? t('Kategori pengadaan diperbarui.')
+                    : t('Kategori pengadaan dibuat.'),
             );
             onSaved(saved.data);
         } catch (caught) {
@@ -109,7 +111,11 @@ function CategoryCard({
                 setErrors(caught.errors);
             else
                 setMessage(
-                    errorText(caught, 'Kategori pengadaan belum disimpan.'),
+                    errorText(
+                        caught,
+                        t('Kategori pengadaan belum disimpan.'),
+                        t,
+                    ),
                 );
         } finally {
             setBusy(false);
@@ -119,10 +125,11 @@ function CategoryCard({
         if (!category) return;
         if (
             !(await confirm({
-                title: `Delete kategori ${category.name}?`,
-                description:
+                title: t('Delete kategori {name}?', { name: category.name }),
+                description: t(
                     'Kategori tidak bisa dipilih lagi untuk vendor atau permintaan pengadaan.',
-                confirmLabel: 'Delete',
+                ),
+                confirmLabel: t('Delete'),
                 destructive: true,
             }))
         )
@@ -140,7 +147,11 @@ function CategoryCard({
                 setErrors(caught.errors);
             else
                 setMessage(
-                    errorText(caught, 'Kategori pengadaan belum dihapus.'),
+                    errorText(
+                        caught,
+                        t('Kategori pengadaan belum dihapus.'),
+                        t,
+                    ),
                 );
         } finally {
             setBusy(false);
@@ -191,13 +202,13 @@ function CategoryCard({
             <FormErrorHeader
                 errors={errors}
                 message={message}
-                operation="Kategori pengadaan belum disimpan"
+                operation={t('Kategori pengadaan belum disimpan')}
             />
             <PageDialogBody className="py-3">
                 <FormGrid>
                     <FormControl error={errors.code?.[0]}>
                         <Input
-                            label="Kode"
+                            label={t('Kode')}
                             required
                             maxLength={20}
                             data-error-field="code"
@@ -210,7 +221,7 @@ function CategoryCard({
                     </FormControl>
                     <FormControl error={errors.name?.[0]}>
                         <Input
-                            label="Nama"
+                            label={t('Nama')}
                             required
                             maxLength={150}
                             data-error-field="name"
@@ -223,7 +234,7 @@ function CategoryCard({
                     </FormControl>
                     <FormControl error={errors.description?.[0]}>
                         <Textarea
-                            label="Keterangan"
+                            label={t('Keterangan')}
                             maxLength={500}
                             data-error-field="description"
                             value={form.description}
@@ -246,7 +257,7 @@ function CategoryCard({
                             }
                         />
                         <FieldLabel htmlFor="procurement-category-active">
-                            Aktif
+                            {t('Aktif')}
                         </FieldLabel>
                     </Field>
                 </FormGrid>
@@ -257,6 +268,7 @@ function CategoryCard({
 }
 
 function ProcurementCategoriesPage(): ReactNode {
+    const t = useT();
     const { data: metadata } = useSuspenseQuery(
         orpc.procurementCategoryMetadata.queryOptions({
             select: (response) => response.body,
@@ -312,12 +324,12 @@ function ProcurementCategoriesPage(): ReactNode {
             <ListPageLayout
                 header={
                     <RecordActionBar
-                        title="Kategori pengadaan"
+                        title={t('Kategori pengadaan')}
                         search={{
                             value: search.q ?? '',
                             onValueChange: (q) => setSearch({ q }),
-                            label: 'Cari kategori pengadaan',
-                            placeholder: 'Cari kode atau nama kategori...',
+                            label: t('Cari kategori pengadaan'),
+                            placeholder: t('Cari kode atau nama kategori...'),
                         }}
                         filter={{
                             open: filtersOpen,
@@ -338,27 +350,29 @@ function ProcurementCategoriesPage(): ReactNode {
                     filtersOpen ? (
                         <FilterPane
                             id={filterPanelId}
-                            title="Filter"
-                            description="Hasil diperbarui otomatis saat filter diubah."
+                            title={t('Filter')}
+                            description={t(
+                                'Hasil diperbarui otomatis saat filter diubah.',
+                            )}
                             onClose={() => setFiltersOpen(false)}
                         >
                             <div className="p-4">
                                 <FormGrid columns={1}>
                                     <FormControl>
                                         <Select
-                                            label="Status"
+                                            label={t('Status')}
                                             items={[
                                                 {
                                                     value: ALL,
-                                                    label: 'Semua status',
+                                                    label: t('Semua status'),
                                                 },
                                                 {
                                                     value: 'active',
-                                                    label: 'Aktif',
+                                                    label: t('Aktif'),
                                                 },
                                                 {
                                                     value: 'inactive',
-                                                    label: 'Nonaktif',
+                                                    label: t('Nonaktif'),
                                                 },
                                             ]}
                                             value={status ?? ALL}
@@ -371,8 +385,10 @@ function ProcurementCategoriesPage(): ReactNode {
                                                             : undefined,
                                                 })
                                             }
-                                            searchPlaceholder="Cari status"
-                                            emptyMessage="Status tidak ditemukan."
+                                            searchPlaceholder={t('Cari status')}
+                                            emptyMessage={t(
+                                                'Status tidak ditemukan.',
+                                            )}
                                         />
                                     </FormControl>
                                 </FormGrid>
@@ -382,7 +398,9 @@ function ProcurementCategoriesPage(): ReactNode {
                 }
                 footer={
                     <p className="p-3 text-sm text-muted-foreground">
-                        {list.items.length} kategori dimuat
+                        {t('{count} kategori dimuat', {
+                            count: list.items.length,
+                        })}
                     </p>
                 }
             >
@@ -392,7 +410,7 @@ function ProcurementCategoriesPage(): ReactNode {
                     getRowLabel={(category) => category.name}
                     showRowNumbers
                     actionsPlacement="inline"
-                    actions={[{ id: 'open', label: 'Buka' }]}
+                    actions={[{ id: 'open', label: t('Buka') }]}
                     onRowAction={(_, category) => setOpen(category)}
                     onRowClick={(category) => setOpen(category)}
                     sort={list.sort}
@@ -401,13 +419,15 @@ function ProcurementCategoriesPage(): ReactNode {
                     incremental={list}
                     emptyMessage={
                         permissions.create
-                            ? 'Belum ada kategori pengadaan yang cocok. Pilih Baru untuk menambahkan.'
-                            : 'Belum ada kategori pengadaan yang cocok.'
+                            ? t(
+                                  'Belum ada kategori pengadaan yang cocok. Pilih Baru untuk menambahkan.',
+                              )
+                            : t('Belum ada kategori pengadaan yang cocok.')
                     }
                     columns={[
                         {
                             id: 'code',
-                            header: 'Kode',
+                            header: t('Kode'),
                             width: 120,
                             cell: (category) => (
                                 <DataTableText>{category.code}</DataTableText>
@@ -416,7 +436,7 @@ function ProcurementCategoriesPage(): ReactNode {
                         },
                         {
                             id: 'name',
-                            header: 'Nama',
+                            header: t('Nama'),
                             width: 240,
                             cell: (category) => (
                                 <DataTableText>{category.name}</DataTableText>
@@ -425,7 +445,7 @@ function ProcurementCategoriesPage(): ReactNode {
                         },
                         {
                             id: 'description',
-                            header: 'Keterangan',
+                            header: t('Keterangan'),
                             width: 320,
                             cell: (category) => (
                                 <DataTableText>
@@ -435,7 +455,7 @@ function ProcurementCategoriesPage(): ReactNode {
                         },
                         {
                             id: 'status',
-                            header: 'Status',
+                            header: t('Status'),
                             width: 110,
                             cell: (category) => (
                                 <Badge
@@ -445,7 +465,9 @@ function ProcurementCategoriesPage(): ReactNode {
                                             : 'outline'
                                     }
                                 >
-                                    {category.is_active ? 'Aktif' : 'Nonaktif'}
+                                    {category.is_active
+                                        ? t('Aktif')
+                                        : t('Nonaktif')}
                                 </Badge>
                             ),
                         },
@@ -459,7 +481,7 @@ function ProcurementCategoriesPage(): ReactNode {
                         if (!next) setOpen(null);
                     }}
                 >
-                    <PageDialogContent title="Kategori pengadaan">
+                    <PageDialogContent title={t('Kategori pengadaan')}>
                         <CategoryCard
                             key={
                                 open === 'new'
