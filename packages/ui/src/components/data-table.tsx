@@ -102,6 +102,7 @@ type DataTableProps<T> = {
     selection?: DataTableSelection;
     emptyMessage?: string;
     showRowNumbers?: boolean;
+    flush?: boolean;
     className?: string;
     /** `viewport` mengisi ruang yang dibatasi halaman; `inline` mengikuti isi form/dialog. */
     scrollMode?: 'inline' | 'viewport';
@@ -193,6 +194,7 @@ function DataTable<T>({
     selection,
     emptyMessage,
     showRowNumbers = true,
+    flush = false,
     className,
     scrollMode: requestedScrollMode,
     actionsPlacement = 'inline',
@@ -614,7 +616,8 @@ function DataTable<T>({
             data-seamless-header={seamlessHeader ? '' : undefined}
             className={cn(
                 'relative overflow-hidden rounded-md border bg-background',
-                seamlessHeader && 'rounded-none border-0 bg-transparent',
+                (seamlessHeader || flush) &&
+                    'rounded-none border-0 bg-transparent',
                 scrollMode === 'viewport' &&
                     'flex h-full min-h-0 flex-1 flex-col',
                 className,
