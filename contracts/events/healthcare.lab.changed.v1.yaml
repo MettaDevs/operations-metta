@@ -1,0 +1,73 @@
+asyncapi: 3.0.0
+info:
+    title: healthcare.lab.changed.v1
+    version: 1.0.0
+    description: |
+        Perubahan order, hasil, atau spesimen laboratorium. Healthcare menerbitkan event di transaksi yang mencatat perubahan.
+        Data membawa ID kunjungan. Pengirim SATUSEHAT membaca keadaan terkini order melalui Healthcare setelah commit
+        dengan lingkup kunjungan dan koneksi yang dicatat pada antrean Encounter.
+channels:
+    healthcare.lab.changed.v1:
+        address: healthcare.lab.changed.v1
+        messages:
+            labChanged:
+                $ref: '#/components/messages/labChanged'
+operations:
+    publishLabChanged:
+        action: send
+        channel:
+            $ref: '#/channels/healthcare.lab.changed.v1'
+        messages:
+            - $ref: '#/channels/healthcare.lab.changed.v1/messages/labChanged'
+components:
+    messages:
+        labChanged:
+            name: labChanged
+            contentType: application/json
+            payload:
+                $ref: '#/components/schemas/envelope'
+    schemas:
+        envelope:
+            type: object
+            additionalProperties: false
+            required:
+                [
+                    id,
+                    type,
+                    occurred_at,
+                    tenant_id,
+                    legal_entity_id,
+                    org_unit_id,
+                    correlation_id,
+                    data,
+                ]
+            properties:
+                id:
+                    type: string
+                    format: uuid
+                type:
+                    const: healthcare.lab.changed.v1
+                occurred_at:
+                    type: string
+                    format: date-time
+                tenant_id:
+                    type: string
+                    format: uuid
+                legal_entity_id:
+                    type: string
+                    format: uuid
+                org_unit_id:
+                    type: string
+                    format: uuid
+                    description: Unit kerja yang melayani order lab.
+                correlation_id:
+                    type: string
+                    format: uuid
+                data:
+                    type: object
+                    additionalProperties: false
+                    required: [visit_id]
+                    properties:
+                        visit_id:
+                            type: string
+                            format: uuid

@@ -16,7 +16,6 @@ import {
 } from './satusehat.identity.ts';
 import {
     connection,
-    facilityArgs,
     sandboxClient,
     scopeArgs,
     type Scope,
@@ -340,23 +339,6 @@ export async function attachPatientCandidate(
                 'Identitas pasien lokal berbeda dari kandidat SATUSEHAT. Periksa NIK dan biodata, lalu pilih kembali pasien yang cocok.',
         });
 
-    // Called inside the patient transaction. Lock this IHS within the effective facility before checking duplicates.
-    const args = [...facilityArgs(scope), proof.ihs];
-    await db.execute('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
-        'satusehat-patient:' + args.join(':'),
-    ]);
-    const duplicate = await db.one(
-        z.object({ found: z.boolean() }),
-        `select true as found from satusehat_identities where tenant_id = $1 and legal_entity_id = $2
-         and facility_id = $3 and resource_type = 'Patient' and ihs = $4 and local_id <> $5 limit 1`,
-        [...args, source.id],
-    );
-    if (duplicate)
-        coded(
-            409,
-            'patient_ihs_already_linked',
-            'IHS ini sudah ditautkan ke pasien lokal lain pada fasyankes ini.',
-        );
     const result = await storeVerifiedIdentity(
         db,
         scope,
@@ -365,6 +347,12 @@ export async function attachPatientCandidate(
         source,
         proof.ihs,
     );
+    if ('reason' in result && result.reason === 'already_linked')
+        coded(
+            409,
+            'patient_ihs_already_linked',
+            'IHS ini sudah ditautkan ke pasien lokal lain pada fasyankes ini.',
+        );
     if (result.status !== 'verified')
         coded(
             409,

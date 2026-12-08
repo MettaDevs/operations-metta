@@ -17,6 +17,7 @@ import { checkIdentity, type IdentitySource } from './satusehat.identity.ts';
 import {
     outpatientFacts,
     publishOutpatientSummary,
+    type ClinicalContext,
 } from './satusehat.outpatient.ts';
 import {
     connection,
@@ -40,7 +41,7 @@ export type ReadIdentity = (
 
 const visitEvent = z.object({
     visit_id: z.uuid(),
-    registration_number: z.string().min(1),
+    registration_number: z.string().min(1).optional(),
     section_kind: z.string().optional(),
 });
 let registered = false;
@@ -52,6 +53,8 @@ export function registerSatusehatEvents() {
     onEvent('healthcare.visit.completed.v1', 'core', enqueue);
     onEvent('healthcare.visit.cancelled.v1', 'core', enqueue);
     onEvent('healthcare.visit.reopened.v1', 'core', enqueue);
+    onEvent('healthcare.prescription.issued.v1', 'core', enqueue);
+    onEvent('healthcare.lab.changed.v1', 'core', enqueue);
 }
 
 async function enqueue(db: Database, event: EventEnvelope) {
@@ -59,7 +62,8 @@ async function enqueue(db: Database, event: EventEnvelope) {
     if (!parsed.success || !event.legal_entity_id) return;
     const { visit_id, registration_number } = parsed.data;
     if (event.type === 'healthcare.visit.registered.v1') {
-        if (parsed.data.section_kind !== 'rawat_jalan') return;
+        if (parsed.data.section_kind !== 'rawat_jalan' || !registration_number)
+            return;
         await db.execute(
             `insert into satusehat_encounters
                 (tenant_id, legal_entity_id, visit_id, registration_number, org_unit_id, correlation_id, facility_id, state, issue_code)
@@ -123,7 +127,7 @@ async function claim(db: Database) {
         `with next_job as (
              select j.tenant_id, j.legal_entity_id, j.visit_id
              from satusehat_encounters j join satusehat_connections c using (tenant_id, legal_entity_id, facility_id)
-             where c.enabled_since is not null and j.state in ('queued', 'retry') and j.run_at <= now()
+             where c.enabled_since is not null and j.state in ('queued', 'retry', 'uncertain') and j.run_at <= now()
                and (j.lease_until is null or j.lease_until <= now())
              order by j.run_at, j.tenant_id, j.visit_id
              limit 1 for update of j skip locked
@@ -304,6 +308,7 @@ async function sync(
     key: Uint8Array,
     readVisit: ReadVisit,
     readIdentity: ReadIdentity,
+    publishClinical: readonly ((context: ClinicalContext) => Promise<void>)[],
 ): Promise<boolean> {
     const scope: Scope = {
         tenantId: job.tenant_id,
@@ -420,7 +425,8 @@ async function sync(
             throw error;
         }
         await deliveryCheckpoint(db, job, false, remoteId);
-        if (visit.status === 'terdaftar') return false;
+        if (visit.status === 'terdaftar' && !publishClinical.length)
+            return false;
     }
     const current = await client.read('Encounter', remoteId);
     if (
@@ -446,25 +452,66 @@ async function sync(
         practitioner: (id: string) =>
             identity(db, scope, key, client, readIdentity, 'Practitioner', id),
     };
-    const facts =
-        visit.status === 'selesai'
-            ? await outpatientFacts(clinical, (diagnosis) =>
-                  linkedCondition(
-                      db,
-                      scope,
-                      visit.id,
-                      client,
-                      clinical.encounterId,
-                      patientIhs,
-                      diagnosis,
-                  ),
-              )
-            : undefined;
-    const update = await body(
-        remoteId,
-        facts?.diagnoses,
-        facts?.primaryComplaints,
-    );
+    const deliveries = visit.status === 'batal' ? [] : [...publishClinical];
+    if (job.remote_id || visit.status !== 'terdaftar') {
+        deliveries.push(async () => {
+            const facts =
+                visit.status === 'selesai'
+                    ? await outpatientFacts(clinical, (diagnosis) =>
+                          linkedCondition(
+                              db,
+                              scope,
+                              visit.id,
+                              client,
+                              clinical.encounterId,
+                              patientIhs,
+                              diagnosis,
+                          ),
+                      )
+                    : undefined;
+            await updateEncounter(
+                client,
+                current,
+                await body(
+                    clinical.encounterId,
+                    facts?.diagnoses,
+                    facts?.primaryComplaints,
+                ),
+                settings.organization_id,
+                visit.number,
+                patientIhs,
+            );
+            if (facts) await publishOutpatientSummary(clinical, facts);
+        });
+    }
+    const failures: SatusehatFailure[] = [];
+    for (const publish of deliveries) {
+        try {
+            await publish(clinical);
+        } catch (error) {
+            if (!(error instanceof SatusehatFailure)) throw error;
+            failures.push(error);
+        }
+    }
+    const failure =
+        failures.find(
+            ({ code, uncertain }) =>
+                uncertain ||
+                code === 'service_unavailable' ||
+                code === 'rate_limited',
+        ) ?? failures[0];
+    if (failure) throw failure;
+    return false;
+}
+
+async function updateEncounter(
+    client: SatusehatClient,
+    current: FhirResource,
+    update: ReturnType<typeof encounterPayload>,
+    organizationId: string,
+    registrationNumber: string,
+    patientIhs: string,
+) {
     // Pertahankan field/ekstensi yang berada di luar pemetaan Operations. Diagnosis dan cara pulang mengikuti fakta saat ini.
     const {
         diagnosis: _diagnosis,
@@ -488,13 +535,13 @@ async function sync(
                   }
                 : {}),
         },
-        remoteId,
+        current.id,
     );
     if (
         !encounterMatches(
             updated,
-            settings.organization_id,
-            visit.number,
+            organizationId,
+            registrationNumber,
             patientIhs,
         ) ||
         updated.status !== update.status
@@ -503,8 +550,6 @@ async function sync(
             'invalid_update_response',
             'Encounter.status',
         );
-    if (facts) await publishOutpatientSummary(clinical, facts);
-    return false;
 }
 
 async function linkedCondition(
@@ -551,12 +596,22 @@ export async function processSatusehatEncounter(
     key: Uint8Array,
     readVisit: ReadVisit,
     readIdentity: ReadIdentity,
+    publishClinical: readonly ((
+        context: ClinicalContext,
+    ) => Promise<void>)[] = [],
 ) {
     const job = await claim(db);
     if (!job) return false;
     let skipped: boolean;
     try {
-        skipped = await sync(db, job, key, readVisit, readIdentity);
+        skipped = await sync(
+            db,
+            job,
+            key,
+            readVisit,
+            readIdentity,
+            publishClinical,
+        );
     } catch (error) {
         if (!(error instanceof SatusehatFailure)) throw error;
         if (error.code !== 'claim_lost') await finish(db, job, error);

@@ -1,9 +1,16 @@
 import { z } from 'zod';
 import {
     readSatusehatIdentity,
+    readSatusehatLab,
+    readSatusehatPrescriptions,
     readSatusehatVisit,
 } from '../modules/healthcare/src/index.ts';
-import { processSatusehatEncounter } from './foundation/satusehat/index.ts';
+import { readSatusehatDispenses } from '../modules/pharmacy/src/index.ts';
+import {
+    processSatusehatEncounter,
+    publishSatusehatLab,
+    publishSatusehatPharmacy,
+} from './foundation/satusehat/index.ts';
 import { loadConfig } from './platform/config/index.ts';
 import {
     createPool,
@@ -78,6 +85,19 @@ try {
                                     config.key,
                                     readSatusehatVisit,
                                     readSatusehatIdentity,
+                                    [
+                                        (context) =>
+                                            publishSatusehatPharmacy(
+                                                context,
+                                                readSatusehatPrescriptions,
+                                                readSatusehatDispenses,
+                                            ),
+                                        (context) =>
+                                            publishSatusehatLab(
+                                                context,
+                                                readSatusehatLab,
+                                            ),
+                                    ],
                                 )) || worked;
                     } finally {
                         reserved.release();

@@ -1,6 +1,8 @@
 import { Badge } from '@operations-metta/ui/badge';
 import { Button } from '@operations-metta/ui/button';
 import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
+import { FilterPane } from '@operations-metta/ui/filter-pane';
+import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
 import { useI18n, useT, type TranslateFn } from '@operations-metta/ui/i18n';
 import { ListPageLayout } from '@operations-metta/ui/list-page-layout';
 import {
@@ -9,10 +11,14 @@ import {
     PageDialogContent,
 } from '@operations-metta/ui/page-dialog';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { Select } from '@operations-metta/ui/select';
+import { useIncrementalList } from '@operations-metta/ui/use-incremental-list';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { getRouteApi } from '@tanstack/react-router';
 import { RefreshCw } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useId, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { z } from 'zod';
 import {
     api,
     definePage,
@@ -20,16 +26,13 @@ import {
     orpc,
     type ApiBody,
 } from '../../platform/shell/index.ts';
+import {
+    deliveryStatusLabel,
+    deliveryStatusSchema,
+} from './satusehat-monitoring.ts';
 
 type Encounter = ApiBody<'satusehatEncounterList'>['data'][number];
-const stateLabel: Record<string, string> = {
-    queued: 'Dalam antrean',
-    processing: 'Sedang dikirim',
-    retry: 'Menunggu percobaan ulang',
-    blocked: 'Perlu diperiksa',
-    uncertain: 'Perlu rekonsiliasi',
-    sent: 'Terkirim',
-};
+const route = getRouteApi('/_app/satusehat/encounters');
 const issueLabel: Record<string, string> = {
     cancelled_before_send: 'Kunjungan dibatalkan sebelum dikirim',
     patient_missing: 'Data pasien belum ditemukan',
@@ -62,6 +65,28 @@ const issueLabel: Record<string, string> = {
     credentials_or_scope: 'Koneksi fasyankes ditolak oleh SATUSEHAT',
     rate_limited: 'SATUSEHAT membatasi jumlah permintaan',
     remote_conflict: 'Data bertentangan dengan catatan SATUSEHAT',
+    lab_mapping_required: 'Pemetaan kode atau petugas lab belum lengkap',
+    lab_result_required: 'Hasil pemeriksaan lab belum lengkap',
+    lab_specimen_required: 'Hasil lab belum terhubung ke spesimen',
+    medication_kfa_required: 'Kode KFA obat belum tersedia',
+    medication_quantity_mapping_required:
+        'Jumlah atau satuan obat belum dapat dipetakan',
+    medication_route_mapping_required: 'Rute pemberian obat belum dipetakan',
+    medication_timing_required: 'Aturan waktu pemberian obat belum lengkap',
+    medication_prescriber_required: 'Dokter yang meresepkan belum tersedia',
+    medication_dispenser_required:
+        'Petugas penyerahan obat belum terhubung ke data nakes',
+    medication_handover_time_required:
+        'Waktu penyiapan atau penyerahan obat belum lengkap',
+    medication_prescription_required:
+        'Penyerahan obat belum terhubung ke resep SATUSEHAT',
+    medication_stock_required:
+        'Pengeluaran stok untuk penyerahan obat belum tercatat',
+    medication_compound_unsupported: 'Pengiriman obat racikan belum didukung',
+    medication_substitution_unsupported:
+        'Pengiriman obat pengganti belum didukung',
+    medication_multiple_batches_unsupported:
+        'Pengiriman obat dari beberapa batch belum didukung',
 };
 const retryable = new Set(['retry', 'blocked', 'uncertain']);
 function formatDateTime(time: number, formatRegion: string): string {
@@ -89,6 +114,21 @@ function resourceLabel(key: string, t: TranslateFn): string {
     if (key.startsWith('chief-')) return t('Condition / Keluhan utama');
     if (key.startsWith('additional-')) return t('Condition / Keluhan tambahan');
     if (key === 'resume') return t('Composition / Resume medis');
+    if (key === 'MedicationRequest' || key.startsWith('prescription-'))
+        return t('MedicationRequest / Resep');
+    if (key === 'MedicationDispense' || key.startsWith('dispense-'))
+        return t('MedicationDispense / Penyerahan obat');
+    if (
+        key === 'ServiceRequest' ||
+        key.startsWith('lab-order-') ||
+        key.startsWith('lab-request-')
+    )
+        return t('ServiceRequest / Permintaan lab');
+    if (key === 'Specimen' || key.startsWith('lab-specimen-'))
+        return t('Specimen / Spesimen lab');
+    if (key.startsWith('lab-result-')) return t('Observation / Hasil lab');
+    if (key === 'DiagnosticReport' || key.startsWith('lab-report-'))
+        return t('DiagnosticReport / Laporan lab');
     if (key.startsWith('vital-')) {
         const code = /\d+-\d+$/.exec(key)?.[0];
         return (
@@ -102,7 +142,7 @@ function resourceLabel(key: string, t: TranslateFn): string {
 function jobStatus(row: Encounter, t: TranslateFn): string {
     return row.issue_code === 'cancelled_before_send'
         ? t('Dibatalkan')
-        : t(stateLabel[row.state] ?? row.state);
+        : deliveryStatusLabel(row.state, t);
 }
 
 function EncounterDetail({ id }: { id: string }): ReactNode {
@@ -239,20 +279,48 @@ function EncounterDetail({ id }: { id: string }): ReactNode {
 function SatusehatEncountersPage(): ReactNode {
     const t = useT();
     const { formatRegion } = useI18n();
-    const [search, setSearch] = useState('');
+    const { q, status } = route.useSearch();
+    const navigate = route.useNavigate();
+    const queryClient = useQueryClient();
+    const filterPanelId = useId();
+    const [filtersOpen, setFiltersOpen] = useState(Boolean(status));
+    const [canManage, setCanManage] = useState(false);
     const [retrying, setRetrying] = useState(false);
+    const [retryError, setRetryError] = useState<string | null>(null);
     const [detailId, setDetailId] = useState<string | null>(null);
-    const query = useSuspenseQuery(
-        orpc.satusehatEncounterList.queryOptions({
-            select: (response) => response.body,
-        }),
+    const loader = useCallback(
+        async ({
+            query,
+            cursor,
+            signal,
+        }: {
+            query: string;
+            cursor: string | null;
+            signal: AbortSignal;
+        }) => {
+            const { body } = await api.satusehatEncounterList(
+                {
+                    query: {
+                        ...(query ? { q: query } : {}),
+                        ...(status ? { status } : {}),
+                        ...(cursor ? { cursor } : {}),
+                    },
+                },
+                { signal },
+            );
+            if (!signal.aborted) setCanManage(body.can_manage);
+            return { items: body.data, nextCursor: body.next_cursor };
+        },
+        [status],
     );
-    const keyword = search.trim().toLowerCase();
-    const rows = query.data.data.filter((row) =>
-        row.registration_number.toLowerCase().includes(keyword),
-    );
+    const list = useIncrementalList({
+        loadItems: loader,
+        query: q ?? '',
+        getKey: (row) => row.visit_id,
+    });
 
     async function retry(row: Encounter) {
+        setRetryError(null);
         setRetrying(true);
         try {
             await api.satusehatEncounterRetry({
@@ -260,9 +328,13 @@ function SatusehatEncountersPage(): ReactNode {
                 body: {},
             });
             toast.success(t('Pengiriman masuk antrean lagi.'));
-            await query.refetch();
+            list.reload();
+            void queryClient.invalidateQueries({
+                queryKey:
+                    orpc.satusehatEncounterSummary.queryOptions().queryKey,
+            });
         } catch (error) {
-            toast.error(
+            setRetryError(
                 errorText(
                     error,
                     t('Pengiriman belum dapat dijadwalkan ulang.'),
@@ -283,58 +355,129 @@ function SatusehatEncountersPage(): ReactNode {
                         search={{
                             label: t('Cari nomor registrasi'),
                             placeholder: t('Cari NoReg…'),
-                            value: search,
-                            onValueChange: setSearch,
+                            value: q ?? '',
+                            onValueChange: (value) =>
+                                void navigate({
+                                    search: (previous) => ({
+                                        ...previous,
+                                        q: value || undefined,
+                                    }),
+                                    replace: true,
+                                }),
+                        }}
+                        filter={{
+                            open: filtersOpen,
+                            onOpenChange: setFiltersOpen,
+                            active: Boolean(status),
+                            controls: filterPanelId,
                         }}
                     >
                         <Button
                             type="button"
                             variant="outline"
-                            disabled={query.isFetching}
-                            onClick={() => void query.refetch()}
+                            disabled={list.loading}
+                            onClick={list.reload}
                         >
                             <RefreshCw aria-hidden="true" />
                             {t('Muat ulang')}
                         </Button>
                     </RecordActionBar>
                 }
+                filters={
+                    retryError && (
+                        <p
+                            role="alert"
+                            className="px-3 text-sm text-destructive"
+                        >
+                            {retryError}
+                        </p>
+                    )
+                }
+                filterPanel={
+                    filtersOpen && (
+                        <FilterPane
+                            id={filterPanelId}
+                            title={t('Filter')}
+                            onClose={() => setFiltersOpen(false)}
+                        >
+                            <div className="p-4">
+                                <FormGrid columns={1}>
+                                    <FormControl>
+                                        <Select
+                                            label={t('Status pengiriman')}
+                                            items={[
+                                                {
+                                                    value: 'all',
+                                                    label: t('Semua status'),
+                                                },
+                                                ...deliveryStatusSchema.options.map(
+                                                    (value) => ({
+                                                        value,
+                                                        label: deliveryStatusLabel(
+                                                            value,
+                                                            t,
+                                                        ),
+                                                    }),
+                                                ),
+                                            ]}
+                                            value={status ?? 'all'}
+                                            onValueChange={(value) =>
+                                                void navigate({
+                                                    search: (previous) => ({
+                                                        ...previous,
+                                                        status: deliveryStatusSchema.safeParse(
+                                                            value,
+                                                        ).data,
+                                                    }),
+                                                    replace: true,
+                                                })
+                                            }
+                                        />
+                                    </FormControl>
+                                </FormGrid>
+                            </div>
+                        </FilterPane>
+                    )
+                }
                 footer={
                     <p
                         className="p-3 text-sm text-muted-foreground"
                         aria-live="polite"
                     >
-                        {t('{shown} dari {total} pengiriman · Sandbox', {
-                            shown: rows.length,
-                            total: query.data.data.length,
+                        {t('{count} pengiriman dimuat di Sandbox', {
+                            count: list.items.length.toLocaleString(
+                                formatRegion,
+                            ),
                         })}
                     </p>
                 }
             >
                 <DataTable
-                    data={rows}
+                    data={list.items}
+                    incremental={list}
                     getRowKey={(row) => row.visit_id}
                     getRowLabel={(row) => row.registration_number}
                     showRowNumbers
                     actionsPlacement="inline"
                     getRowActions={(row) => [
                         { id: 'detail', label: t('Lihat rincian') },
-                        ...(query.data.can_manage &&
-                        !retrying &&
-                        retryable.has(row.state)
+                        ...(canManage && !retrying && retryable.has(row.state)
                             ? [{ id: 'retry', label: t('Coba lagi') }]
                             : []),
                     ]}
                     onRowClick={(row) => setDetailId(row.visit_id)}
                     onRowAction={(action, row) => {
                         if (action === 'detail') setDetailId(row.visit_id);
-                        else if (query.data.can_manage) void retry(row);
+                        else if (canManage) void retry(row);
                     }}
                     emptyMessage={
-                        keyword
+                        q?.trim()
                             ? t(
                                   'Tidak ada pengiriman yang cocok dengan NoReg ini.',
                               )
-                            : t('Belum ada pengiriman Encounter.')
+                            : status
+                              ? t('Tidak ada pengiriman dengan status ini.')
+                              : t('Belum ada pengiriman Encounter.')
                     }
                     columns={[
                         {
@@ -444,5 +587,9 @@ export const page = definePage({
     path: '/satusehat/encounters',
     title: 'Pengiriman Encounter',
     layout: 'app',
+    validateSearch: z.object({
+        q: z.string().max(200).optional().catch(undefined),
+        status: deliveryStatusSchema.optional().catch(undefined),
+    }),
     component: SatusehatEncountersPage,
 });

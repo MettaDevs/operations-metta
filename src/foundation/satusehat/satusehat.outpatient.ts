@@ -30,6 +30,8 @@ export function outpatientCodeKey(kind: string, value: string) {
 }
 
 type Coding = { system: string; code: string; display?: string };
+type Identifier = { system: string; value: string };
+type SubjectReference = { reference: string };
 const coding = (system: string, code: string, display?: string): Coding => ({
     system,
     code,
@@ -40,12 +42,23 @@ const reference = (type: string, id: string) => ({
     reference: type + '/' + id,
 });
 
-type ClinicalPayload = {
-    resourceType: ClinicalResourceType;
-    subject: { reference: string };
-    encounter: { reference: string };
-};
-type ClinicalContext = {
+type ClinicalPayload = { subject: SubjectReference } & (
+    | { resourceType: 'Specimen'; encounter?: never; context?: never }
+    | {
+          resourceType: 'MedicationDispense';
+          encounter?: never;
+          context: SubjectReference;
+      }
+    | {
+          resourceType: Exclude<
+              ClinicalResourceType,
+              'Specimen' | 'MedicationDispense'
+          >;
+          encounter: SubjectReference;
+          context?: never;
+      }
+);
+export type ClinicalContext = {
     db: Database;
     scope: Scope;
     visit: VisitSource;
@@ -56,13 +69,19 @@ type ClinicalContext = {
     practitioner: (id: string) => Promise<string>;
 };
 
-async function deliver(
+export async function deliver(
     context: ClinicalContext,
     resourceKey: string,
     facts: ClinicalPayload & Record<string, unknown>,
+    identifiers?: readonly [Identifier, ...Identifier[]],
 ) {
     try {
-        return await writeClinicalResource(context, resourceKey, facts);
+        return await writeClinicalResource(
+            context,
+            resourceKey,
+            facts,
+            identifiers,
+        );
     } catch (error) {
         if (error instanceof SatusehatFailure) error.resourceKey = resourceKey;
         throw error;
@@ -73,6 +92,7 @@ async function writeClinicalResource(
     context: ClinicalContext,
     resourceKey: string,
     facts: ClinicalPayload & Record<string, unknown>,
+    identifiers?: readonly [Identifier, ...Identifier[]],
 ) {
     const {
         db,
@@ -85,13 +105,14 @@ async function writeClinicalResource(
     } = context;
     const type = facts.resourceType;
     const storageKey = [...scopeArgs(scope), visit.id, resourceKey];
-    const identifier = {
+    const identifier = identifiers?.[0] ?? {
         system: `http://sys-ids.kemkes.go.id/${type.toLowerCase()}/${organizationId}`,
         value: `${visit.number}:${resourceKey}`,
     };
     const payload = {
         ...facts,
-        identifier: type === 'Composition' ? identifier : [identifier],
+        identifier:
+            type === 'Composition' ? identifier : (identifiers ?? [identifier]),
     };
     const hash = createHash('sha256')
         .update(JSON.stringify(payload))
@@ -111,7 +132,11 @@ async function writeClinicalResource(
 
     const matches = (resource: FhirResource) =>
         resource.subject?.reference === facts.subject.reference &&
-        resource.encounter?.reference === facts.encounter.reference &&
+        (type === 'Specimen' ||
+            (type === 'MedicationDispense'
+                ? resource.context?.reference === facts.context?.reference
+                : resource.encounter?.reference ===
+                  facts.encounter?.reference)) &&
         resource.identifier?.some(
             (item) =>
                 item.system === identifier.system &&
@@ -120,7 +145,11 @@ async function writeClinicalResource(
     if (existing?.create_pending) {
         const found = await client.search(type, {
             subject: patientIhs,
-            encounter: encounterId,
+            ...(type === 'Specimen'
+                ? {}
+                : type === 'MedicationDispense'
+                  ? { context: encounterId }
+                  : { encounter: encounterId }),
         });
         const [match, duplicate] = found.resources.filter(matches);
         if (found.incomplete || !match || duplicate)
@@ -350,7 +379,7 @@ export async function outpatientFacts(
         if (vital.consciousness?.trim())
             values.push({
                 code: '67775-7',
-                display: 'Level of consciousness',
+                display: 'Level of responsiveness',
                 result: {
                     valueCodeableConcept: concept(
                         mapped('consciousness', vital.consciousness),
@@ -376,8 +405,8 @@ export async function outpatientFacts(
                         concept(
                             coding(
                                 hl7 + 'observation-category',
-                                'vital-signs',
-                                'Vital Signs',
+                                code === '67775-7' ? 'exam' : 'vital-signs',
+                                code === '67775-7' ? 'Exam' : 'Vital Signs',
                             ),
                         ),
                     ],

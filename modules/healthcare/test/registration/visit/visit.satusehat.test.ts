@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { processSatusehatEncounter } from '../../../../../src/foundation/satusehat/index.ts';
+import { SatusehatFailure } from '../../../../../src/foundation/satusehat/satusehat.client.ts';
 import { Database } from '../../../../../src/platform/database/index.ts';
 import { operationsTestApp } from '../../../../../test/support/operations-app.ts';
 import {
@@ -56,6 +57,8 @@ describe.skipIf(!process.env.DB_HOST)(
             const originalFetch = globalThis.fetch;
             let creates = 0;
             let updates = 0;
+            let sandboxRequests = 0;
+            let networkOffline = false;
             let revealEncounter = false;
             let encounter: Record<string, unknown> | undefined;
             const clinical: Record<string, unknown>[] = [];
@@ -117,6 +120,9 @@ describe.skipIf(!process.env.DB_HOST)(
                     );
                     if (url.hostname !== 'api-satusehat-stg.dto.kemkes.go.id')
                         return originalFetch(input, init);
+                    sandboxRequests++;
+                    if (networkOffline)
+                        throw new Error('Sandbox tidak terjangkau');
                     const { pathname } = url;
                     if (pathname.endsWith('/accesstoken')) {
                         expect(url.searchParams.get('grant_type')).toBe(
@@ -287,12 +293,15 @@ describe.skipIf(!process.env.DB_HOST)(
 
             const reserved = await pool.reserve();
             const db = new Database(reserved, undefined, Bun.randomUUIDv7());
-            const work = () =>
+            const work = (
+                deliveries?: Parameters<typeof processSatusehatEncounter>[4],
+            ) =>
                 processSatusehatEncounter(
                     db,
                     Buffer.alloc(32, 7),
                     readSatusehatVisit,
                     readSatusehatIdentity,
+                    deliveries,
                 );
             try {
                 expect((await browser().get(api + '/settings')).status).toBe(
@@ -398,6 +407,8 @@ describe.skipIf(!process.env.DB_HOST)(
                 const [patientType] = types;
                 if (!patientType)
                     throw new Error('Tipe pasien umum fixture belum dibuat.');
+                networkOffline = true;
+                const requestsBeforeRegistration = sandboxRequests;
                 const registered = await json<{
                     data: { id: string; destinations: [{ id: string }] };
                 }>(
@@ -429,6 +440,19 @@ describe.skipIf(!process.env.DB_HOST)(
                 const queued = await status();
                 expect(queued.state).toBe('queued');
                 expect(creates).toBe(0);
+                expect(sandboxRequests).toBe(requestsBeforeRegistration);
+                expect(await work()).toBe(true);
+                expect(await status()).toMatchObject({
+                    state: 'retry',
+                    remote_id: null,
+                    issue_code: 'service_unavailable',
+                });
+                expect(creates).toBe(0);
+                const retryDue = () =>
+                    pool`update satusehat_encounters set run_at = now()
+                        where tenant_id = ${clinic.tenantId} and visit_id = ${visit.visitId}`;
+                networkOffline = false;
+                await retryDue();
                 expect(await work()).toBe(true);
                 expect(await status()).toMatchObject({
                     state: 'uncertain',
@@ -459,7 +483,7 @@ describe.skipIf(!process.env.DB_HOST)(
                     ],
                 });
 
-                await json(await clinic.admin.post(path + '/retry'), 202);
+                await retryDue();
                 await work();
                 expect(await status()).toMatchObject({
                     state: 'uncertain',
@@ -467,7 +491,11 @@ describe.skipIf(!process.env.DB_HOST)(
                 });
                 expect(creates).toBe(1);
                 revealEncounter = true;
+                networkOffline = true;
+                const requestsBeforeExam = sandboxRequests;
                 await json(await clinic.start(visit.destinationId), 200);
+                expect(sandboxRequests).toBe(requestsBeforeExam);
+                networkOffline = false;
                 await work();
                 expect(await status()).toMatchObject({
                     state: 'sent',
@@ -613,6 +641,32 @@ describe.skipIf(!process.env.DB_HOST)(
                     clinical.filter((row) => row.resourceType === 'Condition'),
                 ).toHaveLength(1);
                 expect(await work()).toBe(false);
+
+                await pool`update satusehat_encounters set state = 'queued', run_at = now()
+                    where tenant_id = ${clinic.tenantId} and visit_id = ${visit.visitId}`;
+                await work([
+                    async () => {
+                        throw new SatusehatFailure('medication_kfa_required');
+                    },
+                    async () => {
+                        throw new SatusehatFailure(
+                            'clinical_reconciliation_required',
+                            undefined,
+                            undefined,
+                            undefined,
+                            undefined,
+                            true,
+                        );
+                    },
+                ]);
+                expect(await status()).toMatchObject({
+                    state: 'uncertain',
+                    issue_code: 'clinical_reconciliation_required',
+                });
+                await retryDue();
+                expect(await work()).toBe(true);
+                expect(await status()).toMatchObject({ state: 'sent' });
+                expect(creates).toBe(1);
 
                 const session = await json<{ data: { id: string } }>(
                     await clinic.admin.post(

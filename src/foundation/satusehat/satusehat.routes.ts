@@ -5,8 +5,11 @@ import {
     abort,
     base,
     coded,
+    incrementalList,
+    listParametersSchema,
     ok,
     typedBody,
+    typedQuery,
     validation,
     type Context,
 } from '../../platform/http/index.ts';
@@ -15,6 +18,10 @@ import {
     SatusehatFailure,
     type IdentityType,
 } from './satusehat.client.ts';
+import {
+    deliveryStates,
+    deliveryStatusSchema,
+} from './satusehat-monitoring.ts';
 import { checkIdentity } from './satusehat.identity.ts';
 import {
     outpatientCodeInput,
@@ -92,13 +99,16 @@ const diagnosisInput = z.object({
     diagnosis_id: z.uuid(),
     condition_id: fhirId,
 });
+const encounterListInput = listParametersSchema.extend({
+    status: deliveryStatusSchema.optional(),
+});
 const jobOutput = z.object({
     visit_id: z.uuid(),
     facility_id: z.uuid().nullable(),
     registration_number: z.string(),
     org_unit_id: z.uuid().nullable(),
     correlation_id: z.string(),
-    state: z.string(),
+    state: z.enum(deliveryStates),
     attempts: z.number().int(),
     revision: z.number().int(),
     applied_revision: z.number().int(),
@@ -111,9 +121,18 @@ const jobOutput = z.object({
     updated_at: z.string(),
     run_at: z.string(),
 });
+const jobStateSql =
+    "case when lease_until > now() then 'processing' else state end";
 const jobColumns = `visit_id, facility_id, registration_number, org_unit_id, correlation_id, attempts, revision, applied_revision,
-  case when lease_until > now() then 'processing' else state end as state, remote_id, issue_code,
+  ${jobStateSql} as state, remote_id, issue_code,
   issue_field, issue_resource_key, issue_rule, http_status, updated_at, run_at`;
+function scopedEncounters(workspace: Workspace) {
+    const { clause, bindings } = workspace.filter('j', 1);
+    return {
+        from: `from satusehat_encounters j where ${clause.replaceAll('j.responsible_org_unit_id', 'j.org_unit_id')}`,
+        bindings,
+    };
+}
 const record = z.object({ params: z.object({ id: z.uuid() }) });
 const route = (method: 'GET' | 'PUT' | 'POST', suffix: string) =>
     base.route({
@@ -588,23 +607,67 @@ export function satusehatRoutes(sources: Sources) {
                 );
                 return ok({ data });
             }),
-        satusehatEncounterList: route('GET', '/encounters').handler(
-            async ({ context }) => {
+        satusehatEncounterList: route('GET', '/encounters')
+            .input(typedQuery<z.input<typeof encounterListInput>>())
+            .handler(async ({ context }) => {
                 const { db, scope, workspace, canManage } =
                     await clinicalAccess(context, 'read');
-                const filter = workspace.filter('j', 1);
-                const rows = await db.rows(
-                    jobOutput,
-                    `select ${jobColumns} from satusehat_encounters j
-                where ${filter.clause.replaceAll('j.responsible_org_unit_id', 'j.org_unit_id')} order by updated_at desc, visit_id limit 100`,
-                    filter.bindings,
+                const parameters = new URL(context.request.url).searchParams;
+                const status = parse(
+                    deliveryStatusSchema.optional(),
+                    parameters.get('status') ?? undefined,
                 );
+                const { from, bindings } = scopedEncounters(workspace);
+                let filter = '';
+                if (status === 'pending')
+                    filter = ` and (${jobStateSql}) <> 'sent'`;
+                else if (status)
+                    filter = ` and (${jobStateSql}) = $${bindings.push(status)}`;
+                const batch = await incrementalList(db, {
+                    query: `select visit_id as id, ${jobColumns} ${from}${filter}`,
+                    bindings,
+                    parameters,
+                    columns: { updated_at: 'updated_at' },
+                    searchColumns: ['registration_number'],
+                    prefixColumns: ['registration_number'],
+                    numericColumns: [],
+                    defaultSort: 'updated_at',
+                    defaultDirection: 'desc',
+                });
                 return ok({
-                    data: rows,
+                    data: batch.data.map((row) => jobOutput.parse(row)),
+                    next_cursor: batch.next_cursor,
                     environment: 'sandbox' as const,
                     legal_entity_id: scope.legalEntityId,
                     can_manage: canManage,
                 });
+            }),
+        satusehatEncounterSummary: route('GET', '/encounter-summary').handler(
+            async ({ context }) => {
+                const { db, workspace } = await clinicalAccess(context, 'read');
+                const { from, bindings } = scopedEncounters(workspace);
+                const rows = await db.rows(
+                    z.object({
+                        state: z.enum(deliveryStates),
+                        count: z.number().int(),
+                    }),
+                    `select ${jobStateSql} as state, count(*)::int as count ${from} group by 1`,
+                    bindings,
+                );
+                const data = {
+                    pending: 0,
+                    queued: 0,
+                    processing: 0,
+                    retry: 0,
+                    blocked: 0,
+                    uncertain: 0,
+                    sent: 0,
+                };
+                for (const { state, count } of rows) {
+                    data[state] = count;
+                    if (state !== 'sent') data.pending += count;
+                }
+                return ok({ data });
             },
         ),
         satusehatEncounterStatus: route('GET', '/encounters/{id}')

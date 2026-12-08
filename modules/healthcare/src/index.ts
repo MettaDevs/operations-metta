@@ -11,6 +11,8 @@ export {
     readSatusehatVisit,
     satusehatHealthcareWorkspace,
 } from './registration/visit/visit.satusehat.ts';
+export { readSatusehatPrescriptions } from './examination/medical-record/prescription.satusehat.ts';
+export { readSatusehatLab } from './laboratory/order/lab-order.satusehat.ts';
 import { clusterRoutes } from './clinical/cluster/cluster.routes.ts';
 import { diagnosisReferenceRoutes } from './clinical/diagnosis-reference/diagnosis-reference.routes.ts';
 import { drugRoutes } from './clinical/drug/drug.routes.ts';

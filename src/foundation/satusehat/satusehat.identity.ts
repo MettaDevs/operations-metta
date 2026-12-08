@@ -68,8 +68,14 @@ export async function checkIdentity(
          and facility_id = $3 and resource_type = $4 and local_id = $5`,
         params,
     );
-    if (options.useStored && verified?.source_hash === sourceHash)
+    if (options.useStored && verified?.source_hash === sourceHash) {
+        if (
+            type === 'Patient' &&
+            (await linkedToAnotherPatient(db, scope, verified.ihs, source.id))
+        )
+            return { status: 'needs_verification' as const };
         return { status: 'verified' as const, ihs: verified.ihs };
+    }
     const nik = source.nik;
     const validNik =
         nik &&
@@ -154,6 +160,46 @@ function identityHash(
 }
 
 export async function storeVerifiedIdentity(
+    db: Database,
+    scope: Scope,
+    key: Uint8Array,
+    type: IdentityType,
+    source: IdentitySource,
+    ihs: string,
+) {
+    if (type === 'Practitioner')
+        return upsertVerifiedIdentity(db, scope, key, type, source, ihs);
+    const save = async () => {
+        await db.execute(
+            'select pg_advisory_xact_lock(hashtextextended($1, 0))',
+            ['satusehat-patient:' + [...facilityArgs(scope), ihs].join(':')],
+        );
+        if (await linkedToAnotherPatient(db, scope, ihs, source.id))
+            return {
+                status: 'needs_verification' as const,
+                reason: 'already_linked' as const,
+            };
+        return upsertVerifiedIdentity(db, scope, key, type, source, ihs);
+    };
+    return db.inTransaction ? save() : db.transaction(save);
+}
+
+async function linkedToAnotherPatient(
+    db: Database,
+    scope: Scope,
+    ihs: string,
+    localId: string,
+) {
+    return db.one(
+        z.object({ found: z.boolean() }),
+        `select true as found from satusehat_identities
+         where tenant_id = $1 and legal_entity_id = $2 and facility_id = $3
+           and resource_type = 'Patient' and ihs = $4 and local_id <> $5 limit 1`,
+        [...facilityArgs(scope), ihs, localId],
+    );
+}
+
+async function upsertVerifiedIdentity(
     db: Database,
     scope: Scope,
     key: Uint8Array,

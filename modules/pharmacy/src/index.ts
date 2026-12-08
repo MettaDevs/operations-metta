@@ -9,6 +9,7 @@ import {
 } from './dispensing/prescription/prescription.events.ts';
 import { dispensingReturnRoutes } from './dispensing/dispensing-return/dispensing-return.routes.ts';
 import { dispensingRoutes } from './dispensing/dispensing/dispensing.routes.ts';
+export { readSatusehatDispenses } from './dispensing/dispensing/dispensing.satusehat.ts';
 import { prescriptionRoutes } from './dispensing/prescription/prescription.routes.ts';
 import {
     waitingPrescriptionHolds,
