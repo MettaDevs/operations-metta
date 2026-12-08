@@ -50,6 +50,9 @@
     "modules/pharmacy": {
       "name": "@operations-metta/pharmacy",
     },
+    "modules/procurement": {
+      "name": "@operations-metta/procurement",
+    },
     "packages/ui": {
       "name": "@operations-metta/ui",
       "dependencies": {
@@ -147,6 +150,8 @@
     "@operations-metta/healthcare": ["@operations-metta/healthcare@workspace:modules/healthcare"],
 
     "@operations-metta/pharmacy": ["@operations-metta/pharmacy@workspace:modules/pharmacy"],
+
+    "@operations-metta/procurement": ["@operations-metta/procurement@workspace:modules/procurement"],
 
     "@operations-metta/ui": ["@operations-metta/ui@workspace:packages/ui"],
 

@@ -52,6 +52,9 @@ import { page as modulesPharmacySrcDrugDrugClassDrugClassesPage } from '../modul
 import { page as modulesPharmacySrcDrugDrugPriceDrugPricesPage } from '../modules/pharmacy/src/drug/drug-price/drug-prices.page.tsx';
 import { page as modulesPharmacySrcDrugDrugDrugsPage } from '../modules/pharmacy/src/drug/drug/drugs.page.tsx';
 import { page as modulesPharmacySrcDrugGradingGroupGradingGroupsPage } from '../modules/pharmacy/src/drug/grading-group/grading-groups.page.tsx';
+import { page as modulesProcurementSrcDashboardDashboardPage } from '../modules/procurement/src/dashboard/dashboard.page.tsx';
+import { page as modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesPage } from '../modules/procurement/src/sourcing/procurement-category/procurement-categories.page.tsx';
+import { page as modulesProcurementSrcVendorVendorTypeVendorTypesPage } from '../modules/procurement/src/vendor/vendor-type/vendor-types.page.tsx';
 import { page as foundationBankBankAccountBankAccountsPage } from './foundation/bank/bank-account/bank-accounts.page.tsx';
 import { page as foundationBillingClerkClerkPage } from './foundation/billing/clerk/clerk.page.tsx';
 import { page as foundationBillingClerkClerksPage } from './foundation/billing/clerk/clerks.page.tsx';
@@ -839,6 +842,45 @@ const modulesPharmacySrcDrugGradingGroupGradingGroupsRoute = createRoute({
         title: modulesPharmacySrcDrugGradingGroupGradingGroupsPage.title,
         usageCategory:
             modulesPharmacySrcDrugGradingGroupGradingGroupsPage.usageCategory,
+    },
+});
+
+const modulesProcurementSrcDashboardDashboardRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: modulesProcurementSrcDashboardDashboardPage.path,
+    component: modulesProcurementSrcDashboardDashboardPage.component,
+    staticData: {
+        title: modulesProcurementSrcDashboardDashboardPage.title,
+        usageCategory:
+            modulesProcurementSrcDashboardDashboardPage.usageCategory,
+    },
+});
+
+const modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesRoute =
+    createRoute({
+        getParentRoute: () => appLayoutRoute,
+        path: modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesPage.path,
+        component:
+            modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesPage.component,
+        validateSearch:
+            modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesPage.validateSearch,
+        staticData: {
+            title: modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesPage.title,
+            usageCategory:
+                modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesPage.usageCategory,
+        },
+    });
+
+const modulesProcurementSrcVendorVendorTypeVendorTypesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: modulesProcurementSrcVendorVendorTypeVendorTypesPage.path,
+    component: modulesProcurementSrcVendorVendorTypeVendorTypesPage.component,
+    validateSearch:
+        modulesProcurementSrcVendorVendorTypeVendorTypesPage.validateSearch,
+    staticData: {
+        title: modulesProcurementSrcVendorVendorTypeVendorTypesPage.title,
+        usageCategory:
+            modulesProcurementSrcVendorVendorTypeVendorTypesPage.usageCategory,
     },
 });
 
@@ -1660,6 +1702,9 @@ const routeTree = rootRoute.addChildren([
         modulesPharmacySrcDrugDrugPriceDrugPricesRoute,
         modulesPharmacySrcDrugDrugDrugsRoute,
         modulesPharmacySrcDrugGradingGroupGradingGroupsRoute,
+        modulesProcurementSrcDashboardDashboardRoute,
+        modulesProcurementSrcSourcingProcurementCategoryProcurementCategoriesRoute,
+        modulesProcurementSrcVendorVendorTypeVendorTypesRoute,
         foundationBankBankAccountBankAccountsRoute,
         foundationBillingClerkClerkRoute,
         foundationBillingClerkClerksRoute,

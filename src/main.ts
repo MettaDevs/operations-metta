@@ -14,6 +14,8 @@ import {
     pharmacyRoutes,
     registerPharmacyEventHandlers,
 } from '../modules/pharmacy/src/index.ts';
+import { procurementEnCatalog } from '../modules/procurement/src/locale/en.ts';
+import { procurementRoutes } from '../modules/procurement/src/index.ts';
 import type { workspaceSelectionSchema } from './platform/access/index.ts';
 import {
     accessRoutes,
@@ -31,6 +33,7 @@ import {
     Database,
     sqlErrorCode,
 } from './platform/database/index.ts';
+import { registerLocaleCatalog } from './platform/i18n/index.ts';
 import { RealtimeHub } from './platform/realtime/index.ts';
 import { createUrlTokenCodec } from './platform/url-token/index.ts';
 import {
@@ -115,6 +118,9 @@ registerHealthcareEventHandlers();
 registerBillingEventHandlers();
 
 // Satu klien Valkey per proses Bun; ia tidak menyimpan apa pun milik request.
+// Katalog Inggris tiap module, dipakai saat menerjemahkan menu shell dan pesan server.
+registerLocaleCatalog(procurementEnCatalog);
+
 function valkeySessions(config: Config): ValkeySessions | null {
     switch (config.SESSION_BACKEND) {
         case 'database':
@@ -221,6 +227,7 @@ export const router = {
     ...assetManagementRoutes(),
     ...healthcareRoutes(),
     ...pharmacyRoutes(),
+    ...procurementRoutes(),
     ...reportingRoutes(reports),
 };
 export type Router = typeof router;
