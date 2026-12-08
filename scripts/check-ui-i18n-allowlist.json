@@ -28,7 +28,6 @@
     "modules/healthcare/src/coverage/coverage-logo-field.tsx",
     "modules/healthcare/src/coverage/guarantor/guarantors.page.tsx",
     "modules/healthcare/src/coverage/patient-type/patient-types.page.tsx",
-    "modules/healthcare/src/examination/cppt/cppt-panel.tsx",
     "modules/healthcare/src/examination/discharge/discharge-panel.tsx",
     "modules/healthcare/src/examination/medical-record/allergy-panels.tsx",
     "modules/healthcare/src/examination/medical-record/diagnosis-panels.tsx",

@@ -9,7 +9,7 @@ import {
 import { Outlet } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { coreLocaleCatalogs } from '../i18n/index.ts';
+import { allLocaleCatalogs } from '../i18n/index.ts';
 import { useDocumentTitle } from './use-document-title.ts';
 
 function readGuestLanguage(): Language {
@@ -60,7 +60,7 @@ export function AuthLayout(): ReactNode {
         <I18nProvider
             language={language}
             formatRegion={language === 'en' ? 'en-US' : 'id-ID'}
-            catalogs={coreLocaleCatalogs}
+            catalogs={allLocaleCatalogs()}
         >
             <AuthTitle />
             <main className="flex min-h-svh items-center justify-center bg-background px-4 py-8 sm:px-6">

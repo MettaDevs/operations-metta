@@ -1,14 +1,32 @@
+import { OpenAPIHandler } from '@orpc/openapi/fetch';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import PizZip from 'pizzip';
 import {
     Database,
     type JsonObject,
 } from '../../../../../src/platform/database/index.ts';
 import { publishEvent } from '../../../../../src/platform/events/index.ts';
 import {
+    HttpFailure,
+    type Context,
+} from '../../../../../src/platform/http/index.ts';
+import { Session } from '../../../../../src/platform/identity/index.ts';
+import { RealtimeHub } from '../../../../../src/platform/realtime/index.ts';
+import {
+    reportCatalog,
+    reportingRoutes,
+} from '../../../../../src/platform/reporting/index.ts';
+import { createUrlTokenCodec } from '../../../../../src/platform/url-token/index.ts';
+import {
     eventContract,
     outboxEnvelopes,
 } from '../../../../../test/support/event-contracts.ts';
-import { operationsTestApp } from '../../../../../test/support/operations-app.ts';
+import {
+    operationsTestApp,
+    type Browser,
+} from '../../../../../test/support/operations-app.ts';
+import { cpptHistoryReport } from '../../../src/examination/cppt/cppt-history.report.ts';
+import { cpptEntryReport } from '../../../src/examination/cppt/cppt.report.ts';
 import {
     api,
     createClinic,
@@ -32,7 +50,7 @@ type HistoryRow = {
 // dilewati bila DB_HOST kosong.
 describe.skipIf(!process.env.DB_HOST)('examination CPPT', () => {
     if (!process.env.DB_HOST) return;
-    const { pool, browser, close } = operationsTestApp();
+    const { config, pool, browser, close } = operationsTestApp();
     afterAll(close);
 
     let clinic: Clinic;
@@ -623,5 +641,336 @@ describe.skipIf(!process.env.DB_HOST)('examination CPPT', () => {
             (sent[0]?.data.patient as { medical_record_number: string })
                 .medical_record_number,
         );
+    });
+
+    test('visit-history defaults to per_page 4 when omitted', async () => {
+        const createdIds: string[] = [];
+        for (let i = 0; i < 4; i++) {
+            const v = await clinic.visit();
+            await json(await clinic.start(v.destinationId), 200);
+            await json(await clinic.save(v.destinationId, {}), 200);
+            createdIds.push(v.destinationId);
+        }
+        const defaultHistory = await json<{
+            data: HistoryRow[];
+            next_cursor: string | null;
+        }>(
+            await clinic.admin.get(
+                `${api}/examination/destinations/${current}/visit-history`,
+            ),
+            200,
+        );
+        expect(defaultHistory.data).toHaveLength(4);
+        expect(defaultHistory.next_cursor).not.toBeNull();
+    });
+
+    test('cppt/entries combines SIMPUS examinations and external RME history, supports search, pagination, rm_ token, and visibility', async () => {
+        const externalId1 = Bun.randomUUIDv7();
+        const externalId2 = Bun.randomUUIDv7();
+        await pool.unsafe(
+            `insert into sim_tr_cppt_riwayat_eksternal
+             (id, tenant_id, pasien_id, sumber, referensi_eksternal, unit_nama, no_registrasi, tanggal_waktu,
+              ppa_nama, dokter_nama, keluhan_utama, kesadaran, sistole, diastole, suhu, skala_nyeri,
+              asesmen, terapi_obat, terapi_non_obat, created_at, updated_at)
+             values
+             ($1, $2, $3, 'RME LAMA', 'RME-001', 'Poli Penyakit Dalam', 'REG-LAMA-001', '2025-05-01 09:30:00',
+              'Ns. RME Lama', 'dr. RME Lama', 'Nyeri ulu hati kronis', 'COMPOS MENTIS', 130, 85, 36.8, 3,
+              'Gastritis kronis (K29.5)', 'Omeprazole 20 mg', 'Diet lunak', now(), now()),
+             ($4, $2, $3, 'RME LAMA', 'RME-002', 'Poli Umum', 'REG-LAMA-002', '2025-02-10 08:00:00',
+              'Ns. Arsip', 'dr. Arsip', 'Kontrol rutin', 'COMPOS MENTIS', 120, 80, 36.5, 0,
+              'Sehat', null, 'Edukasi olahraga', now(), now())`,
+            [externalId1, clinic.tenantId, clinic.patientId, externalId2],
+        );
+
+        const detail = await json<{ data: { url_token: string } }>(
+            await clinic.admin.get(
+                `${api}/examination/destinations/${current}`,
+            ),
+            200,
+        );
+        const token = detail.data.url_token;
+
+        const entriesRes = await json<{
+            data: {
+                id: string;
+                source: string;
+                source_kind: 'simpus' | 'external';
+                unit_name: string;
+                registration_number: string;
+                examination_number: string | null;
+                date_time: string;
+                ppa_name: string | null;
+                doctor_name: string | null;
+                subjective: { chief_complaint: string | null };
+                objective: {
+                    consciousness: string | null;
+                    systolic: number | null;
+                    pain_scale: number | null;
+                };
+                assessment: {
+                    text: string | null;
+                    diagnoses: { icd10_code: string }[];
+                };
+                plan: {
+                    drug_therapy: string | null;
+                    non_drug_therapy: string | null;
+                };
+            }[];
+            total: number;
+            page: number;
+            per_page: number;
+            total_pages: number;
+        }>(
+            await clinic.admin.get(
+                `${api}/examination/destinations/${token}/cppt/entries`,
+            ),
+            200,
+        );
+
+        expect(entriesRes.page).toBe(1);
+        expect(entriesRes.per_page).toBe(15);
+        expect(
+            entriesRes.data.some((row) => row.source_kind === 'simpus'),
+        ).toBeTrue();
+        expect(
+            entriesRes.data.some(
+                (row) =>
+                    row.id === externalId1 &&
+                    row.source === 'RME LAMA' &&
+                    row.source_kind === 'external' &&
+                    row.unit_name === 'Poli Penyakit Dalam' &&
+                    row.subjective.chief_complaint ===
+                        'Nyeri ulu hati kronis' &&
+                    row.objective.systolic === 130 &&
+                    row.assessment.text === 'Gastritis kronis (K29.5)' &&
+                    row.plan.drug_therapy === 'Omeprazole 20 mg',
+            ),
+        ).toBeTrue();
+
+        const simpusIdx = entriesRes.data.findIndex(
+            (row) => row.source_kind === 'simpus',
+        );
+        const externalIdx1 = entriesRes.data.findIndex(
+            (row) => row.id === externalId1,
+        );
+        const externalIdx2 = entriesRes.data.findIndex(
+            (row) => row.id === externalId2,
+        );
+        expect(simpusIdx).toBeGreaterThanOrEqual(0);
+        expect(externalIdx1).toBeGreaterThan(simpusIdx);
+        expect(externalIdx2).toBeGreaterThan(externalIdx1);
+
+        const filteredExternal = await json<{
+            data: { id: string; source: string }[];
+            total: number;
+        }>(
+            await clinic.admin.get(
+                `${api}/examination/destinations/${current}/cppt/entries?q=Gastritis`,
+            ),
+            200,
+        );
+        expect(filteredExternal.total).toBe(1);
+        expect(filteredExternal.data[0]?.id).toBe(externalId1);
+
+        const filteredSimpus = await json<{
+            data: { destination_id: string | null; source: string }[];
+            total: number;
+        }>(
+            await clinic.admin.get(
+                `${api}/examination/destinations/${current}/cppt/entries?q=Demam+tiga+hari`,
+            ),
+            200,
+        );
+        expect(filteredSimpus.total).toBe(1);
+        expect(filteredSimpus.data[0]).toMatchObject({
+            destination_id: current,
+            source: 'SIMPUS',
+        });
+
+        const clamped = await json<{ per_page: number }>(
+            await clinic.admin.get(
+                `${api}/examination/destinations/${current}/cppt/entries?per_page=99`,
+            ),
+            200,
+        );
+        expect(clamped.per_page).toBe(50);
+
+        const onlyMain = await login(
+            pool,
+            browser,
+            clinic.tenantId,
+            ['healthcare.examination.inquire'],
+            { legalEntityId: clinic.legalEntityId, unitId: clinic.unit },
+        );
+        const visibleOnlyMain = await json<{
+            data: { destination_id: string | null }[];
+        }>(
+            await onlyMain.get(
+                `${api}/examination/destinations/${current}/cppt/entries?per_page=50`,
+            ),
+            200,
+        );
+        expect(
+            visibleOnlyMain.data.some(
+                (row) => row.destination_id === elsewhere,
+            ),
+        ).toBeFalse();
+        expect(
+            (
+                await onlyMain.get(
+                    `${api}/examination/destinations/rm_invalid/cppt/entries`,
+                )
+            ).status,
+        ).toBe(404);
+    });
+
+    test('cppt-entry and cppt-history reports pass reportCatalog validation and render docx cleanly with permission and tenant checks', async () => {
+        const localCatalog = reportCatalog([
+            cpptEntryReport,
+            cpptHistoryReport,
+        ]);
+        const handler = new OpenAPIHandler(reportingRoutes(localCatalog), {
+            customErrorResponseBodyEncoder: (error): unknown =>
+                error.data ?? { message: error.message },
+        });
+        const callReport = async (
+            sessionBrowser: Browser,
+            path: string,
+        ): Promise<Response> => {
+            const cookieHeader = [...sessionBrowser.cookies]
+                .map(([name, value]) => `${name}=${value}`)
+                .join('; ');
+            const request = new Request(`http://localhost${path}`, {
+                method: 'GET',
+                headers: {
+                    accept: 'application/json',
+                    ...(cookieHeader ? { cookie: cookieHeader } : {}),
+                },
+            });
+            const connection = await pool.reserve();
+            const db = new Database(connection, undefined, Bun.randomUUIDv7());
+            let released = false;
+            const releaseDb = async () => {
+                if (released) return;
+                released = true;
+                try {
+                    await db.actor(null);
+                } finally {
+                    connection.release();
+                }
+            };
+            try {
+                const session = await Session.open(
+                    db,
+                    config,
+                    request,
+                    '127.0.0.1',
+                    null,
+                    null,
+                );
+                const context: Context = {
+                    db,
+                    referenceDb: db,
+                    session,
+                    sso: null,
+                    renderer: config.renderer,
+                    releaseDb,
+                    urlToken: createUrlTokenCodec(config.key),
+                    realtime: new RealtimeHub(pool),
+                    request,
+                    errorHeaders: {},
+                };
+                const result = await handler.handle(request, { context });
+                await session.save();
+                return (
+                    result.response ??
+                    Response.json({ message: 'Not Found' }, { status: 404 })
+                );
+            } catch (error) {
+                if (error instanceof HttpFailure) {
+                    return Response.json(error.body, {
+                        status: error.status,
+                        headers: error.headers,
+                    });
+                }
+                throw error;
+            } finally {
+                await releaseDb();
+            }
+        };
+        const documentText = (docx: Uint8Array): string => {
+            const xml =
+                new PizZip(docx).file('word/document.xml')?.asText() ?? '';
+            return xml
+                .replaceAll(/<\/w:p>/g, '\n')
+                .replaceAll(/<[^>]+>/g, '')
+                .replaceAll(/[ \t]+/g, ' ');
+        };
+
+        const entryDoc = await callReport(
+            clinic.admin,
+            `/api/v1/reports/healthcare.cppt-entry/records/${current}?format=docx`,
+        );
+        expect(entryDoc.status).toBe(200);
+        const entryText = documentText(
+            new Uint8Array(await entryDoc.arrayBuffer()),
+        );
+        expect(entryText).toContain('Demam tiga hari');
+        expect(entryText).toContain('J06.9');
+        expect(entryText).toContain('Nebulisasi');
+        expect(entryText).not.toContain('{');
+
+        const historyDoc = await callReport(
+            clinic.admin,
+            `/api/v1/reports/healthcare.cppt-history/records/${current}?format=docx`,
+        );
+        expect(historyDoc.status).toBe(200);
+        const historyText = documentText(
+            new Uint8Array(await historyDoc.arrayBuffer()),
+        );
+        expect(historyText).toContain('Demam tiga hari');
+        expect(historyText).toContain('RME LAMA');
+        expect(historyText).toContain('Nyeri ulu hati kronis');
+        expect(historyText).not.toContain('{');
+
+        const outsider = await login(pool, browser, clinic.tenantId, []);
+        expect(
+            (
+                await callReport(
+                    outsider,
+                    `/api/v1/reports/healthcare.cppt-entry/records/${current}?format=docx`,
+                )
+            ).status,
+        ).toBe(403);
+        expect(
+            (
+                await callReport(
+                    outsider,
+                    `/api/v1/reports/healthcare.cppt-history/records/${current}?format=docx`,
+                )
+            ).status,
+        ).toBe(403);
+
+        const other = await createClinic(
+            pool,
+            browser,
+            'Klinik Uji Report CPPT Lain',
+        );
+        expect(
+            (
+                await callReport(
+                    other.admin,
+                    `/api/v1/reports/healthcare.cppt-entry/records/${current}?format=docx`,
+                )
+            ).status,
+        ).toBe(404);
+        expect(
+            (
+                await callReport(
+                    other.admin,
+                    `/api/v1/reports/healthcare.cppt-history/records/${current}?format=docx`,
+                )
+            ).status,
+        ).toBe(404);
     });
 });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { S3StorageConfig } from '../storage/index.ts';
 
 const environmentSchema = z.object({
     DB_HOST: z.string().min(1),
@@ -84,6 +85,26 @@ const environmentSchema = z.object({
         .min(5)
         .max(300)
         .default(30),
+    STORAGE_DRIVER: z.enum(['auto', 's3', 'database']).default('auto'),
+    S3_ENDPOINT: z.preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.url().optional(),
+    ),
+    S3_REGION: z.string().trim().min(1).default('auto'),
+    S3_BUCKET: z.preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.string().trim().min(1).optional(),
+    ),
+    S3_ACCESS_KEY_ID: z.preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.string().trim().min(1).optional(),
+    ),
+    S3_SECRET_ACCESS_KEY: z.preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.string().trim().min(1).optional(),
+    ),
+    S3_PREFIX: z.string().trim().default(''),
+    S3_VIRTUAL_HOSTED_STYLE: z.enum(['true', 'false']).default('false'),
 });
 
 // Cukup untuk membuka koneksi database, tanpa APP_KEY dan setelan server: dipakai migrate dan dev:setup.
@@ -110,6 +131,7 @@ export function loadConfig(
         ...values,
         key,
         sso: ssoSettings(values),
+        storage: storageSettings(values),
         renderer: values.RENDERER_URL
             ? {
                   url: values.RENDERER_URL,
@@ -124,6 +146,46 @@ export type SsoSettings = {
     clientId: string;
     clientSecret: string;
 };
+
+function storageSettings(
+    values: z.infer<typeof environmentSchema>,
+): S3StorageConfig | null {
+    if (values.STORAGE_DRIVER === 'database') return null;
+    const {
+        S3_ENDPOINT,
+        S3_REGION,
+        S3_BUCKET,
+        S3_ACCESS_KEY_ID,
+        S3_SECRET_ACCESS_KEY,
+        S3_PREFIX,
+        S3_VIRTUAL_HOSTED_STYLE,
+    } = values;
+    const anyConfigured = Boolean(
+        S3_ENDPOINT ||
+        S3_BUCKET ||
+        S3_ACCESS_KEY_ID ||
+        S3_SECRET_ACCESS_KEY ||
+        S3_PREFIX,
+    );
+    if (values.STORAGE_DRIVER === 'auto' && !anyConfigured) return null;
+    if (!S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) {
+        throw new Error(
+            values.STORAGE_DRIVER === 's3'
+                ? 'Isi S3_BUCKET, S3_ACCESS_KEY_ID, dan S3_SECRET_ACCESS_KEY saat STORAGE_DRIVER=s3.'
+                : 'Isi S3_BUCKET, S3_ACCESS_KEY_ID, dan S3_SECRET_ACCESS_KEY bersamaan, atau kosongkan ketiganya.',
+        );
+    }
+    return {
+        driver: 's3',
+        bucket: S3_BUCKET,
+        region: S3_REGION,
+        endpoint: S3_ENDPOINT,
+        accessKeyId: S3_ACCESS_KEY_ID,
+        secretAccessKey: S3_SECRET_ACCESS_KEY,
+        prefix: S3_PREFIX,
+        virtualHostedStyle: S3_VIRTUAL_HOSTED_STYLE === 'true',
+    };
+}
 
 function ssoSettings(
     values: z.infer<typeof environmentSchema>,

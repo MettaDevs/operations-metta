@@ -731,6 +731,9 @@
 [data-seamless-header] {
     --data-table-header-background: var(--surface-shell);
 }
+[data-seamless-header][data-flush] {
+    --data-table-header-background: var(--card);
+}
 [data-seamless-header] > [data-slot='table-container'] > table > thead,
 [data-seamless-header]
     > [data-slot='table-container']

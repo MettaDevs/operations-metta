@@ -231,6 +231,37 @@ function importPath(file: string): string {
     return path.startsWith('.') ? path : `./${path}`;
 }
 
+export function localeCatalogFiles(): string[] {
+    return [
+        ...new Bun.Glob('modules/*/src/locale/en.ts').scanSync({ cwd: root }),
+    ]
+        .sort()
+        .map((path) => join(root, path));
+}
+
+function readCatalogExport(file: string): string | null {
+    const source = ts.createSourceFile(
+        file,
+        readFileSync(file, 'utf8'),
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TS,
+    );
+    for (const statement of source.statements) {
+        if (
+            !ts.isVariableStatement(statement) ||
+            !statement.modifiers?.some(
+                (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+            )
+        )
+            continue;
+        for (const declaration of statement.declarationList.declarations) {
+            if (ts.isIdentifier(declaration.name)) return declaration.name.text;
+        }
+    }
+    return null;
+}
+
 export function clientSource(pages: PageFile[]): string {
     // Path halaman dan URL lamanya berbagi satu ruang alamat: URL lama tidak boleh menunjuk dua halaman, dan tidak
     // boleh menutupi halaman yang sekarang ada.
@@ -274,10 +305,17 @@ export function clientSource(pages: PageFile[]): string {
             .filter((page) => page.layout === layout)
             .map((page) => importName(page.file).replace(/Page$/, 'Route'))
             .join(', ');
+    const localeImports = localeCatalogFiles().flatMap((file, index) => {
+        const exportName = readCatalogExport(file);
+        if (!exportName) return [];
+        return [{ file, exportName, alias: `moduleLocale${index}` }];
+    });
     return `// Dibuat \`bun scripts/generate-client.ts\` dari setiap berkas \`.page.tsx\`; jangan disunting tangan. \`bun run build\`
 // dan \`bun run dev\` menulis ulang berkas ini, dan CI menolak berkas yang tidak mutakhir.
 import { createRoute, createRouter } from '@tanstack/react-router';
+${localeImports.map((entry) => `import { ${entry.exportName} as ${entry.alias} } from '${importPath(entry.file)}';`).join('\n')}
 ${pages.map((page) => `import { page as ${importName(page.file)}${page.recordKey ? `, record as ${recordName(page.file)}` : ''} } from '${importPath(page.file)}';`).join('\n')}
+import { registerLocaleCatalog } from './platform/i18n/index.ts';
 import {
     appLayoutRoute,
     authLayoutRoute,
@@ -287,6 +325,8 @@ import {
     startClient,
     type RecordPages,
 } from './platform/shell/index.ts';
+
+${localeImports.map((entry) => `registerLocaleCatalog(${entry.alias});`).join('\n')}
 
 ${pages.map(route).join('\n\n')}
 

@@ -1,6 +1,7 @@
 // Dibuat `bun scripts/generate-client.ts` dari setiap berkas `.page.tsx`; jangan disunting tangan. `bun run build`
 // dan `bun run dev` menulis ulang berkas ini, dan CI menolak berkas yang tidak mutakhir.
 import { createRoute, createRouter } from '@tanstack/react-router';
+import { healthcareEnCatalog as moduleLocale0 } from '../modules/healthcare/src/locale/en.ts';
 import { page as modulesHealthcareSrcClinicalClusterClustersPage } from '../modules/healthcare/src/clinical/cluster/clusters.page.tsx';
 import { page as modulesHealthcareSrcClinicalDiagnosisReferenceBenefitLimitCategoriesPage } from '../modules/healthcare/src/clinical/diagnosis-reference/benefit-limit-categories.page.tsx';
 import { page as modulesHealthcareSrcClinicalDiagnosisReferenceCareClassesPage } from '../modules/healthcare/src/clinical/diagnosis-reference/care-classes.page.tsx';
@@ -139,6 +140,7 @@ import { page as platformReportingLetterheadsPage } from './platform/reporting/l
 import { page as platformReportingReportLayoutsPage } from './platform/reporting/report-layouts.page.tsx';
 import { page as platformShellHomePage } from './platform/shell/home.page.tsx';
 import { page as platformShellLoginPage } from './platform/shell/login.page.tsx';
+import { registerLocaleCatalog } from './platform/i18n/index.ts';
 import {
     appLayoutRoute,
     authLayoutRoute,
@@ -148,6 +150,8 @@ import {
     startClient,
     type RecordPages,
 } from './platform/shell/index.ts';
+
+registerLocaleCatalog(moduleLocale0);
 
 const modulesHealthcareSrcClinicalClusterClustersRoute = createRoute({
     getParentRoute: () => appLayoutRoute,

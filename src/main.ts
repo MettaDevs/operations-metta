@@ -4,10 +4,13 @@ import { Elysia } from 'elysia';
 import type { z } from 'zod';
 import { assetManagementRoutes } from '../modules/asset-management/src/index.ts';
 import {
+    cpptEntryReport,
+    cpptHistoryReport,
     healthcareMcpTools,
     healthcareRoutes,
     registerHealthcareEventHandlers,
 } from '../modules/healthcare/src/index.ts';
+import { healthcareEnCatalog } from '../modules/healthcare/src/locale/en.ts';
 import {
     drugLabelReport,
     otcSaleNoteReport,
@@ -31,7 +34,9 @@ import {
     Database,
     sqlErrorCode,
 } from './platform/database/index.ts';
+import { registerLocaleCatalog } from './platform/i18n/index.ts';
 import { RealtimeHub } from './platform/realtime/index.ts';
+import { createObjectStorage } from './platform/storage/index.ts';
 import { createUrlTokenCodec } from './platform/url-token/index.ts';
 import {
     base,
@@ -136,10 +141,14 @@ function valkeySessions(config: Config): ValkeySessions | null {
 
 // Semua dokumen cetak dan laporan, dirakit dari laporan yang di-export Core dan module. Laporan yang salah bentuk
 // menggagalkan proses saat mulai.
+registerLocaleCatalog(healthcareEnCatalog);
+
 export const reports = reportCatalog([
     paymentReceiptReport,
     drugLabelReport,
     otcSaleNoteReport,
+    cpptEntryReport,
+    cpptHistoryReport,
     transferOrderReport,
     transferShipmentReport,
     transferReceiptReport,
@@ -543,6 +552,7 @@ export function createApplication(config: Config) {
         }
     }
     const valkey = valkeySessions(config);
+    const storage = createObjectStorage(config.storage);
     const client = clientBuild(config.CLIENT_DIR);
     const handler = new OpenAPIHandler(router, {
         customErrorResponseBodyEncoder: (error): unknown =>
@@ -681,6 +691,7 @@ export function createApplication(config: Config) {
                             session,
                             sso,
                             renderer: config.renderer,
+                            storage,
                             releaseDb,
                             urlToken: createUrlTokenCodec(config.key),
                             realtime: realtimeFor(environment),
