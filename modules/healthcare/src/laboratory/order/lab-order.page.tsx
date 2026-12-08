@@ -665,7 +665,7 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'pemeriksaan',
             header: t('Pemeriksaan'),
-            minWidth: 160,
+            width: 230,
             cell: (entry) => {
                 if (entry.kind === 'item') {
                     const { item } = entry;
@@ -864,7 +864,7 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'interpretation',
             header: t('Status'),
-            width: 120,
+            width: 112,
             cell: (entry) => {
                 if (entry.kind !== 'result' || entry.result.is_parent) {
                     return null;
@@ -875,44 +875,27 @@ function LabOrderDetailPage(): ReactNode {
                     interpretationItems.find(
                         (i) => i.value === draft.interpretation,
                     ) ?? null;
-                const dotClass =
-                    draft.interpretation === 'normal'
-                        ? 'bg-emerald-500'
-                        : draft.interpretation === 'tidak_normal' ||
-                            draft.interpretation === 'kritis'
-                          ? 'bg-destructive'
-                          : 'bg-muted-foreground/30';
                 return editable ? (
-                    <div className="flex items-center gap-1.5">
-                        <span
-                            aria-hidden="true"
-                            className={`size-2 shrink-0 rounded-full ${dotClass}`}
-                        />
-                        <div className="min-w-0 flex-1">
-                            <InlineLookup
-                                label=""
-                                aria-label={t('Status hasil {name}', {
-                                    name: result.name,
-                                })}
-                                items={interpretationItems}
-                                value={selectedInterpretation}
-                                displayValue={
-                                    selectedInterpretation?.label ?? '-'
-                                }
-                                onValueChange={(item) =>
-                                    patchResult(result, {
-                                        interpretation: item.value,
-                                    })
-                                }
-                                getItemValue={(item) => item.value}
-                                getItemLabel={(item) => item.label}
-                                getSearchText={(item) => item.label}
-                                showDetails={false}
-                                showFullList={false}
-                                columns={interpretationColumns}
-                            />
-                        </div>
-                    </div>
+                    <InlineLookup
+                        label=""
+                        aria-label={t('Status hasil {name}', {
+                            name: result.name,
+                        })}
+                        items={interpretationItems}
+                        value={selectedInterpretation}
+                        displayValue={selectedInterpretation?.label ?? '-'}
+                        onValueChange={(item) =>
+                            patchResult(result, {
+                                interpretation: item.value,
+                            })
+                        }
+                        getItemValue={(item) => item.value}
+                        getItemLabel={(item) => item.label}
+                        getSearchText={(item) => item.label}
+                        showDetails={false}
+                        showFullList={false}
+                        columns={interpretationColumns}
+                    />
                 ) : (
                     <Badge
                         variant={
@@ -1469,6 +1452,7 @@ function LabOrderDetailPage(): ReactNode {
 
                                     <DataTable
                                         flush
+                                        cellMode="form"
                                         showRowNumbers={false}
                                         data={unifiedRows}
                                         columns={unifiedColumns}
