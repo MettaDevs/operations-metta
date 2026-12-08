@@ -1,7 +1,6 @@
 import type { Catalog } from '@operations-metta/ui/i18n';
 
 export const healthcareEnCatalog = {
-    // Error & validation messages (backend boundaries)
     'Tidak diizinkan.': 'Not allowed.',
     'Halaman harus berupa bilangan bulat minimal 1.':
         'Page must be an integer of at least 1.',
@@ -44,7 +43,6 @@ export const healthcareEnCatalog = {
     'Dokumen belum dapat dibuka dari penyimpanan eksternal.':
         'Document cannot yet be opened from external storage.',
 
-    // Examination page & sidebar
     Riwayat: 'History',
     Icare: 'i-Care',
     'Integrasi BPJS i-Care belum dikonfigurasi untuk klinik ini.':
@@ -90,7 +88,6 @@ export const healthcareEnCatalog = {
     Berikutnya: 'Next',
     '{page} / {totalPages}': '{page} / {totalPages}',
 
-    // Patient history & allergies
     'Riwayat Pasien & Alergi': 'Patient History & Allergies',
     '{count} alergi': '{count} allergies',
     'Memuat riwayat pasien…': 'Loading patient history…',
@@ -112,7 +109,6 @@ export const healthcareEnCatalog = {
     Udara: 'Airborne',
     'Tidak Ada': 'None',
 
-    // Screening & special diseases & pregnancy risk
     'Riwayat Skrining Pasien': 'Patient Screening History',
     'Memuat riwayat skrining…': 'Loading screening history…',
     'Riwayat skrining belum dapat dimuat.':
@@ -135,7 +131,6 @@ export const healthcareEnCatalog = {
     'Belum ada data risiko kehamilan (KIA).':
         'No pregnancy risk (MCH) data yet.',
 
-    // ILP & visual screening
     'Klaster & Siklus Hidup': 'Cluster & Life Cycle',
     '{done} Dari {total} Skrining Sudah Dilakukan':
         '{done} of {total} Screenings Completed',
@@ -163,7 +158,6 @@ export const healthcareEnCatalog = {
     'Kategori:': 'Category:',
     'Tanda Skrining': 'Screening Signs',
 
-    // Observation SOAP & CKG
     'Catatan Observasi (SOAP)': 'Observation Notes (SOAP)',
     '{count} catatan': '{count} notes',
     'Buat catatan observasi SOAP baru': 'Create a new SOAP observation note',
@@ -192,7 +186,6 @@ export const healthcareEnCatalog = {
     'Penanda CKG dibatalkan.': 'CKG mark removed.',
     'Penanda CKG belum dapat diperbarui.': 'CKG mark could not be updated yet.',
 
-    // CPPT panel & popup dialog
     'Catatan Perkembangan Pasien Terintegrasi (CPPT)':
         'Integrated Patient Progress Notes (CPPT)',
     'LIHAT CPPT': 'VIEW CPPT',
@@ -243,7 +236,6 @@ export const healthcareEnCatalog = {
     Resep: 'Prescription',
     Dokter: 'Doctor',
 
-    // Patient documents
     'Dokumen Pasien': 'Patient Documents',
     '{count} dokumen': '{count} documents',
     'Menampilkan dokumen pasien dari urutan paling lama ke paling baru. Klik lihat untuk membuka file di tab baru.':
@@ -284,6 +276,8 @@ export const healthcareEnCatalog = {
         'Patient document uploaded successfully.',
     'Dokumen pasien belum dapat diunggah.':
         'Patient document could not be uploaded yet.',
+    'Dokumen pasien belum dapat diunduh.':
+        'Patient document could not be downloaded yet.',
 
     // Laboratory & Detail Lab
     '{count} jasa': '{count} services',

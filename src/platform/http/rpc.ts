@@ -22,7 +22,7 @@ export type Context = {
     sso: Sso | null;
     // Pembuat PDF dokumen cetak; null bila RENDERER_URL tidak diisi, dan cetak lalu hanya bisa berupa Word.
     renderer: PdfRenderer | null;
-    storage?: ObjectStorage;
+    storage?: ObjectStorage | null;
     releaseDb?: () => Promise<void>;
     // Codec enkripsi token URL deterministik (AES-256-GCM terikat tenant + resource).
     urlToken: UrlTokenCodec;

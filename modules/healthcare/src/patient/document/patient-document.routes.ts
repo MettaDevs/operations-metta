@@ -7,7 +7,6 @@ import {
     typedQuery,
     type Context,
 } from '@core/platform/http/index.ts';
-import { databaseObjectStorage } from '@core/platform/storage/index.ts';
 import { moduleId, moduleWorkspace } from '../../module.ts';
 import type {
     patientDocumentListQuerySchema,
@@ -25,7 +24,7 @@ async function openDocuments(context: Context, body?: unknown) {
         service: new PatientDocuments(
             context.db,
             workspace,
-            context.storage ?? databaseObjectStorage,
+            context.storage ?? null,
         ),
     };
 }
@@ -44,8 +43,6 @@ function resolvePatientId(
     return decoded;
 }
 
-// Dokumen pasien pada panel kiri pemeriksaan dan kartu pasien: daftar bertahap, unggah tervalidasi magic bytes,
-// unduh/pratinjau terisolasi, dan hapus lunak berversi.
 export function patientDocumentRoutes() {
     const path: `/${string}` = `/api/modules/${moduleId}/v1/patients/{patientId}/documents`;
     const route = (method: 'GET' | 'POST' | 'DELETE', suffix = '') =>

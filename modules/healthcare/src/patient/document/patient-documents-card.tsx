@@ -5,7 +5,10 @@ import {
     CollapsibleSectionGroup,
 } from '@operations-metta/ui/collapsible-section';
 import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
-import type { DataTableColumn } from '@operations-metta/ui/data-table';
+import type {
+    DataTableColumn,
+    DataTableRowAction,
+} from '@operations-metta/ui/data-table';
 import { displayDate } from '@operations-metta/ui/date-picker';
 import {
     Dialog,
@@ -29,7 +32,14 @@ import { Download, Eye, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { toast } from 'sonner';
-import { api, ApiError, errorText, orpc } from '@core/platform/shell/index.ts';
+import {
+    api,
+    ApiError,
+    download,
+    errorText,
+    fetchFile,
+    orpc,
+} from '@core/platform/shell/index.ts';
 import {
     maxPatientDocumentBytes,
     patientDocumentCategories,
@@ -289,11 +299,63 @@ export function PatientDocumentsCard({
         }
     };
 
+    const handleDownload = async (row: PatientDocumentRow) => {
+        try {
+            const file = await fetchFile(row.download_url);
+            download(file);
+        } catch (caught) {
+            toast.error(
+                errorText(caught, t('Dokumen pasien belum dapat diunduh.'), t),
+            );
+        }
+    };
+
+    const getRowActions = (): DataTableRowAction[] => [
+        {
+            id: 'view',
+            label: t('Lihat'),
+            icon: <Eye aria-hidden="true" />,
+        },
+        {
+            id: 'download',
+            label: t('Unduh'),
+            icon: <Download aria-hidden="true" />,
+        },
+        ...(canManage
+            ? [
+                  {
+                      id: 'delete',
+                      label: t('Hapus'),
+                      icon: <Trash2 aria-hidden="true" />,
+                      destructive: true,
+                      separatorBefore: true,
+                  },
+              ]
+            : []),
+    ];
+
+    const handleRowAction = (actionId: string, row: PatientDocumentRow) => {
+        switch (actionId) {
+            case 'view':
+                window.open(row.view_url, '_blank', 'noopener,noreferrer');
+                break;
+            case 'download':
+                void handleDownload(row);
+                break;
+            case 'delete':
+                if (deletingId !== row.id) void handleDelete(row);
+                break;
+            default:
+                break;
+        }
+    };
+
     const columns: DataTableColumn<PatientDocumentRow>[] = [
         {
             id: 'uploaded_at',
             header: t('Tanggal Upload'),
-            width: 145,
+            width: 112,
+            minWidth: 92,
             cell: (row) => (
                 <DataTableText>
                     {formatUploadedAt(row.uploaded_at, formatRegion)}
@@ -303,62 +365,23 @@ export function PatientDocumentsCard({
         {
             id: 'category',
             header: t('Kategori'),
-            width: 110,
+            width: 84,
+            minWidth: 70,
             cell: (row) => <DataTableText>{row.category}</DataTableText>,
         },
         {
             id: 'document_name',
             header: t('Nama Dokumen'),
-            width: 150,
+            width: 110,
+            minWidth: 85,
             cell: (row) => <DataTableText>{row.document_name}</DataTableText>,
         },
         {
             id: 'file_name',
             header: t('Nama File'),
-            width: 140,
+            width: 100,
+            minWidth: 80,
             cell: (row) => <DataTableText>{row.file_name}</DataTableText>,
-        },
-        {
-            id: 'actions',
-            header: t('Aksi'),
-            width: 205,
-            cell: (row) => (
-                <div className="flex flex-wrap items-center gap-1">
-                    <Button type="button" variant="ghost" size="xs" asChild>
-                        <a
-                            href={row.view_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            <Eye aria-hidden="true" />
-                            {t('Lihat')}
-                        </a>
-                    </Button>
-                    <Button type="button" variant="ghost" size="xs" asChild>
-                        <a href={row.download_url} download={row.file_name}>
-                            <Download aria-hidden="true" />
-                            {t('Unduh')}
-                        </a>
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        disabled={!canManage || deletingId === row.id}
-                        title={
-                            canManage
-                                ? t('Hapus dokumen')
-                                : t(
-                                      'Anda tidak memiliki izin mengelola dokumen pasien.',
-                                  )
-                        }
-                        onClick={() => void handleDelete(row)}
-                    >
-                        <Trash2 aria-hidden="true" />
-                        {t('Hapus')}
-                    </Button>
-                </div>
-            ),
         },
     ];
 
@@ -374,9 +397,9 @@ export function PatientDocumentsCard({
     ];
 
     return (
-        <Card>
+        <Card className="overflow-hidden pb-0">
             {confirmation}
-            <CardContent className="pt-2">
+            <CardContent className="px-0 pt-2">
                 <CollapsibleSectionGroup
                     defaultValue={defaultOpen ? ['patient-documents'] : []}
                 >
@@ -439,20 +462,29 @@ export function PatientDocumentsCard({
                                     </Button>
                                 </div>
                             ) : (
-                                <>
-                                    <DataTable
-                                        columns={columns}
-                                        data={rows}
-                                        getRowKey={(row) => row.id}
-                                        scrollMode="inline"
-                                        showRowNumbers={false}
-                                        showColumnMenu={false}
-                                        emptyMessage={t(
-                                            'Belum ada dokumen pasien.',
-                                        )}
-                                    />
+                                <div className="-mx-3 -mb-3">
+                                    <div className="border-t">
+                                        <DataTable
+                                            flush
+                                            columns={columns}
+                                            data={rows}
+                                            getRowKey={(row) => row.id}
+                                            getRowLabel={(row) =>
+                                                row.document_name
+                                            }
+                                            getRowActions={getRowActions}
+                                            onRowAction={handleRowAction}
+                                            actionsPlacement="inline"
+                                            scrollMode="inline"
+                                            showRowNumbers={false}
+                                            showColumnMenu={false}
+                                            emptyMessage={t(
+                                                'Belum ada dokumen pasien.',
+                                            )}
+                                        />
+                                    </div>
                                     {totalPages > 1 && (
-                                        <div className="flex items-center justify-between gap-2 pt-1">
+                                        <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
                                             <Button
                                                 type="button"
                                                 size="xs"
@@ -499,7 +531,7 @@ export function PatientDocumentsCard({
                                             </Button>
                                         </div>
                                     )}
-                                </>
+                                </div>
                             )}
                         </div>
                     </CollapsibleSection>

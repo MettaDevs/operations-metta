@@ -358,7 +358,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
             };
         };
 
-        // 1. Kunjungan di unit lain (untuk uji visitVisibility).
         const otherVisit = await registerPatientVisit(clinic.otherSection);
         otherUnitDestination = otherVisit.destinationId;
         await json(
@@ -381,7 +380,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
             200,
         );
 
-        // 2. Lima kunjungan di unit utama agar paginasi riwayat pasien (default 4) dan penyakit khusus (default 5) teruji.
         visitDestinations = [];
         const sectionsForVisits = [
             clinic.general,
@@ -465,7 +463,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
         );
         currentToken = queueDetail.data.url_token;
 
-        // Set KSPR on current visit directly to verify pregnancy_risk mapping.
         await pool.unsafe(
             `update sim_tr_registrasi r
              set kspr_skor = 10, kspr_status = 'Kehamilan Risiko Tinggi', kspr_warna = '#dc2626'
@@ -474,7 +471,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
             [currentDestination],
         );
 
-        // Kunjungan belum dimulai & kunjungan dibatalkan untuk uji mutasi.
         const unstarted = await registerPatientVisit(clinic.lab);
         unstartedDestination = unstarted.destinationId;
 
@@ -588,7 +584,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
             ),
             200,
         );
-        // maskedViewer hanya di clinic.unit, jadi kunjungan otherUnit + unstarted (tidak termasuk batal) = 6 kunjungan unit utama.
         expect(page1.visits.per_page).toBe(4);
         expect(page1.visits.page).toBe(1);
         expect(page1.visits.data).toHaveLength(4);
@@ -644,7 +639,7 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
         );
         expect(page1.per_page).toBe(5);
         expect(page1.page).toBe(1);
-        expect(page1.total).toBe(7); // A15.0, E11.9, I10, J44.9, E78.0, M10.9, + 1 chronic mark (J06.9 excluded)
+        expect(page1.total).toBe(7);
         expect(page1.total_pages).toBe(2);
         expect(page1.data).toHaveLength(5);
         expect(page1.data[0]).toMatchObject({
@@ -702,7 +697,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
     });
 
     test('PUT ilp and ckg and POST observations enforce permissions, cancelled/unstarted guards, and persist changes', async () => {
-        // Read-only user cannot mutate
         expect(
             (
                 await callSidebar(
@@ -714,7 +708,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
             ).status,
         ).toBe(403);
 
-        // Cancelled destination cannot mutate ILP or CKG
         const cancelledIlp = await refused(
             await callSidebar(
                 clinic.admin,
@@ -735,7 +728,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
         );
         expect(cancelledCkg.status).toBeDefined();
 
-        // Update ILP
         const ilpRes = await json<{
             data: {
                 cluster_id: string;
@@ -757,7 +749,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
             life_cycle_id: lifeCycleDewasaId,
         });
 
-        // Invalid ILP references
         const badIlp = await refused(
             await callSidebar(
                 clinic.admin,
@@ -772,7 +763,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
         expect(badIlp.cluster_id).toBeDefined();
         expect(badIlp.life_cycle_id).toBeDefined();
 
-        // Update CKG
         const ckgOn = await json<{
             data: { marked: boolean; marked_at: string | null };
         }>(
@@ -787,7 +777,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
         expect(ckgOn.data.marked).toBeTrue();
         expect(ckgOn.data.marked_at).not.toBeNull();
 
-        // Observations: unstarted rejected, started without sim_tr_pemeriksaan row creates it cleanly
         const unstartedObs = await refused(
             await callSidebar(
                 clinic.admin,
@@ -798,7 +787,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
         );
         expect(unstartedObs.status).toBeDefined();
 
-        // Start unstartedDestination without saving medical-record yet
         await json(await clinic.start(unstartedDestination), 200);
         const obsCreated = await json<{
             data: {
@@ -853,7 +841,6 @@ describe.skipIf(!process.env.DB_HOST)('examination sidebar', () => {
             'Observasi 30 Menit',
         ]);
 
-        // Empty title rejected
         const missingTitle = await refused(
             await callSidebar(
                 clinic.admin,

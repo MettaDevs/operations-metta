@@ -1,6 +1,5 @@
 export {
     createObjectStorage,
-    databaseObjectStorage,
     normalizeObjectKey,
     S3ObjectStorage,
     storageDrivers,

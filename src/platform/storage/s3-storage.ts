@@ -136,31 +136,9 @@ export class S3ObjectStorage implements ObjectStorage {
     }
 }
 
-export const databaseObjectStorage: ObjectStorage = {
-    driver: 'database',
-    bucket: null,
-    keyFor(...segments: string[]): string {
-        return normalizeObjectKey('', ...segments);
-    },
-    async put(): Promise<void> {
-        throw new Error(
-            'Object storage eksternal belum dikonfigurasi pada mode database.',
-        );
-    },
-    async get(): Promise<Uint8Array | null> {
-        return null;
-    },
-    async delete(): Promise<void> {
-        // Mode database menyimpan payload pada tabel relasional yang menghapus barisnya secara lunak.
-    },
-    async exists(): Promise<boolean> {
-        return false;
-    },
-};
-
 export function createObjectStorage(
     config: S3StorageConfig | null | undefined,
-): ObjectStorage {
-    if (!config) return databaseObjectStorage;
+): ObjectStorage | null {
+    if (!config) return null;
     return new S3ObjectStorage(config);
 }

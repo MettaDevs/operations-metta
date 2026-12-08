@@ -15,10 +15,7 @@ import {
     staleMessage,
     validation,
 } from '@core/platform/http/index.ts';
-import {
-    databaseObjectStorage,
-    type ObjectStorage,
-} from '@core/platform/storage/index.ts';
+import { type ObjectStorage } from '@core/platform/storage/index.ts';
 import { moduleId } from '../../module.ts';
 import { PatientSharing } from '../patient-sharing/patient-sharing.service.ts';
 import {
@@ -214,15 +211,13 @@ async function readBoundedBytes(file: Blob): Promise<Uint8Array> {
     return bytes;
 }
 
-// Dokumen pasien pada panel kiri pemeriksaan dan kartu pasien: dibatasi PatientSharing, divalidasi dengan magic bytes,
-// dan dilayani ulang dengan header isolasi agar dokumen berbahaya tidak dieksekusi browser.
 export class PatientDocuments {
     private readonly sharing: PatientSharing;
 
     constructor(
         private readonly db: Database,
         private readonly workspace: Workspace,
-        private readonly storage: ObjectStorage = databaseObjectStorage,
+        private readonly storage: ObjectStorage | null = null,
     ) {
         this.sharing = new PatientSharing(db, workspace.tenantId);
     }
@@ -437,9 +432,9 @@ export class PatientDocuments {
         const id = Bun.randomUUIDv7();
         const stamp = nowSql();
         const extension = mimeExtensions[mime];
-        const useS3 = this.storage.driver === 's3';
-        const storageKey = useS3
-            ? this.storage.keyFor(
+        const storage = this.storage;
+        const storageKey = storage
+            ? storage.keyFor(
                   this.workspace.tenantId,
                   'patients',
                   patient.id,
@@ -448,8 +443,8 @@ export class PatientDocuments {
               )
             : null;
 
-        if (useS3 && storageKey) {
-            await this.storage.put(storageKey, bytes, mime);
+        if (storage && storageKey) {
+            await storage.put(storageKey, bytes, mime);
         }
 
         try {
@@ -464,10 +459,10 @@ export class PatientDocuments {
                 mime_type: mime,
                 ukuran_byte: bytes.byteLength,
                 sha256,
-                storage_driver: useS3 ? 's3' : 'database',
-                storage_bucket: useS3 ? this.storage.bucket : null,
+                storage_driver: storage ? storage.driver : 'database',
+                storage_bucket: storage ? storage.bucket : null,
                 storage_key: storageKey,
-                isi: useS3 ? null : bytes,
+                isi: storage ? null : bytes,
                 diunggah_oleh_user_id: this.workspace.userId,
                 diunggah_pada: stamp,
                 created_at: stamp,
@@ -475,8 +470,8 @@ export class PatientDocuments {
                 version: 1,
             });
         } catch (error) {
-            if (useS3 && storageKey) {
-                await this.storage.delete(storageKey).catch(() => {});
+            if (storage && storageKey) {
+                await storage.delete(storageKey).catch(() => {});
             }
             throw error;
         }
@@ -504,7 +499,7 @@ export class PatientDocuments {
         let rawBytes: Uint8Array;
         if (found.storage_driver === 's3') {
             if (!found.storage_key) abort(404, 'Not Found');
-            if (this.storage.driver !== 's3') {
+            if (!this.storage) {
                 abort(
                     503,
                     'Dokumen belum dapat dibuka dari penyimpanan eksternal.',
@@ -520,7 +515,7 @@ export class PatientDocuments {
         const mime = detectPatientDocumentMime(rawBytes);
         if (!mime) abort(404, 'Not Found');
         const safeName = sanitizeFilename(found.nama_file, mime);
-        const body = new File([new Uint8Array(rawBytes)], safeName, {
+        const body = new File([Uint8Array.from(rawBytes)], safeName, {
             type: mime,
         });
         return {

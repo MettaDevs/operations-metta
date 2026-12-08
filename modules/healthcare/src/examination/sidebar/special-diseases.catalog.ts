@@ -31,7 +31,6 @@ const severityRank: Record<SpecialDiseaseSeverity, number> = {
     watch: 1,
 };
 
-// Katalog klinis kode ICD-10 penyakit khusus untuk panel kiri pemeriksaan, terurut dari risiko tertinggi ke pemantauan.
 const specialDiseaseRules: readonly SpecialDiseaseRule[] = [
     { letter: 'A', from: 15, to: 19, severity: 'high', group: 'TB' },
     { letter: 'B', from: 20, to: 24, severity: 'high', group: 'HIV/AIDS' },

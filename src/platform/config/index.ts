@@ -85,8 +85,6 @@ const environmentSchema = z.object({
         .min(5)
         .max(300)
         .default(30),
-    // Object storage S3-native (AWS S3, Cloudflare R2, MinIO, RustFS, Ceph, dsb.) untuk dokumen pasien di luar
-    // disk/database server. Pada mode auto, jika S3_* dikosongkan maka dokumen disimpan ke tabel database.
     STORAGE_DRIVER: z.enum(['auto', 's3', 'database']).default('auto'),
     S3_ENDPOINT: z.preprocess(
         (value) => (value === '' ? undefined : value),

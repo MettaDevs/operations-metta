@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { loadConfig } from '../../../src/platform/config/index.ts';
 import {
     createObjectStorage,
-    databaseObjectStorage,
     normalizeObjectKey,
     S3ObjectStorage,
 } from '../../../src/platform/storage/index.ts';
@@ -43,7 +42,7 @@ function startMockS3Server() {
                         },
                     );
                 }
-                return new Response(new Uint8Array(found.bytes), {
+                return new Response(Uint8Array.from(found.bytes), {
                     status: 200,
                     headers: { 'content-type': found.type },
                 });
@@ -108,9 +107,7 @@ describe('platform S3 object storage', () => {
         };
         const autoEmpty = loadConfig(baseEnv);
         expect(autoEmpty.storage).toBeNull();
-        expect(createObjectStorage(autoEmpty.storage)).toBe(
-            databaseObjectStorage,
-        );
+        expect(createObjectStorage(autoEmpty.storage)).toBeNull();
 
         expect(() =>
             loadConfig({

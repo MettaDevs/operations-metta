@@ -747,7 +747,6 @@ describe.skipIf(!process.env.DB_HOST)('examination CPPT', () => {
             ),
         ).toBeTrue();
 
-        // Ordered date_time DESC: external 2025 entries should appear after current 2026+ SIMPUS entries
         const simpusIdx = entriesRes.data.findIndex(
             (row) => row.source_kind === 'simpus',
         );
@@ -761,7 +760,6 @@ describe.skipIf(!process.env.DB_HOST)('examination CPPT', () => {
         expect(externalIdx1).toBeGreaterThan(simpusIdx);
         expect(externalIdx2).toBeGreaterThan(externalIdx1);
 
-        // Search q filters both external and SIMPUS entries
         const filteredExternal = await json<{
             data: { id: string; source: string }[];
             total: number;
@@ -789,7 +787,6 @@ describe.skipIf(!process.env.DB_HOST)('examination CPPT', () => {
             source: 'SIMPUS',
         });
 
-        // per_page clamped max 50 & unit visibility enforced
         const clamped = await json<{ per_page: number }>(
             await clinic.admin.get(
                 `${api}/examination/destinations/${current}/cppt/entries?per_page=99`,
@@ -936,7 +933,6 @@ describe.skipIf(!process.env.DB_HOST)('examination CPPT', () => {
         expect(historyText).toContain('Nyeri ulu hati kronis');
         expect(historyText).not.toContain('{');
 
-        // Permission & tenant isolation
         const outsider = await login(pool, browser, clinic.tenantId, []);
         expect(
             (

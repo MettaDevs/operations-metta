@@ -27,13 +27,7 @@ import { Input } from '@operations-metta/ui/input';
 import { Select } from '@operations-metta/ui/select';
 import { Textarea } from '@operations-metta/ui/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-    ChevronDown,
-    ChevronLeft,
-    ChevronRight,
-    Eye,
-    Plus,
-} from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from 'react';
 import { toast } from 'sonner';
@@ -187,8 +181,8 @@ function SidebarCardSection({
     children: ReactNode;
 }): ReactNode {
     return (
-        <Card>
-            <CardContent className="pt-2">
+        <Card className="overflow-hidden pb-0">
+            <CardContent className="px-0 pt-2">
                 <CollapsibleSectionGroup defaultValue={defaultOpen ? [id] : []}>
                     <CollapsibleSection
                         value={id}
@@ -528,13 +522,15 @@ function PatientHistorySection({
         {
             id: 'kind',
             header: t('Jenis Riwayat'),
-            width: 96,
+            width: 80,
+            minWidth: 68,
             cell: (row) => <DataTableText>{row.kind}</DataTableText>,
         },
         {
             id: 'description',
             header: t('Nama Riwayat'),
-            width: 170,
+            width: 112,
+            minWidth: 80,
             content: 'control',
             cell: (row) => (
                 <div className="text-xs break-words whitespace-normal">
@@ -545,7 +541,8 @@ function PatientHistorySection({
         {
             id: 'date',
             header: t('Tanggal'),
-            width: 100,
+            width: 84,
+            minWidth: 72,
             cell: (row) => (
                 <DataTableText>
                     {formatDateValue(row.date, formatRegion)}
@@ -558,7 +555,8 @@ function PatientHistorySection({
         {
             id: 'category',
             header: t('Jenis Alergi'),
-            width: 96,
+            width: 80,
+            minWidth: 68,
             cell: (row) => (
                 <DataTableText>
                     {allergyCategoryLabel(row.category, t)}
@@ -568,7 +566,8 @@ function PatientHistorySection({
         {
             id: 'name',
             header: t('Nama Alergi'),
-            width: 170,
+            width: 112,
+            minWidth: 80,
             content: 'control',
             cell: (row) => (
                 <div className="text-xs break-words whitespace-normal">
@@ -583,7 +582,8 @@ function PatientHistorySection({
         {
             id: 'date',
             header: t('Tanggal'),
-            width: 100,
+            width: 84,
+            minWidth: 72,
             cell: (row) => (
                 <DataTableText>
                     {formatDateValue(row.date, formatRegion)}
@@ -625,40 +625,50 @@ function PatientHistorySection({
                     </Button>
                 </div>
             ) : (
-                <div className="space-y-4">
-                    <div className="space-y-2">
-                        <h4 className="text-xs font-semibold text-foreground">
+                <div className="-mx-3 -mb-3">
+                    <div>
+                        <h4 className="px-3 pb-2 text-xs font-semibold text-foreground">
                             {t('Riwayat Pasien')}
                         </h4>
-                        <DataTable
-                            columns={historyColumns}
-                            data={visitRows}
-                            getRowKey={(row) => row.id}
-                            scrollMode="inline"
-                            showRowNumbers={false}
-                            showColumnMenu={false}
-                            emptyMessage={t('Belum ada riwayat penyakit.')}
-                        />
-                        <PaginationBar
-                            page={visits?.page ?? page}
-                            totalPages={visits?.total_pages ?? 1}
-                            disabled={historyQuery.isFetching}
-                            onPageChange={setPage}
-                        />
+                        <div className="border-t">
+                            <DataTable
+                                flush
+                                columns={historyColumns}
+                                data={visitRows}
+                                getRowKey={(row) => row.id}
+                                scrollMode="inline"
+                                showRowNumbers={false}
+                                showColumnMenu={false}
+                                emptyMessage={t('Belum ada riwayat penyakit.')}
+                            />
+                        </div>
+                        {(visits?.total_pages ?? 1) > 1 && (
+                            <div className="border-t px-3 py-2">
+                                <PaginationBar
+                                    page={visits?.page ?? page}
+                                    totalPages={visits?.total_pages ?? 1}
+                                    disabled={historyQuery.isFetching}
+                                    onPageChange={setPage}
+                                />
+                            </div>
+                        )}
                     </div>
-                    <div className="space-y-2 border-t pt-3">
-                        <h4 className="text-xs font-semibold text-foreground">
+                    <div className="border-t pt-3">
+                        <h4 className="px-3 pb-2 text-xs font-semibold text-foreground">
                             {t('Alergi Pasien')}
                         </h4>
-                        <DataTable
-                            columns={allergyColumns}
-                            data={allergies}
-                            getRowKey={(row) => row.id}
-                            scrollMode="inline"
-                            showRowNumbers={false}
-                            showColumnMenu={false}
-                            emptyMessage={t('Tidak Ada')}
-                        />
+                        <div className="border-t">
+                            <DataTable
+                                flush
+                                columns={allergyColumns}
+                                data={allergies}
+                                getRowKey={(row) => row.id}
+                                scrollMode="inline"
+                                showRowNumbers={false}
+                                showColumnMenu={false}
+                                emptyMessage={t('Tidak Ada')}
+                            />
+                        </div>
                     </div>
                 </div>
             )}
@@ -700,14 +710,16 @@ function ScreeningHistorySection({
         {
             id: 'no',
             header: t('No'),
-            width: 48,
+            width: 44,
+            minWidth: 40,
             align: 'center',
             cell: (row) => <DataTableText>{row.rowNumber}</DataTableText>,
         },
         {
             id: 'screening',
             header: t('Skrining'),
-            width: 170,
+            width: 140,
+            minWidth: 90,
             content: 'control',
             cell: (row) => (
                 <div className="space-y-0.5 text-xs break-words whitespace-normal">
@@ -723,7 +735,8 @@ function ScreeningHistorySection({
         {
             id: 'date',
             header: t('Tanggal'),
-            width: 100,
+            width: 92,
+            minWidth: 76,
             cell: (row) => (
                 <DataTableText>
                     {formatDateValue(row.date, formatRegion)}
@@ -760,23 +773,30 @@ function ScreeningHistorySection({
                     </Button>
                 </div>
             ) : (
-                <>
-                    <DataTable
-                        columns={columns}
-                        data={indexedRows}
-                        getRowKey={(row) => row.visit_id}
-                        scrollMode="inline"
-                        showRowNumbers={false}
-                        showColumnMenu={false}
-                        emptyMessage={t('Tidak ada data riwayat skrining')}
-                    />
-                    <PaginationBar
-                        page={page}
-                        totalPages={totalPages}
-                        disabled={screeningsQuery.isFetching}
-                        onPageChange={setPage}
-                    />
-                </>
+                <div className="-mx-3 -mb-3">
+                    <div className="border-t">
+                        <DataTable
+                            flush
+                            columns={columns}
+                            data={indexedRows}
+                            getRowKey={(row) => row.visit_id}
+                            scrollMode="inline"
+                            showRowNumbers={false}
+                            showColumnMenu={false}
+                            emptyMessage={t('Tidak ada data riwayat skrining')}
+                        />
+                    </div>
+                    {totalPages > 1 && (
+                        <div className="border-t px-3 py-2">
+                            <PaginationBar
+                                page={page}
+                                totalPages={totalPages}
+                                disabled={screeningsQuery.isFetching}
+                                onPageChange={setPage}
+                            />
+                        </div>
+                    )}
+                </div>
             )}
         </SidebarCardSection>
     );
@@ -808,7 +828,8 @@ function SpecialDiseasesSection({
         {
             id: 'color',
             header: t('Warna'),
-            width: 64,
+            width: 56,
+            minWidth: 48,
             align: 'center',
             content: 'control',
             cell: (row) => (
@@ -823,13 +844,15 @@ function SpecialDiseasesSection({
         {
             id: 'icdx',
             header: t('ICDX'),
-            width: 84,
+            width: 72,
+            minWidth: 64,
             cell: (row) => <DataTableText>{row.code ?? '-'}</DataTableText>,
         },
         {
             id: 'disease',
             header: t('Penyakit'),
-            width: 170,
+            width: 148,
+            minWidth: 96,
             content: 'control',
             cell: (row) => (
                 <div className="text-xs break-words whitespace-normal">
@@ -871,25 +894,34 @@ function SpecialDiseasesSection({
                     </Button>
                 </div>
             ) : (
-                <>
-                    <DataTable
-                        columns={columns}
-                        data={rows}
-                        getRowKey={(row) =>
-                            `${row.source}-${row.code ?? row.name}-${row.examination_id}`
-                        }
-                        scrollMode="inline"
-                        showRowNumbers={false}
-                        showColumnMenu={false}
-                        emptyMessage={t('Tidak ada riwayat penyakit khusus.')}
-                    />
-                    <PaginationBar
-                        page={page}
-                        totalPages={totalPages}
-                        disabled={specialQuery.isFetching}
-                        onPageChange={setPage}
-                    />
-                </>
+                <div className="-mx-3 -mb-3">
+                    <div className="border-t">
+                        <DataTable
+                            flush
+                            columns={columns}
+                            data={rows}
+                            getRowKey={(row) =>
+                                `${row.source}-${row.code ?? row.name}-${row.examination_id}`
+                            }
+                            scrollMode="inline"
+                            showRowNumbers={false}
+                            showColumnMenu={false}
+                            emptyMessage={t(
+                                'Tidak ada riwayat penyakit khusus.',
+                            )}
+                        />
+                    </div>
+                    {totalPages > 1 && (
+                        <div className="border-t px-3 py-2">
+                            <PaginationBar
+                                page={page}
+                                totalPages={totalPages}
+                                disabled={specialQuery.isFetching}
+                                onPageChange={setPage}
+                            />
+                        </div>
+                    )}
+                </div>
             )}
         </SidebarCardSection>
     );
@@ -919,7 +951,8 @@ function PregnancyRiskSection({
         {
             id: 'color',
             header: t('Warna'),
-            width: 64,
+            width: 56,
+            minWidth: 48,
             align: 'center',
             content: 'control',
             cell: (row) => (
@@ -935,7 +968,8 @@ function PregnancyRiskSection({
         {
             id: 'score',
             header: t('Skor Ibu (KSPR)'),
-            width: 120,
+            width: 100,
+            minWidth: 80,
             content: 'control',
             cell: (row) => (
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -951,7 +985,8 @@ function PregnancyRiskSection({
         {
             id: 'status',
             header: t('Status'),
-            width: 130,
+            width: 120,
+            minWidth: 90,
             content: 'control',
             cell: (row) => (
                 <div className="text-xs break-words whitespace-normal">
@@ -968,14 +1003,17 @@ function PregnancyRiskSection({
             summary={risk?.active ? (risk.status ?? undefined) : undefined}
         >
             {rows.length > 0 ? (
-                <DataTable
-                    columns={columns}
-                    data={rows}
-                    getRowKey={(row) => row.id}
-                    scrollMode="inline"
-                    showRowNumbers={false}
-                    showColumnMenu={false}
-                />
+                <div className="-mx-3 -mb-3 border-t">
+                    <DataTable
+                        flush
+                        columns={columns}
+                        data={rows}
+                        getRowKey={(row) => row.id}
+                        scrollMode="inline"
+                        showRowNumbers={false}
+                        showColumnMenu={false}
+                    />
+                </div>
             ) : (
                 <p className="text-xs text-muted-foreground">
                     {t('Belum ada data risiko kehamilan (KIA).')}
@@ -988,18 +1026,15 @@ function PregnancyRiskSection({
 function IlpSection({
     destinationId,
     ilp,
-    visualScreening,
     editable,
     onSaved,
 }: {
     destinationId: string;
     ilp: IlpSummary | null;
-    visualScreening: VisualScreeningSummary | null;
     editable: boolean;
     onSaved: () => Promise<void>;
 }): ReactNode {
     const t = useT();
-    const [detailOpen, setDetailOpen] = useState(false);
     const [saving, setSaving] = useState(false);
     const [errors, setErrors] = useState<Record<string, string[]>>({});
 
@@ -1107,22 +1142,13 @@ function IlpSection({
             }
         >
             <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2">
+                <div className="rounded-md border bg-muted/40 px-3 py-2">
                     <span className="text-xs font-medium text-foreground">
                         {t('{done} Dari {total} Skrining Sudah Dilakukan', {
                             done: ilp?.screening_done_count ?? 0,
                             total: ilp?.screening_total_count ?? 0,
                         })}
                     </span>
-                    <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        onClick={() => setDetailOpen(true)}
-                    >
-                        <Eye aria-hidden="true" />
-                        {t('Lihat')}
-                    </Button>
                 </div>
 
                 <FormControl error={errors.cluster_id?.join(' ')}>
@@ -1168,79 +1194,6 @@ function IlpSection({
                     {saving ? t('Menyimpan…') : t('Terapkan')}
                 </Button>
             </div>
-
-            <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-                <DialogContent size="compact">
-                    <DialogHeader>
-                        <DialogTitle>
-                            {t('Detail Klaster & Skrining')}
-                        </DialogTitle>
-                        <DialogDescription>
-                            {t(
-                                'Ringkasan klaster ILP, siklus hidup, dan hasil skrining visual untuk kunjungan ini.',
-                            )}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogBody className="space-y-3 text-sm">
-                        <dl className="space-y-2">
-                            <div>
-                                <dt className="text-xs text-muted-foreground">
-                                    {t('Klaster')}
-                                </dt>
-                                <dd className="font-medium">
-                                    {ilp?.cluster_name
-                                        ? `${ilp.cluster_code ?? ''} ${ilp.cluster_name}`.trim()
-                                        : '—'}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt className="text-xs text-muted-foreground">
-                                    {t('Siklus Hidup')}
-                                </dt>
-                                <dd className="font-medium">
-                                    {ilp?.life_cycle_name ?? '—'}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt className="text-xs text-muted-foreground">
-                                    {t('Kategori Skrining Visual')}
-                                </dt>
-                                <dd className="font-medium">
-                                    {visualScreening?.category_name ??
-                                        t('Belum ditentukan')}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt className="text-xs text-muted-foreground">
-                                    {t('Tanda Skrining Visual')}
-                                </dt>
-                                <dd>
-                                    {visualScreening &&
-                                    visualScreening.signs.length > 0 ? (
-                                        <ul className="mt-1 list-disc space-y-1 pl-4 text-xs">
-                                            {visualScreening.signs.map(
-                                                (sign) => (
-                                                    <li key={sign.id}>
-                                                        {sign.name} (
-                                                        {sign.category_name})
-                                                    </li>
-                                                ),
-                                            )}
-                                        </ul>
-                                    ) : (
-                                        <span className="text-xs text-muted-foreground">
-                                            {t('Belum ada tanda skrining.')}
-                                        </span>
-                                    )}
-                                </dd>
-                            </div>
-                        </dl>
-                    </DialogBody>
-                    <DialogFooter>
-                        <DialogCancel>{t('Tutup')}</DialogCancel>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
         </SidebarCardSection>
     );
 }
@@ -1251,7 +1204,6 @@ function VisualScreeningSection({
     visualScreening: VisualScreeningSummary | null;
 }): ReactNode {
     const t = useT();
-    const [detailOpen, setDetailOpen] = useState(false);
 
     const categoryName =
         visualScreening?.category_name ?? t('Belum ditentukan');
@@ -1264,7 +1216,7 @@ function VisualScreeningSection({
             title={t('Skrining Visual')}
             summary={categoryName}
         >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-2">
                 <div className="inline-flex min-w-0 items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium">
                     <span
                         aria-hidden="true"
@@ -1275,68 +1227,16 @@ function VisualScreeningSection({
                     />
                     <span className="truncate">{categoryName}</span>
                 </div>
-                <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() => setDetailOpen(true)}
-                >
-                    <Eye aria-hidden="true" />
-                    {t('Lihat')}
-                </Button>
+                {signs.length > 0 && (
+                    <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+                        {signs.map((sign) => (
+                            <li key={sign.id}>
+                                {sign.name} ({sign.category_name})
+                            </li>
+                        ))}
+                    </ul>
+                )}
             </div>
-
-            <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-                <DialogContent size="compact">
-                    <DialogHeader>
-                        <DialogTitle>{t('Detail Skrining Visual')}</DialogTitle>
-                        <DialogDescription>
-                            {t(
-                                'Kategori dan tanda triase visual yang tercatat saat pendaftaran.',
-                            )}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogBody className="space-y-3 text-sm">
-                        <div className="flex items-center gap-2">
-                            <span className="text-xs text-muted-foreground">
-                                {t('Kategori:')}
-                            </span>
-                            <div className="inline-flex items-center gap-2 rounded-full border px-3 py-0.5 text-xs font-medium">
-                                <span
-                                    aria-hidden="true"
-                                    className="size-2.5 shrink-0 rounded-full border border-border"
-                                    style={{
-                                        backgroundColor:
-                                            categoryColor ?? 'var(--muted)',
-                                    }}
-                                />
-                                <span>{categoryName}</span>
-                            </div>
-                        </div>
-                        <div className="space-y-1">
-                            <h4 className="text-xs font-semibold text-foreground">
-                                {t('Tanda Skrining')}
-                            </h4>
-                            {signs.length > 0 ? (
-                                <ul className="list-disc space-y-1 pl-4 text-xs">
-                                    {signs.map((sign) => (
-                                        <li key={sign.id}>
-                                            {sign.name} ({sign.category_name})
-                                        </li>
-                                    ))}
-                                </ul>
-                            ) : (
-                                <p className="text-xs text-muted-foreground">
-                                    {t('Belum ada tanda skrining.')}
-                                </p>
-                            )}
-                        </div>
-                    </DialogBody>
-                    <DialogFooter>
-                        <DialogCancel>{t('Tutup')}</DialogCancel>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
         </SidebarCardSection>
     );
 }
@@ -1848,7 +1748,6 @@ export function ExaminationSidebar({
             <IlpSection
                 destinationId={destinationId}
                 ilp={sidebar?.ilp ?? null}
-                visualScreening={sidebar?.visual_screening ?? null}
                 editable={canEditSidebar}
                 onSaved={refreshIlpTargets}
             />
