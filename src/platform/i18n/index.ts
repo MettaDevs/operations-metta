@@ -122,7 +122,23 @@ export async function resolveRequestLanguage(
 const rateLimitMessagePattern =
     /^Terlalu banyak percobaan masuk\. Coba lagi dalam (\d+) detik\.$/;
 
+// Penolakan barang tanpa stok di dokumen stok (item-ledger.posting.ts), yang menyebut kode barangnya.
+const nonStockItemMessagePattern =
+    /^Barang (.+) berjenis (jasa|non persediaan) dan tidak punya stok, jadi tidak bisa dipakai di dokumen stok\.$/;
+
 export function translateMessage(text: string, t: TranslateFn): string {
+    const nonStock = nonStockItemMessagePattern.exec(text);
+    if (nonStock?.[1]) {
+        return nonStock[2] === 'jasa'
+            ? t(
+                  'Barang {code} berjenis jasa dan tidak punya stok, jadi tidak bisa dipakai di dokumen stok.',
+                  { code: nonStock[1] },
+              )
+            : t(
+                  'Barang {code} berjenis non persediaan dan tidak punya stok, jadi tidak bisa dipakai di dokumen stok.',
+                  { code: nonStock[1] },
+              );
+    }
     const rateLimit = rateLimitMessagePattern.exec(text);
     if (rateLimit?.[1]) {
         return t(
