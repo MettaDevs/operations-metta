@@ -216,7 +216,7 @@ export function LabOrderPanel({
         { value: 'stat', label: t('Urgen (STAT)') },
     ];
 
-    const { data: orders } = useQuery(
+    const { data: orders, refetch: refetchOrders } = useQuery(
         orpc.healthcareLabVisitOrders.queryOptions({
             input: { params: { visitId } },
             select: (response) => response.body.data,
@@ -259,11 +259,14 @@ export function LabOrderPanel({
             setSelectedIds([]);
             setClinicalNote('');
             setPriority('routine');
-            void queryClient.invalidateQueries({
-                queryKey: orpc.healthcareLabVisitOrders.queryKey({
-                    input: { params: { visitId } },
+            await Promise.all([
+                refetchOrders(),
+                queryClient.invalidateQueries({
+                    queryKey: orpc.healthcareLabVisitOrders.queryKey({
+                        input: { params: { visitId } },
+                    }),
                 }),
-            });
+            ]);
         } catch (caught) {
             toast.error(
                 errorText(caught, t('Order laboratorium belum terkirim.')),

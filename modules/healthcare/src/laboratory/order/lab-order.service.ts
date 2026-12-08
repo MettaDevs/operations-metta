@@ -537,23 +537,23 @@ export class LabOrders {
 
         const allResults = await this.db.rows(
             labResultRowSchema.extend({ order_id: z.string() }),
-            `select r.id, r.lab_order_id as order_id,
-                    r.lab_order_item_id as order_item_id, r.parameter_id,
-                    r.parent_hasil_id as parent_result_id, r.sampel_id as specimen_id,
-                    r.kode as code, r.nama as name, r.urutan as sort_order, r.level, r.is_parent,
-                    r.satuan as unit, r.kode_ucum as ucum_code,
-                    r.nilai_rujukan as reference_value,
-                    case when r.rujukan_bawah is null then null else trim_scale(r.rujukan_bawah)::text end as reference_low,
-                    case when r.rujukan_atas is null then null else trim_scale(r.rujukan_atas)::text end as reference_high,
-                    r.tipe_hasil as result_type, r.kode_loinc as loinc_code,
-                    r.hasil_teks as value,
-                    case when r.hasil_numerik is null then null else trim_scale(r.hasil_numerik)::text end as numeric_value,
-                    r.interpretasi as interpretation, r.catatan as note,
-                    r.diperiksa_pada::text as examined_at,
-                    r.pemeriksa_nakes_id as examiner_practitioner_id
-             from sim_tr_lab_hasil r
-             where r.tenant_id = $1 and r.lab_order_id = any($2::uuid[]) and r.deleted_at is null
-             order by r.urutan, r.level, r.kode, r.id`,
+            `select h.id, h.lab_order_id as order_id,
+                    h.lab_order_item_id as order_item_id, h.parameter_id,
+                    h.parent_hasil_id as parent_result_id, h.lab_sampel_id as specimen_id,
+                    h.kode as code, h.nama as name, h.urutan as sort_order, h.level,
+                    h.induk as is_parent, h.satuan as unit, h.kode_ucum as ucum_code,
+                    h.nilai_rujukan as reference_value,
+                    case when h.rujukan_bawah is null then null else trim_scale(h.rujukan_bawah)::text end as reference_low,
+                    case when h.rujukan_atas is null then null else trim_scale(h.rujukan_atas)::text end as reference_high,
+                    h.tipe_hasil as result_type, h.kode_loinc as loinc_code,
+                    h.hasil as value,
+                    case when h.hasil_numerik is null then null else trim_scale(h.hasil_numerik)::text end as numeric_value,
+                    h.interpretasi as interpretation, h.catatan as note,
+                    h.diperiksa_pada::text as examined_at,
+                    h.diperiksa_oleh_nakes_id as examiner_practitioner_id
+             from sim_tr_lab_hasil h
+             where h.tenant_id = $1 and h.lab_order_id = any($2::uuid[]) and h.deleted_at is null
+             order by h.urutan, h.kode, h.id`,
             [tenantId, orderIdsParam],
         );
 
@@ -858,6 +858,7 @@ export class LabOrders {
             operatingUnitId: section.operating_unit_id,
         });
 
+        const orderDate = new Date().toISOString().slice(0, 10);
         const policy = await readLabPolicy(this.db, tenantId);
         const sendNow = policy.chargeTiming === 'saat_order';
 
@@ -872,7 +873,7 @@ export class LabOrders {
             section_id: section.id,
             sumber: input.source,
             no_order: orderNumber,
-            tanggal: visit.date,
+            tanggal: orderDate,
             dipesan_pada: stamp,
             peminta_nakes_id: input.requesterPractitionerId ?? null,
             status: 'menunggu',
