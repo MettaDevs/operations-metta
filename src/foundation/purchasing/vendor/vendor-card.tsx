@@ -4,6 +4,7 @@ import {
     CollapsibleSectionGroup,
 } from '@operations-metta/ui/collapsible-section';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
+import { useT } from '@operations-metta/ui/i18n';
 import { Input } from '@operations-metta/ui/input';
 import {
     PageDialogBody,
@@ -72,12 +73,13 @@ export function VendorCard({
     const [errors, setErrors] = useState<Errors>({});
     const [message, setMessage] = useState<string | null>(null);
     const dirty = JSON.stringify(form) !== JSON.stringify(blank);
+    const t = useT();
     const accounts = useVendorBankAccounts(vendor?.id ?? null);
     const accountChoices = [
         { value: NO_PREFERRED, label: 'Tanpa rekening utama' },
         ...(accounts.data?.data ?? []).map((account) => ({
             value: account.id,
-            label: vendorBankAccountText(account),
+            label: vendorBankAccountText(account, t),
         })),
     ];
     usePageDialogRecord({
@@ -274,6 +276,7 @@ export function VendorCard({
                                         vendor.preferred_bank_account
                                             ? vendorBankAccountText(
                                                   vendor.preferred_bank_account,
+                                                  t,
                                               )
                                             : ''
                                     }

@@ -2,6 +2,7 @@ import { ActionButton } from '@operations-metta/ui/action-button';
 import { Badge } from '@operations-metta/ui/badge';
 import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
+import { useT, type TranslateFn } from '@operations-metta/ui/i18n';
 import { Input } from '@operations-metta/ui/input';
 import {
     PageDialog,
@@ -47,36 +48,59 @@ export function useVendorBankAccounts(vendorId: string | null) {
     });
 }
 
-export const vendorBankAccountText = (account: {
-    code: string;
-    bank_name: string;
-    account_number: string;
-    holder_name: string;
-}) =>
-    `${account.code} · ${account.bank_name} ${account.account_number} a.n. ${account.holder_name}`;
+export const vendorBankAccountText = (
+    account: {
+        code: string;
+        bank_name: string;
+        account_number: string;
+        holder_name: string;
+    },
+    t: TranslateFn,
+) =>
+    t('{code} · {bank} {number} a.n. {holder}', {
+        code: account.code,
+        bank: account.bank_name,
+        number: account.account_number,
+        holder: account.holder_name,
+    });
 
 const fields = [
-    {
-        key: 'code',
-        label: 'Kode',
-        max: 20,
-        hint: 'Kode pendek untuk memilih rekening ini, misalnya BCA atau MANDIRI-2.',
-    },
-    { key: 'bank_name', label: 'Nama bank', max: 100, hint: undefined },
-    {
-        key: 'account_number',
-        label: 'Nomor rekening',
-        max: 30,
-        hint: undefined,
-    },
-    {
-        key: 'holder_name',
-        label: 'Atas nama',
-        max: 150,
-        hint: 'Nama pemilik rekening seperti tertulis di bank, yang dicocokkan saat transfer.',
-    },
+    { key: 'code', max: 20 },
+    { key: 'bank_name', max: 100 },
+    { key: 'account_number', max: 30 },
+    { key: 'holder_name', max: 150 },
 ] as const;
-type Form = Record<(typeof fields)[number]['key'], string>;
+type Field = (typeof fields)[number]['key'];
+type Form = Record<Field, string>;
+
+function fieldLabel(field: Field, t: TranslateFn): string {
+    switch (field) {
+        case 'code':
+            return t('Kode');
+        case 'bank_name':
+            return t('Nama bank');
+        case 'account_number':
+            return t('Nomor rekening');
+        case 'holder_name':
+            return t('Atas nama');
+    }
+}
+
+function fieldHint(field: Field, t: TranslateFn): string | undefined {
+    switch (field) {
+        case 'code':
+            return t(
+                'Kode pendek untuk memilih rekening ini, misalnya BCA atau MANDIRI-2.',
+            );
+        case 'holder_name':
+            return t(
+                'Nama pemilik rekening seperti tertulis di bank, yang dicocokkan saat transfer.',
+            );
+        case 'bank_name':
+        case 'account_number':
+            return undefined;
+    }
+}
 
 function AccountCard({
     vendor,
@@ -91,6 +115,7 @@ function AccountCard({
     onSaved: (account: VendorBankAccount) => void;
     onClose: () => void;
 }): ReactNode {
+    const t = useT();
     const editing = account === null || canManage;
     const blank: Form = {
         code: account?.code ?? '',
@@ -102,18 +127,21 @@ function AccountCard({
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState<Errors>({});
     const [message, setMessage] = useState<string | null>(null);
-    const [operation, setOperation] = useState('belum disimpan');
+    const [operation, setOperation] = useState<'save' | 'delete'>('save');
     const { confirm, confirmation } = useConfirmation();
     usePageDialogRecord({
         recordTitle: account
-            ? `${vendor.name} · ${account.code}`
-            : `Rekening baru ${vendor.name}`,
+            ? t('{vendor} · {code}', {
+                  vendor: vendor.name,
+                  code: account.code,
+              })
+            : t('Rekening baru {vendor}', { vendor: vendor.name }),
         editing,
         dirty: JSON.stringify(form) !== JSON.stringify(blank),
     });
 
     const save = async () => {
-        setOperation('belum disimpan');
+        setOperation('save');
         setBusy(true);
         setErrors({});
         setMessage(null);
@@ -127,8 +155,8 @@ function AccountCard({
                 : await api.purchasingVendorBankAccountCreate({ body });
             toast.success(
                 account
-                    ? 'Rekening vendor diperbarui.'
-                    : 'Rekening vendor dibuat.',
+                    ? t('Rekening vendor diperbarui.')
+                    : t('Rekening vendor dibuat.'),
             );
             onSaved(saved.data);
         } catch (caught) {
@@ -136,7 +164,7 @@ function AccountCard({
                 setErrors(caught.errors);
             else
                 setMessage(
-                    errorText(caught, 'Rekening vendor belum disimpan.'),
+                    errorText(caught, t('Rekening vendor belum disimpan.'), t),
                 );
         } finally {
             setBusy(false);
@@ -146,15 +174,16 @@ function AccountCard({
         if (!account) return;
         if (
             !(await confirm({
-                title: `Delete rekening ${account.code}?`,
-                description:
+                title: t('Delete rekening {code}?', { code: account.code }),
+                description: t(
                     'Rekening ini tidak bisa dipilih lagi di pembayaran baru. Pembayaran yang sudah diposting tetap mencatatnya.',
-                confirmLabel: 'Delete',
+                ),
+                confirmLabel: t('Delete'),
                 destructive: true,
             }))
         )
             return;
-        setOperation('belum dihapus');
+        setOperation('delete');
         setBusy(true);
         setErrors({});
         setMessage(null);
@@ -163,13 +192,15 @@ function AccountCard({
                 params: { id: account.id },
                 body: { version: account.version },
             });
-            toast.success('Rekening vendor dihapus.');
+            toast.success(t('Rekening vendor dihapus.'));
             onClose();
         } catch (caught) {
             if (caught instanceof ApiError && caught.status === 422)
                 setErrors(caught.errors);
             else
-                setMessage(errorText(caught, 'Rekening vendor belum dihapus.'));
+                setMessage(
+                    errorText(caught, t('Rekening vendor belum dihapus.'), t),
+                );
         } finally {
             setBusy(false);
         }
@@ -221,25 +252,32 @@ function AccountCard({
             <FormErrorHeader
                 errors={errors}
                 message={message}
-                operation={`Rekening vendor ${operation}`}
+                operation={
+                    operation === 'save'
+                        ? t('Rekening vendor belum disimpan')
+                        : t('Rekening vendor belum dihapus')
+                }
             />
             <PageDialogBody className="py-3">
                 <FormGrid>
                     <FormControl>
                         <Input
-                            label="Vendor"
+                            label={t('Vendor')}
                             readOnly
-                            value={`${vendor.number} - ${vendor.name}`}
+                            value={t('{number} - {name}', {
+                                number: vendor.number,
+                                name: vendor.name,
+                            })}
                         />
                     </FormControl>
                     {fields.map((field) => (
                         <FormControl
                             key={field.key}
                             error={errors[field.key]?.[0]}
-                            hint={field.hint}
+                            hint={fieldHint(field.key, t)}
                         >
                             <Input
-                                label={field.label}
+                                label={fieldLabel(field.key, t)}
                                 required
                                 maxLength={field.max}
                                 data-error-field={field.key}
@@ -267,6 +305,7 @@ export function VendorBankAccounts({
 }: {
     vendor: VendorRef | null;
 }): ReactNode {
+    const t = useT();
     const [open, setOpen] = useState<VendorBankAccount | 'new' | null>(null);
     const queryClient = useQueryClient();
     const accounts = useVendorBankAccounts(vendor?.id ?? null);
@@ -278,7 +317,7 @@ export function VendorBankAccounts({
     if (!vendor)
         return (
             <p className="text-sm text-muted-foreground">
-                Rekening bank bisa ditambahkan setelah vendor disimpan.
+                {t('Rekening bank bisa ditambahkan setelah vendor disimpan.')}
             </p>
         );
     const rows = accounts.data?.data ?? [];
@@ -302,18 +341,21 @@ export function VendorBankAccounts({
                     accounts.isError
                         ? errorText(
                               accounts.error,
-                              'Rekening vendor belum bisa dimuat.',
+                              t('Rekening vendor belum bisa dimuat.'),
+                              t,
                           )
                         : accounts.isPending
-                          ? 'Memuat…'
+                          ? t('Memuat…')
                           : canManage
-                            ? 'Belum ada rekening. Pilih Baru untuk menambahkan.'
-                            : 'Belum ada rekening.'
+                            ? t(
+                                  'Belum ada rekening. Pilih Baru untuk menambahkan.',
+                              )
+                            : t('Belum ada rekening.')
                 }
                 columns={[
                     {
                         id: 'code',
-                        header: 'Kode',
+                        header: t('Kode'),
                         width: 120,
                         cell: (row) => (
                             <DataTableText>{row.code}</DataTableText>
@@ -321,7 +363,7 @@ export function VendorBankAccounts({
                     },
                     {
                         id: 'bank_name',
-                        header: 'Bank',
+                        header: t('Nama bank'),
                         width: 150,
                         cell: (row) => (
                             <DataTableText>{row.bank_name}</DataTableText>
@@ -329,7 +371,7 @@ export function VendorBankAccounts({
                     },
                     {
                         id: 'account_number',
-                        header: 'Nomor rekening',
+                        header: t('Nomor rekening'),
                         width: 170,
                         cell: (row) => (
                             <DataTableText>{row.account_number}</DataTableText>
@@ -337,7 +379,7 @@ export function VendorBankAccounts({
                     },
                     {
                         id: 'holder_name',
-                        header: 'Atas nama',
+                        header: t('Atas nama'),
                         width: 200,
                         cell: (row) => (
                             <DataTableText>{row.holder_name}</DataTableText>
@@ -345,11 +387,11 @@ export function VendorBankAccounts({
                     },
                     {
                         id: 'preferred',
-                        header: 'Utama',
+                        header: t('Utama'),
                         width: 90,
                         cell: (row) =>
                             row.is_preferred ? (
-                                <Badge variant="outline">Utama</Badge>
+                                <Badge variant="outline">{t('Utama')}</Badge>
                             ) : null,
                     },
                 ]}
@@ -361,7 +403,7 @@ export function VendorBankAccounts({
                         if (!next) setOpen(null);
                     }}
                 >
-                    <PageDialogContent title="Rekening vendor">
+                    <PageDialogContent title={t('Rekening vendor')}>
                         <AccountCard
                             key={
                                 open === 'new'
