@@ -7,7 +7,7 @@ import {
 } from '@operations-metta/ui/data-table';
 import { Field, FieldLabel } from '@operations-metta/ui/field';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
-import { useT } from '@operations-metta/ui/i18n';
+import { useI18n, useT } from '@operations-metta/ui/i18n';
 import { Input } from '@operations-metta/ui/input';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
 import { Select } from '@operations-metta/ui/select';
@@ -46,6 +46,7 @@ type ResultDraft = {
 
 function LabOrderDetailPage(): ReactNode {
     const t = useT();
+    const { formatRegion } = useI18n();
     const { id } = route.useParams();
     const navigate = route.useNavigate();
 
@@ -306,28 +307,75 @@ function LabOrderDetailPage(): ReactNode {
         }
     };
 
+    type OrderItem = (typeof order.items)[number];
     type ResultRow = (typeof order.results)[number];
-    const resultColumns: DataTableColumn<ResultRow>[] = [
+    type UnifiedRow =
+        | { kind: 'item'; id: string; item: OrderItem }
+        | { kind: 'result'; id: string; result: ResultRow };
+
+    const unifiedRows: UnifiedRow[] = [];
+    for (const item of order.items) {
+        unifiedRows.push({ kind: 'item', id: `item-${item.id}`, item });
+        if (item.status !== 'batal') {
+            for (const row of order.results) {
+                if (row.order_item_id === item.id) {
+                    unifiedRows.push({
+                        kind: 'result',
+                        id: row.id,
+                        result: row,
+                    });
+                }
+            }
+        }
+    }
+
+    const unifiedColumns: DataTableColumn<UnifiedRow>[] = [
         {
-            id: 'parameter',
-            header: t('Parameter'),
-            width: 220,
-            cell: (row) => {
+            id: 'pemeriksaan',
+            header: t('Pemeriksaan'),
+            width: 260,
+            cell: (entry) => {
+                if (entry.kind === 'item') {
+                    const { item } = entry;
+                    const cancelled = item.status === 'batal';
+                    const title = item.category_name
+                        ? `${item.category_name} / (${item.procedure_name})`
+                        : item.procedure_name;
+                    return (
+                        <div className="flex flex-wrap items-center gap-1.5 font-semibold">
+                            <span>{title}</span>
+                            {cancelled && (
+                                <Badge variant="destructive">
+                                    {t('Dibatalkan')}
+                                </Badge>
+                            )}
+                        </div>
+                    );
+                }
+                const { result } = entry;
                 const indent =
-                    row.level === 2 ? 'pl-5' : row.level === 3 ? 'pl-10' : '';
-                if (row.is_parent) {
+                    result.level === 1
+                        ? 'pl-4'
+                        : result.level === 2
+                          ? 'pl-8'
+                          : 'pl-12';
+                if (result.is_parent) {
                     return (
                         <div className={`font-semibold ${indent}`}>
-                            {row.name}
+                            {result.name}
                         </div>
                     );
                 }
                 return (
                     <div className={indent}>
-                        <div>{row.name}</div>
-                        {row.loinc_code && (
-                            <div className="text-xs text-muted-foreground">
-                                {t('LOINC: {code}', { code: row.loinc_code })}
+                        <div className="rounded border bg-muted/30 px-2 py-1 text-sm">
+                            {result.name}
+                        </div>
+                        {result.loinc_code && (
+                            <div className="mt-0.5 text-xs text-muted-foreground">
+                                {t('LOINC: {code}', {
+                                    code: result.loinc_code,
+                                })}
                             </div>
                         )}
                     </div>
@@ -335,19 +383,39 @@ function LabOrderDetailPage(): ReactNode {
             },
         },
         {
+            id: 'tarif',
+            header: t('Tarif'),
+            width: 112,
+            cell: (entry) => {
+                if (entry.kind !== 'item') return null;
+                return (
+                    <span className="font-medium tabular-nums">
+                        {t('Rp {amount}', {
+                            amount: Number(entry.item.tariff).toLocaleString(
+                                formatRegion,
+                            ),
+                        })}
+                    </span>
+                );
+            },
+        },
+        {
             id: 'value',
             header: t('Hasil'),
-            width: 144,
-            cell: (row) => {
-                if (row.is_parent) return null;
-                const draft = resultDrafts[row.id];
+            width: 132,
+            cell: (entry) => {
+                if (entry.kind !== 'result' || entry.result.is_parent) {
+                    return null;
+                }
+                const { result } = entry;
+                const draft = resultDrafts[result.id];
                 return (
                     <Input
-                        aria-label={t('Hasil {name}', { name: row.name })}
+                        aria-label={t('Hasil {name}', { name: result.name })}
                         value={draft?.value ?? ''}
                         readOnly={!editable}
                         onChange={(e) =>
-                            patchResult(row.id, { value: e.target.value })
+                            patchResult(result.id, { value: e.target.value })
                         }
                     />
                 );
@@ -356,19 +424,22 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'reference_value',
             header: t('Nilai Rujukan'),
-            width: 160,
-            cell: (row) => {
-                if (row.is_parent) return null;
-                const draft = resultDrafts[row.id];
+            width: 150,
+            cell: (entry) => {
+                if (entry.kind !== 'result' || entry.result.is_parent) {
+                    return null;
+                }
+                const { result } = entry;
+                const draft = resultDrafts[result.id];
                 return (
                     <Input
                         aria-label={t('Nilai rujukan {name}', {
-                            name: row.name,
+                            name: result.name,
                         })}
                         value={draft?.reference_value ?? ''}
                         readOnly={!editable}
                         onChange={(e) =>
-                            patchResult(row.id, {
+                            patchResult(result.id, {
                                 reference_value: e.target.value,
                             })
                         }
@@ -379,38 +450,75 @@ function LabOrderDetailPage(): ReactNode {
         {
             id: 'unit',
             header: t('Satuan'),
-            width: 112,
-            cell: (row) => {
-                if (row.is_parent) return null;
-                const draft = resultDrafts[row.id];
+            width: 100,
+            cell: (entry) => {
+                if (entry.kind !== 'result' || entry.result.is_parent) {
+                    return null;
+                }
+                const { result } = entry;
+                const draft = resultDrafts[result.id];
                 return (
                     <Input
-                        aria-label={t('Satuan {name}', { name: row.name })}
+                        aria-label={t('Satuan {name}', { name: result.name })}
                         value={draft?.unit ?? ''}
                         readOnly={!editable}
                         onChange={(e) =>
-                            patchResult(row.id, { unit: e.target.value })
+                            patchResult(result.id, { unit: e.target.value })
                         }
                     />
                 );
             },
         },
         {
+            id: 'specimen',
+            header: t('Sampel'),
+            width: 150,
+            cell: (entry) => {
+                if (entry.kind !== 'result' || entry.result.is_parent) {
+                    return null;
+                }
+                const { result } = entry;
+                const draft = resultDrafts[result.id];
+                return editable ? (
+                    <Select
+                        aria-label={t('Spesimen {name}', { name: result.name })}
+                        items={specimenItems}
+                        value={draft?.specimen_id ?? '__none__'}
+                        onValueChange={(val) =>
+                            patchResult(result.id, {
+                                specimen_id: val ?? '__none__',
+                            })
+                        }
+                    />
+                ) : (
+                    <span>
+                        {specimenItems.find(
+                            (i) =>
+                                i.value === (draft?.specimen_id ?? '__none__'),
+                        )?.label ?? '-'}
+                    </span>
+                );
+            },
+        },
+        {
             id: 'interpretation',
             header: t('Status'),
-            width: 144,
-            cell: (row) => {
-                if (row.is_parent) return null;
-                const draft = resultDrafts[row.id];
+            width: 136,
+            cell: (entry) => {
+                if (entry.kind !== 'result' || entry.result.is_parent) {
+                    return null;
+                }
+                const { result } = entry;
+                const draft = resultDrafts[result.id];
                 return editable ? (
                     <Select
                         aria-label={t('Status hasil {name}', {
-                            name: row.name,
+                            name: result.name,
                         })}
                         items={interpretationItems}
                         value={draft?.interpretation ?? '__none__'}
                         onValueChange={(val) =>
-                            patchResult(row.id, {
+                            patchResult(result.id, {
                                 interpretation: val ?? '__none__',
                             })
                         }
@@ -426,35 +534,36 @@ function LabOrderDetailPage(): ReactNode {
                 );
             },
         },
-        {
-            id: 'specimen',
-            header: t('Spesimen'),
-            width: 176,
-            cell: (row) => {
-                if (row.is_parent) return null;
-                const draft = resultDrafts[row.id];
-                return editable ? (
-                    <Select
-                        aria-label={t('Spesimen {name}', { name: row.name })}
-                        items={specimenItems}
-                        value={draft?.specimen_id ?? '__none__'}
-                        onValueChange={(val) =>
-                            patchResult(row.id, {
-                                specimen_id: val ?? '__none__',
-                            })
+    ];
+
+    if (editable) {
+        unifiedColumns.push({
+            id: 'actions',
+            header: t('Aksi'),
+            width: 108,
+            cell: (entry) => {
+                if (entry.kind !== 'item' || entry.item.status === 'batal') {
+                    return null;
+                }
+                return (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() =>
+                            void cancelItem(
+                                entry.item.id,
+                                entry.item.procedure_name,
+                            )
                         }
-                    />
-                ) : (
-                    <span>
-                        {specimenItems.find(
-                            (i) =>
-                                i.value === (draft?.specimen_id ?? '__none__'),
-                        )?.label ?? '-'}
-                    </span>
+                    >
+                        {t('Batalkan item')}
+                    </Button>
                 );
             },
-        },
-    ];
+        });
+    }
 
     return (
         <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
@@ -660,75 +769,16 @@ function LabOrderDetailPage(): ReactNode {
                                 )}
                             </p>
 
-                            {order.items.map((item) => {
-                                const itemResults = order.results.filter(
-                                    (r) => r.order_item_id === item.id,
-                                );
-                                const cancelled = item.status === 'batal';
-                                return (
-                                    <div
-                                        key={item.id}
-                                        className="overflow-hidden rounded-md border"
-                                    >
-                                        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2">
-                                            <div className="flex items-center gap-2">
-                                                <span className="font-semibold">
-                                                    {item.procedure_name}
-                                                </span>
-                                                <span className="text-xs text-muted-foreground">
-                                                    ({item.procedure_code})
-                                                </span>
-                                                {item.category_name && (
-                                                    <Badge variant="outline">
-                                                        {item.category_name}
-                                                    </Badge>
-                                                )}
-                                                {cancelled && (
-                                                    <Badge variant="destructive">
-                                                        {t('Dibatalkan')}
-                                                    </Badge>
-                                                )}
-                                            </div>
-                                            <div className="flex items-center gap-3">
-                                                <span className="text-sm font-medium">
-                                                    {t('Rp {amount}', {
-                                                        amount: Number(
-                                                            item.tariff,
-                                                        ).toLocaleString(
-                                                            'id-ID',
-                                                        ),
-                                                    })}
-                                                </span>
-                                                {editable && !cancelled && (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        disabled={busy}
-                                                        onClick={() =>
-                                                            void cancelItem(
-                                                                item.id,
-                                                                item.procedure_name,
-                                                            )
-                                                        }
-                                                    >
-                                                        {t('Batalkan item')}
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        {!cancelled && (
-                                            <DataTable
-                                                data={itemResults}
-                                                columns={resultColumns}
-                                                getRowKey={(row) => row.id}
-                                                getRowLabel={(row) => row.name}
-                                            />
-                                        )}
-                                    </div>
-                                );
-                            })}
+                            <DataTable
+                                data={unifiedRows}
+                                columns={unifiedColumns}
+                                getRowKey={(entry) => entry.id}
+                                getRowLabel={(entry) =>
+                                    entry.kind === 'item'
+                                        ? entry.item.procedure_name
+                                        : entry.result.name
+                                }
+                            />
 
                             <div className="grid gap-4 lg:grid-cols-2">
                                 <div className="space-y-4 rounded-md border p-4">

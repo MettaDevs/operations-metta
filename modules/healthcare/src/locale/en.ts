@@ -485,6 +485,7 @@ export const healthcareEnCatalog = {
         'When order is created (Registration / Polyclinic)',
     'Saat pemeriksaan Lab selesai': 'When Lab examination is completed',
     'Salah input (entered-in-error)': 'Entered in error (entered-in-error)',
+    Sampel: 'Sample',
     'Satuan (UCUM)': 'Unit (UCUM)',
     'Satuan {name}': 'Unit {name}',
     'Section Lab': 'Lab Section',
@@ -515,6 +516,7 @@ export const healthcareEnCatalog = {
     'Tagihan terkirim ke Kasir': 'Charges sent to Cashier',
     'Tahan pembayaran Kasir sampai pemeriksaan Lab selesai':
         'Hold Cashier payment until Lab examination is completed',
+    Tarif: 'Tariff',
     'Tambah Order Pemeriksaan Baru': 'Add New Examination Order',
     'Tambah Parameter Pertama': 'Add First Parameter',
     'Tambah Parameter Utama': 'Add Main Parameter',
