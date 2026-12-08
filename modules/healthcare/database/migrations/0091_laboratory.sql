@@ -566,8 +566,8 @@ SET navigation = (
                            ) || coalesce((
                                SELECT jsonb_agg(added_item)
                                FROM jsonb_array_elements('[
-                                   {"id":"lab-packages","label":"Paket laboratorium","href":"/healthcare/laboratory/packages","section":"Klinis","permission":"healthcare.procedure.read","keywords":["paket lab","laboratorium"]},
-                                   {"id":"lab-parameters","label":"Parameter laboratorium","href":"/healthcare/laboratory/parameters","section":"Klinis","permission":"healthcare.laboratory.read","keywords":["setelan lab","kasir lab","laboratorium"]}
+                                   {"id":"lab-packages","label":"Paket laboratorium","href":"/healthcare/laboratory/packages","section":"Laboratorium","permission":"healthcare.procedure.read","keywords":["paket lab","laboratorium"]},
+                                   {"id":"lab-parameters","label":"Parameter laboratorium","href":"/healthcare/laboratory/parameters","section":"Laboratorium","permission":"healthcare.laboratory.read","keywords":["setelan lab","kasir lab","laboratorium"]}
                                ]'::jsonb) AS added(added_item)
                                WHERE NOT EXISTS (
                                    SELECT 1 FROM jsonb_array_elements(coalesce(g->'items', '[]'::jsonb)) existing

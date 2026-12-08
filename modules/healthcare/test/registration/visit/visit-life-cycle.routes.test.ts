@@ -182,8 +182,8 @@ describe.skipIf(!process.env.DB_HOST)('visit life cycle and cluster', () => {
         open = (
             await created(`${api}/sections`, {
                 operating_unit_id: unit,
-                code: 'LAB',
-                name: 'Laboratorium',
+                code: 'RAD',
+                name: 'Radiologi',
                 kind: 'penunjang',
             })
         ).id;

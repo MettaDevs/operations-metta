@@ -339,6 +339,7 @@ describe.skipIf(!process.env.DB_HOST)('examination discharge status', () => {
             200,
         );
         expect(options.data.map((row) => row.name)).toEqual([
+            'LAB',
             'Poli Gigi',
             'Poli KIA',
         ]);

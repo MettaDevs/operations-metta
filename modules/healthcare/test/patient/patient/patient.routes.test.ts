@@ -1449,6 +1449,7 @@ describe.skipIf(!process.env.DB_HOST)('patient master', () => {
             ['patient', 'users'],
             ['registration', 'clipboard-list'],
             ['examination', 'stethoscope'],
+            ['laboratory', 'flask-conical'],
             ['setup', 'settings'],
         ]);
         expect(
@@ -1490,6 +1491,7 @@ describe.skipIf(!process.env.DB_HOST)('patient master', () => {
             ['patient', 'Pasien'],
             ['registration', 'Pendaftaran'],
             ['examination', 'Pemeriksaan'],
+            ['laboratory', 'Laboratorium'],
             ['setup', 'Setup'],
         ]);
         // Judul bagian yang sudah diketahui wajib menunjuk foldernya. Bagian yang ditambah migration lain cukup konsisten:

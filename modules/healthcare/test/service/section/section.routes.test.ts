@@ -350,8 +350,8 @@ describe.skipIf(!process.env.DB_HOST)('section master', () => {
     test('a new section shares one queue across its rooms unless told otherwise', async () => {
         const section = await created({
             operating_unit_id: induk,
-            code: 'LAB',
-            name: 'Laboratorium',
+            code: 'RAD',
+            name: 'Radiologi',
             kind: 'penunjang',
         });
         expect(section.queue_mode).toBe('bersama');
@@ -360,17 +360,17 @@ describe.skipIf(!process.env.DB_HOST)('section master', () => {
         const scheduled = await json<{ data: Section }>(
             await admin.patch(`${api}/${section.id}`, {
                 operating_unit_id: induk,
-                code: 'LAB',
-                name: 'Laboratorium',
+                code: 'RAD',
+                name: 'Radiologi',
                 kind: 'penunjang',
                 queue_mode: 'per_jadwal',
-                queue_prefix: 'L',
+                queue_prefix: 'R',
                 version: section.version,
             }),
             200,
         );
         expect(scheduled.data.queue_mode).toBe('per_jadwal');
-        expect(scheduled.data.queue_prefix).toBe('L');
+        expect(scheduled.data.queue_prefix).toBe('R');
         const refused = await admin.patch(`${api}/${section.id}`, {
             operating_unit_id: induk,
             code: 'LAB',
