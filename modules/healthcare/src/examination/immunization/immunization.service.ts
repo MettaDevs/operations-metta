@@ -14,6 +14,7 @@ import {
     staleMessage,
     validation,
 } from '@core/platform/http/index.ts';
+import { normalizeVaccineDoseUnit } from '../../clinical/vaccine/vaccine-dose-unit.ts';
 import {
     vaccineProgramReasons,
     vaccineRoutesList,
@@ -624,7 +625,13 @@ export class Immunizations {
             },
             kms_profile: kmsProfile ?? null,
             visit_kms: visitKms ?? null,
-            items,
+            items: items.map((item) => ({
+                ...item,
+                dose_unit: item.dose_unit
+                    ? (normalizeVaccineDoseUnit(item.dose_unit) ??
+                      item.dose_unit)
+                    : null,
+            })),
             patient_history: patientHistory,
             growth: {
                 current: currentPoint,
@@ -636,6 +643,7 @@ export class Immunizations {
             },
             vaccines: vaccinesRaw.map((vaccine) => ({
                 ...vaccine,
+                dose_unit: normalizeVaccineDoseUnit(vaccine.dose_unit) ?? 'mL',
                 batches:
                     vaccine.drug_id !== null
                         ? (batchesByItem.get(vaccine.drug_id) ?? [])
@@ -1181,7 +1189,7 @@ export class Immunizations {
                         );
                     }
 
-                    const doseUnit =
+                    const rawDoseUnit =
                         trimOrNull(
                             raw.dose_unit,
                             30,
@@ -1191,6 +1199,16 @@ export class Immunizations {
                         (raw.dose_unit === undefined
                             ? (vaccine?.satuan_dosis ?? null)
                             : null);
+                    const doseUnit = rawDoseUnit
+                        ? normalizeVaccineDoseUnit(rawDoseUnit)
+                        : null;
+                    if (rawDoseUnit && !doseUnit) {
+                        addError(
+                            errors,
+                            `${prefix}.dose_unit`,
+                            'Pilih satuan UCUM dari daftar.',
+                        );
+                    }
 
                     const routeCode =
                         trimOrNull(

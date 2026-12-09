@@ -154,6 +154,28 @@ describe.skipIf(!process.env.DB_HOST)(
             );
             expect(validationFail['items.0.status_reason']).toBeDefined();
 
+            const invalidDoseErrors = await refused(
+                await clinic.admin.put(
+                    `${api}/examination/destinations/${destinationId}/immunizations`,
+                    {
+                        items: [
+                            {
+                                vaccine_id: penta!.id,
+                                status: 'completed',
+                                primary_source: true,
+                                occurrence_at: `${clinic.today}T09:00:00Z`,
+                                dose_number: 1,
+                                dose_quantity: 0.5,
+                                dose_unit: 'sendok',
+                                route_code: 'IM',
+                                performer_id: clinic.nurse,
+                            },
+                        ],
+                    },
+                ),
+            );
+            expect(invalidDoseErrors['items.0.dose_unit']).toBeDefined();
+
             const saved = await json<{
                 data: {
                     kms_profile: {

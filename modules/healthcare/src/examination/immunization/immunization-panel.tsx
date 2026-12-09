@@ -41,6 +41,8 @@ import {
     orpc,
     type ApiBody,
 } from '@core/platform/shell/index.ts';
+import { VaccineDoseUnitSelect } from '../../clinical/vaccine/vaccine-dose-unit-select.tsx';
+import { normalizeVaccineDoseUnit } from '../../clinical/vaccine/vaccine-dose-unit.ts';
 import { ImmunizationChart } from './immunization-chart.tsx';
 
 type ShowData = ApiBody<'healthcareImmunizationShow'>['data'];
@@ -192,7 +194,7 @@ function buildInitialItems(data: ShowData): DraftImmunizationRow[] {
         dose_number: item.dose_number !== null ? String(item.dose_number) : '',
         dose_quantity:
             item.dose_quantity !== null ? String(item.dose_quantity) : '',
-        dose_unit: item.dose_unit ?? 'mL',
+        dose_unit: normalizeVaccineDoseUnit(item.dose_unit) ?? 'mL',
         route_code: item.route_code ?? 'IM',
         site: item.site ?? '',
         program_reason: item.program_reason ?? '',
@@ -485,7 +487,7 @@ function ImmunizationEditor({
             occurrence_at: nowLocalDateTime(),
             dose_number: String(suggestedDose),
             dose_quantity: String(vaccine?.default_dose_quantity ?? 0.5),
-            dose_unit: vaccine?.dose_unit ?? 'mL',
+            dose_unit: normalizeVaccineDoseUnit(vaccine?.dose_unit) ?? 'mL',
             route_code: vaccine?.route_code ?? 'IM',
             site: '',
             program_reason: vaccine?.program_reason ?? 'IM-Dasar',
@@ -585,7 +587,8 @@ function ImmunizationEditor({
                                 : null,
                         dose_unit:
                             row.mode === 'primary'
-                                ? row.dose_unit.trim() || 'mL'
+                                ? (normalizeVaccineDoseUnit(row.dose_unit) ??
+                                  'mL')
                                 : null,
                         route_code:
                             row.mode === 'primary'
@@ -1543,7 +1546,7 @@ function ImmunizationRowCard({
             expiration_date: firstBatch?.expiry_date?.slice(0, 10) ?? '',
             dose_number: String(vaccine.default_dose_number ?? 1),
             dose_quantity: String(vaccine.default_dose_quantity ?? 0.5),
-            dose_unit: vaccine.dose_unit ?? 'mL',
+            dose_unit: normalizeVaccineDoseUnit(vaccine.dose_unit) ?? 'mL',
             route_code: vaccine.route_code ?? 'IM',
             program_reason: vaccine.program_reason ?? row.program_reason,
             kfa_code: vaccine.kfa_code ?? '',
@@ -1898,13 +1901,13 @@ function ImmunizationRowCard({
                                         })
                                     }
                                 />
-                                <Input
-                                    label={t('Satuan')}
-                                    maxLength={20}
-                                    readOnly={!editable}
+                                <VaccineDoseUnitSelect
+                                    label={t('Satuan (UCUM)')}
                                     value={row.dose_unit}
-                                    onChange={(e) =>
-                                        onUpdate({ dose_unit: e.target.value })
+                                    editable={editable}
+                                    portalContainer={portalContainer}
+                                    onChange={(dose_unit) =>
+                                        onUpdate({ dose_unit })
                                     }
                                 />
                             </div>

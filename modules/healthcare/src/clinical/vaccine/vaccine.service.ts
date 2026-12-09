@@ -16,6 +16,7 @@ import {
     staleMessage,
     validation,
 } from '@core/platform/http/index.ts';
+import { normalizeVaccineDoseUnit } from './vaccine-dose-unit.ts';
 import {
     vaccineAgeGroups,
     vaccineCategoryRowSchema,
@@ -23,6 +24,7 @@ import {
     vaccineProgramReasons,
     vaccineRoutesList,
     vaccineRowSchema,
+    type VaccineRow,
 } from './vaccine.schema.ts';
 
 const rowSql = `select * from (
@@ -57,6 +59,13 @@ function isOneOf<T extends string>(
     value: string,
 ): value is T {
     return list.some((item) => item === value);
+}
+
+function normalizeVaccineRow(row: VaccineRow): VaccineRow {
+    return {
+        ...row,
+        dose_unit: normalizeVaccineDoseUnit(row.dose_unit) ?? 'mL',
+    };
 }
 
 export class Vaccines {
@@ -165,7 +174,9 @@ export class Vaccines {
             defaultDirection: 'asc',
         });
         return {
-            data: batch.data.map((row) => vaccineRowSchema.parse(row)),
+            data: batch.data.map((row) =>
+                normalizeVaccineRow(vaccineRowSchema.parse(row)),
+            ),
             next_cursor: batch.next_cursor,
         };
     }
@@ -179,7 +190,7 @@ export class Vaccines {
               )
             : undefined;
         if (!found) abort(404, 'Not Found');
-        return found;
+        return normalizeVaccineRow(found);
     }
 
     async show(id: string) {
@@ -204,7 +215,8 @@ export class Vaccines {
         const defaultDoseNumber = data?.default_dose_number ?? 1;
         const routeCode = data?.route_code ?? 'IM';
         const defaultDoseQuantity = data?.default_dose_quantity ?? 0.5;
-        const doseUnit = data?.dose_unit?.trim() || 'mL';
+        const rawDoseUnit = data?.dose_unit?.trim() || 'mL';
+        const doseUnit = normalizeVaccineDoseUnit(rawDoseUnit);
         const sortOrder = data?.sort_order ?? 0;
 
         if (!categoryId) errors.category_id = 'Pilih kategori vaksin.';
@@ -263,8 +275,7 @@ export class Vaccines {
         )
             errors.default_dose_quantity = 'Isi dosis lebih dari 0.';
 
-        if (doseUnit.length > 30)
-            errors.dose_unit = 'Paling panjang 30 karakter.';
+        if (!doseUnit) errors.dose_unit = 'Pilih satuan UCUM dari daftar.';
 
         if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 32767)
             errors.sort_order = 'Isi angka 0 sampai 32767.';

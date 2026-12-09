@@ -122,18 +122,36 @@ function vaccineCodings(row: RecordedImmunization): Coding[] {
     return codings;
 }
 
+const ucumDoseUnits: Record<string, { code: string; unit: string }> = {
+    ml: { code: 'mL', unit: 'mL' },
+    tetes: { code: '[drp]', unit: 'drop' },
+    '{tetes}': { code: '[drp]', unit: 'drop' },
+    drop: { code: '[drp]', unit: 'drop' },
+    '[drp]': { code: '[drp]', unit: 'drop' },
+    dosis: { code: '{dose}', unit: 'dose' },
+    '{dosis}': { code: '{dose}', unit: 'dose' },
+    dose: { code: '{dose}', unit: 'dose' },
+    '{dose}': { code: '{dose}', unit: 'dose' },
+    mg: { code: 'mg', unit: 'mg' },
+    ug: { code: 'ug', unit: 'ug' },
+    mcg: { code: 'ug', unit: 'ug' },
+    iu: { code: '[IU]', unit: '[IU]' },
+    '[iu]': { code: '[IU]', unit: '[IU]' },
+    g: { code: 'g', unit: 'g' },
+    l: { code: 'L', unit: 'L' },
+};
+
 function doseQuantityPayload(quantity: number | null, unit: string | null) {
     if (quantity == null || quantity <= 0) return undefined;
     const rawUnit = (unit ?? 'mL').trim();
-    const lowered = rawUnit.toLowerCase();
-    if (lowered === 'ml') {
-        return { value: quantity, unit: 'mL', system: ucum, code: 'mL' };
-    }
-    if (lowered === 'tetes' || lowered === '{tetes}' || lowered === '[drp]') {
-        return { value: quantity, unit: 'drop', system: ucum, code: '[drp]' };
-    }
-    if (lowered === 'dosis' || lowered === '{dosis}' || lowered === '{dose}') {
-        return { value: quantity, unit: 'dose', system: ucum, code: '{dose}' };
+    const mapped = ucumDoseUnits[rawUnit.toLowerCase()];
+    if (mapped) {
+        return {
+            value: quantity,
+            unit: mapped.unit,
+            system: ucum,
+            code: mapped.code,
+        };
     }
     return { value: quantity, unit: rawUnit };
 }

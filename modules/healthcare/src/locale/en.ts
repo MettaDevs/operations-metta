@@ -837,5 +837,15 @@ export const healthcareEnCatalog = {
     'Kunjungan belum dalam status Diperiksa. Klik Mulai periksa pada bar atas untuk menambah atau mengubah data imunisasi dan KMS.':
         'Visit is not yet in progress. Click Start Examination on the top bar to add or edit immunization and KMS records.',
     'Imunisasi Kunjungan Ini ({count})': 'Visit Immunizations ({count})',
+    'Satuan dosis (UCUM)': 'Dose unit (UCUM)',
+    'Cari satuan UCUM': 'Search UCUM unit',
+    'Satuan UCUM tidak ditemukan.': 'UCUM unit not found.',
+    Mililiter: 'Milliliter',
+    Tetes: 'Drop',
+    Miligram: 'Milligram',
+    Mikrogram: 'Microgram',
+    'Unit Internasional': 'International Unit',
+    Gram: 'Gram',
+    Liter: 'Liter',
     'Grafik Pertumbuhan WHO & KMS': 'WHO & KMS Growth Chart',
 } as const satisfies Catalog;

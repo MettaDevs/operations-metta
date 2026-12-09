@@ -14,6 +14,8 @@ import { Select } from '@operations-metta/ui/select';
 import { Switch } from '@operations-metta/ui/switch';
 import { useConfirmation } from '@operations-metta/ui/use-confirmation';
 import { useQueryClient } from '@tanstack/react-query';
+import { VaccineDoseUnitSelect } from './vaccine-dose-unit-select.tsx';
+import { normalizeVaccineDoseUnit } from './vaccine-dose-unit.ts';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -67,7 +69,7 @@ export function VaccineCard({
         default_dose_number: String(vaccine?.default_dose_number ?? 1),
         route_code: vaccine?.route_code ?? ('IM' as const),
         default_dose_quantity: String(vaccine?.default_dose_quantity ?? 0.5),
-        dose_unit: vaccine?.dose_unit ?? 'mL',
+        dose_unit: normalizeVaccineDoseUnit(vaccine?.dose_unit) ?? 'mL',
         sort_order: String(vaccine?.sort_order ?? 0),
         is_active: vaccine?.is_active ?? true,
     };
@@ -115,7 +117,7 @@ export function VaccineCard({
             default_dose_number: Number(form.default_dose_number) || 1,
             route_code: form.route_code,
             default_dose_quantity: Number(form.default_dose_quantity) || 0.5,
-            dose_unit: form.dose_unit.trim() || 'mL',
+            dose_unit: normalizeVaccineDoseUnit(form.dose_unit) ?? 'mL',
             sort_order: Number(form.sort_order) || 0,
             is_active: form.is_active,
         };
@@ -536,18 +538,17 @@ export function VaccineCard({
                                 }
                             />
                         </FormControl>
-                        <FormControl error={errors.dose_unit?.[0]}>
-                            <Input
-                                label={t('Satuan dosis')}
-                                maxLength={20}
-                                data-error-field="dose_unit"
+                        <FormControl
+                            error={errors.dose_unit?.[0]}
+                            data-error-field="dose_unit"
+                        >
+                            <VaccineDoseUnitSelect
+                                label={t('Satuan dosis (UCUM)')}
                                 value={form.dose_unit}
-                                readOnly={!editing}
-                                onChange={(event) =>
-                                    setForm({
-                                        ...form,
-                                        dose_unit: event.target.value,
-                                    })
+                                editable={editing}
+                                portalContainer={portalContainer}
+                                onChange={(dose_unit) =>
+                                    setForm({ ...form, dose_unit })
                                 }
                             />
                         </FormControl>

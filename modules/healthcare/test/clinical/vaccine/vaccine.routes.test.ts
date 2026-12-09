@@ -95,6 +95,16 @@ describe.skipIf(!process.env.DB_HOST)('Master vaksin API', () => {
         expect(created.drug_id).toBe(drug.id);
         expect(created.kfa_code).toBe('93026075');
 
+        const invalidUnitErrors = await refused(
+            await clinic.admin.post(`${api}/vaccines`, {
+                category_id: categories.data[0]!.id,
+                code: 'BCG_BAD_UNIT',
+                name: 'Uji Satuan Tidak Valid',
+                dose_unit: 'sendok',
+            }),
+        );
+        expect(invalidUnitErrors.dose_unit).toBeDefined();
+
         const dupErrors = await refused(
             await clinic.admin.post(`${api}/vaccines`, {
                 category_id: categories.data[0]!.id,
@@ -108,6 +118,7 @@ describe.skipIf(!process.env.DB_HOST)('Master vaksin API', () => {
             await json<{
                 data: {
                     name: string;
+                    dose_unit: string;
                     drug_id: string | null;
                     version: number;
                 };
@@ -116,6 +127,7 @@ describe.skipIf(!process.env.DB_HOST)('Master vaksin API', () => {
                     category_id: categories.data[0]!.id,
                     code: 'BCG_CUSTOM',
                     name: 'BCG Uji Diperbarui',
+                    dose_unit: 'tetes',
                     drug_id: null,
                     version: created.version,
                 }),
@@ -123,6 +135,7 @@ describe.skipIf(!process.env.DB_HOST)('Master vaksin API', () => {
             )
         ).data;
         expect(updated.name).toBe('BCG Uji Diperbarui');
+        expect(updated.dose_unit).toBe('[drp]');
         expect(updated.drug_id).toBeNull();
 
         const deleted = await clinic.admin.delete(
