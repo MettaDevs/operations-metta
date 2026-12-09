@@ -10,7 +10,7 @@ import {
     PageDialogContent,
 } from '@operations-metta/ui/page-dialog';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
-import { Select } from '@operations-metta/ui/select';
+import { InlineOptionLookup } from './inline-option-lookup.tsx';
 import { useIncrementalList } from '@operations-metta/ui/use-incremental-list';
 import type { ListLoader } from '@operations-metta/ui/use-incremental-list';
 import { useSuspenseQuery } from '@tanstack/react-query';
@@ -145,7 +145,7 @@ function VaccinesPage(): ReactNode {
                             <div className="p-4">
                                 <FormGrid columns={1}>
                                     <FormControl>
-                                        <Select
+                                        <InlineOptionLookup
                                             label={t('Kategori')}
                                             items={[
                                                 {
@@ -158,7 +158,7 @@ function VaccinesPage(): ReactNode {
                                                 })),
                                             ]}
                                             value={category_id ?? ALL}
-                                            onValueChange={(value) =>
+                                            onChange={(value) =>
                                                 setSearch({
                                                     category_id:
                                                         value && value !== ALL
@@ -166,16 +166,13 @@ function VaccinesPage(): ReactNode {
                                                             : undefined,
                                                 })
                                             }
-                                            searchPlaceholder={t(
-                                                'Cari kategori',
-                                            )}
                                             emptyMessage={t(
                                                 'Kategori tidak ditemukan.',
                                             )}
                                         />
                                     </FormControl>
                                     <FormControl>
-                                        <Select
+                                        <InlineOptionLookup
                                             label={t('Sasaran usia')}
                                             items={[
                                                 {
@@ -196,7 +193,7 @@ function VaccinesPage(): ReactNode {
                                                 },
                                             ]}
                                             value={age_group ?? ALL}
-                                            onValueChange={(value) =>
+                                            onChange={(value) =>
                                                 setSearch({
                                                     age_group:
                                                         value === 'anak' ||
@@ -206,16 +203,13 @@ function VaccinesPage(): ReactNode {
                                                             : undefined,
                                                 })
                                             }
-                                            searchPlaceholder={t(
-                                                'Cari sasaran',
-                                            )}
                                             emptyMessage={t(
                                                 'Sasaran tidak ditemukan.',
                                             )}
                                         />
                                     </FormControl>
                                     <FormControl>
-                                        <Select
+                                        <InlineOptionLookup
                                             label={t('Status')}
                                             items={[
                                                 {
@@ -232,7 +226,7 @@ function VaccinesPage(): ReactNode {
                                                 },
                                             ]}
                                             value={status ?? ALL}
-                                            onValueChange={(value) =>
+                                            onChange={(value) =>
                                                 setSearch({
                                                     status:
                                                         value === 'active' ||
@@ -241,7 +235,6 @@ function VaccinesPage(): ReactNode {
                                                             : undefined,
                                                 })
                                             }
-                                            searchPlaceholder={t('Cari status')}
                                             emptyMessage={t(
                                                 'Status tidak ditemukan.',
                                             )}

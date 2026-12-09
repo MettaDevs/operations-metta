@@ -1,27 +1,68 @@
 import { useT, type TranslateFn } from '@operations-metta/ui/i18n';
-import { Select } from '@operations-metta/ui/select';
 import type { ReactNode, RefObject } from 'react';
+import {
+    InlineOptionLookup,
+    type InlineOption,
+} from './inline-option-lookup.tsx';
 import {
     normalizeVaccineDoseUnit,
     type VaccineDoseUnit,
 } from './vaccine-dose-unit.ts';
 
-function doseUnitItems(
-    t: TranslateFn,
-): Array<{ value: VaccineDoseUnit; label: string }> {
+function doseUnitItems(t: TranslateFn): InlineOption<VaccineDoseUnit>[] {
     return [
-        { value: 'mL', label: `mL · ${t('Mililiter')}` },
-        { value: '[drp]', label: `[drp] · ${t('Tetes')}` },
-        { value: '{dose}', label: `{dose} · ${t('Dosis')}` },
-        { value: 'mg', label: `mg · ${t('Miligram')}` },
-        { value: 'ug', label: `ug · ${t('Mikrogram')}` },
-        { value: '[IU]', label: `[IU] · ${t('Unit Internasional')}` },
-        { value: 'g', label: `g · ${t('Gram')}` },
-        { value: 'L', label: `L · ${t('Liter')}` },
+        {
+            value: 'mL',
+            code: 'mL',
+            label: `mL · ${t('Mililiter')}`,
+            detail: t('Mililiter'),
+        },
+        {
+            value: '[drp]',
+            code: '[drp]',
+            label: `[drp] · ${t('Tetes')}`,
+            detail: t('Tetes'),
+        },
+        {
+            value: '{dose}',
+            code: '{dose}',
+            label: `{dose} · ${t('Dosis')}`,
+            detail: t('Dosis'),
+        },
+        {
+            value: 'mg',
+            code: 'mg',
+            label: `mg · ${t('Miligram')}`,
+            detail: t('Miligram'),
+        },
+        {
+            value: 'ug',
+            code: 'ug',
+            label: `ug · ${t('Mikrogram')}`,
+            detail: t('Mikrogram'),
+        },
+        {
+            value: '[IU]',
+            code: '[IU]',
+            label: `[IU] · ${t('Unit Internasional')}`,
+            detail: t('Unit Internasional'),
+        },
+        {
+            value: 'g',
+            code: 'g',
+            label: `g · ${t('Gram')}`,
+            detail: t('Gram'),
+        },
+        {
+            value: 'L',
+            code: 'L',
+            label: `L · ${t('Liter')}`,
+            detail: t('Liter'),
+        },
     ];
 }
 
-/** Pemilih satuan dosis vaksin berbasis kode standar UCUM SATUSEHAT. */
+/** Pemilih satuan dosis vaksin berbasis kode standar UCUM SATUSEHAT dengan pencarian inline. */
 export function VaccineDoseUnitSelect({
     label,
     value,
@@ -37,17 +78,18 @@ export function VaccineDoseUnitSelect({
 }): ReactNode {
     const t = useT();
     return (
-        <Select
+        <InlineOptionLookup
             label={label}
+            editable={editable}
             portalContainer={portalContainer}
             items={doseUnitItems(t)}
             value={normalizeVaccineDoseUnit(value) ?? 'mL'}
-            onValueChange={(selected) => {
-                if (!editable || !selected) return;
+            onChange={(selected) => {
                 const normalized = normalizeVaccineDoseUnit(selected);
                 if (normalized) onChange(normalized);
             }}
-            searchPlaceholder={t('Cari satuan UCUM')}
+            codeHeader={t('UCUM')}
+            labelHeader={t('Satuan')}
             emptyMessage={t('Satuan UCUM tidak ditemukan.')}
         />
     );

@@ -121,6 +121,26 @@ const tableStyle =
 const unsavedHint =
     'Kartu yang bisa diubah melaporkan isian yang belum disimpan lewat `dirty` (usePageDialogRecord, atau PageDialog bila pemanggil memegang isiannya), supaya Escape, Kembali, dan Tutup bertanya sebelum membuangnya.';
 
+// Dropdown pilihan tunggal wajib inline (InlineLookup), kecuali pilihan banyak (MultiSelect). Berkas lama yang
+// belum dimigrasikan sementara ada di scripts/check-ui-inline-dropdown-allowlist.json.
+const inlineDropdownAllowlistPath = join(
+    root,
+    'scripts/check-ui-inline-dropdown-allowlist.json',
+);
+const inlineDropdownAllowlist = new Set<string>();
+if (existsSync(inlineDropdownAllowlistPath)) {
+    const parsed: unknown = JSON.parse(
+        readFileSync(inlineDropdownAllowlistPath, 'utf8'),
+    );
+    if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+            if (typeof item === 'string') inlineDropdownAllowlist.add(item);
+        }
+    }
+}
+const inlineDropdownHint =
+    'Gunakan InlineLookup (@operations-metta/ui/inline-lookup) atau MultiSelect; dropdown Select dengan kolom pencarian terpisah di popup dilarang.';
+
 // Layar: daftar, tabel, dan susunan form.
 for (const file of screens) {
     const source = parse(file);
@@ -141,6 +161,13 @@ for (const file of screens) {
                         imported,
                         module: node.moduleSpecifier.text,
                     });
+                    if (
+                        imported === 'Select' &&
+                        node.moduleSpecifier.text ===
+                            '@operations-metta/ui/select' &&
+                        !inlineDropdownAllowlist.has(shown(file))
+                    )
+                        report(node, inlineDropdownHint);
                     if (
                         imported === 'Table' &&
                         node.moduleSpecifier.text ===
@@ -448,6 +475,19 @@ for (const file of browserCode) {
             report(
                 node,
                 'Tombol nonaktif tetap menerima pointer supaya title berisi alasannya tampil saat disorot; jangan pakai disabled:pointer-events-none.',
+            );
+        if (
+            ts.isJsxElement(node) &&
+            node.openingElement.tagName.getText() === 'ComboboxContent' &&
+            !file.endsWith('multi-select.tsx') &&
+            !file.endsWith('select.tsx') &&
+            elementsUnder(node).some(
+                (child) => child.tagName.getText() === 'ComboboxInput',
+            )
+        )
+            report(
+                node,
+                'Dropdown pilihan tunggal tidak boleh menaruh kolom pencarian ComboboxInput terpisah di dalam ComboboxContent (kecuali MultiSelect); taruh pencarian inline di field (pola InlineLookup).',
             );
         ts.forEachChild(node, visit);
     };

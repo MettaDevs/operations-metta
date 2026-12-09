@@ -10,8 +10,8 @@ import {
     PageDialogToolbar,
     usePageDialogRecord,
 } from '@operations-metta/ui/page-dialog';
-import { Select } from '@operations-metta/ui/select';
 import { Switch } from '@operations-metta/ui/switch';
+import { InlineOptionLookup } from './inline-option-lookup.tsx';
 import { useConfirmation } from '@operations-metta/ui/use-confirmation';
 import { useQueryClient } from '@tanstack/react-query';
 import { VaccineDoseUnitSelect } from './vaccine-dose-unit-select.tsx';
@@ -231,20 +231,20 @@ export function VaccineCard({
                             error={errors.category_id?.[0]}
                             data-error-field="category_id"
                         >
-                            <Select
+                            <InlineOptionLookup
                                 label={t('Kategori vaksin')}
                                 required
+                                editable={editing}
                                 portalContainer={portalContainer}
                                 items={categoryItems}
                                 value={form.category_id}
-                                onValueChange={(value) => {
-                                    if (editing && value)
+                                onChange={(value) => {
+                                    if (value)
                                         setForm({
                                             ...form,
                                             category_id: value,
                                         });
                                 }}
-                                searchPlaceholder={t('Cari kategori')}
                                 emptyMessage={t('Kategori tidak ditemukan.')}
                             />
                         </FormControl>
@@ -252,8 +252,9 @@ export function VaccineCard({
                             error={errors.age_group?.[0]}
                             data-error-field="age_group"
                         >
-                            <Select
+                            <InlineOptionLookup
                                 label={t('Sasaran usia')}
+                                editable={editing}
                                 portalContainer={portalContainer}
                                 items={[
                                     { value: 'anak', label: t('Anak') },
@@ -261,16 +262,14 @@ export function VaccineCard({
                                     { value: 'semua', label: t('Semua usia') },
                                 ]}
                                 value={form.age_group}
-                                onValueChange={(value) => {
+                                onChange={(value) => {
                                     if (
-                                        editing &&
-                                        (value === 'anak' ||
-                                            value === 'dewasa' ||
-                                            value === 'semua')
+                                        value === 'anak' ||
+                                        value === 'dewasa' ||
+                                        value === 'semua'
                                     )
                                         setForm({ ...form, age_group: value });
                                 }}
-                                searchPlaceholder={t('Cari sasaran')}
                                 emptyMessage={t('Sasaran tidak ditemukan.')}
                             />
                         </FormControl>
@@ -380,8 +379,9 @@ export function VaccineCard({
                             error={errors.program_reason?.[0]}
                             data-error-field="program_reason"
                         >
-                            <Select
+                            <InlineOptionLookup
                                 label={t('Alasan program (SATUSEHAT)')}
+                                editable={editing}
                                 portalContainer={portalContainer}
                                 items={[
                                     {
@@ -418,17 +418,15 @@ export function VaccineCard({
                                     },
                                 ]}
                                 value={form.program_reason ?? EMPTY_VALUE}
-                                onValueChange={(value) => {
-                                    if (!editing) return;
+                                onChange={(value) =>
                                     setForm({
                                         ...form,
                                         program_reason:
                                             PROGRAM_REASONS.find(
                                                 (reason) => reason === value,
                                             ) ?? null,
-                                    });
-                                }}
-                                searchPlaceholder={t('Cari alasan')}
+                                    })
+                                }
                                 emptyMessage={t('Alasan tidak ditemukan.')}
                             />
                         </FormControl>
@@ -474,36 +472,42 @@ export function VaccineCard({
                             error={errors.route_code?.[0]}
                             data-error-field="route_code"
                         >
-                            <Select
+                            <InlineOptionLookup
                                 label={t('Rute pemberian')}
+                                editable={editing}
                                 portalContainer={portalContainer}
                                 items={[
                                     {
                                         value: 'IM',
+                                        code: 'IM',
                                         label: t('IM (Intramuskular)'),
                                     },
                                     {
                                         value: 'PO',
+                                        code: 'PO',
                                         label: t('PO (Oral / Tetes)'),
                                     },
-                                    { value: 'SC', label: t('SC (Subkutan)') },
+                                    {
+                                        value: 'SC',
+                                        code: 'SC',
+                                        label: t('SC (Subkutan)'),
+                                    },
                                     {
                                         value: 'ID',
+                                        code: 'ID',
                                         label: t('ID (Intradermal)'),
                                     },
                                 ]}
                                 value={form.route_code}
-                                onValueChange={(value) => {
+                                onChange={(value) => {
                                     if (
-                                        editing &&
-                                        (value === 'IM' ||
-                                            value === 'PO' ||
-                                            value === 'SC' ||
-                                            value === 'ID')
+                                        value === 'IM' ||
+                                        value === 'PO' ||
+                                        value === 'SC' ||
+                                        value === 'ID'
                                     )
                                         setForm({ ...form, route_code: value });
                                 }}
-                                searchPlaceholder={t('Cari rute')}
                                 emptyMessage={t('Rute tidak ditemukan.')}
                             />
                         </FormControl>

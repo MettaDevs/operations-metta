@@ -79,6 +79,7 @@ Keputusan pemilik produk, 9 November 2026: layar adalah SPA dengan TanStack Rout
     Keduanya di-commit supaya TypeScript mengenalnya, dan tidak pernah disunting tangan. `bun run build` dan `bun run dev` menulisnya ulang. `bun run check:generated` menolak berkas yang tertinggal, dan CI menjalankannya. `src/client.tsx` satu-satunya berkas yang meng-import `.page.tsx` langsung, dan `check:boundaries` mengizinkan itu.
 
 - **Data.** Halaman memanggil API lewat `api` (klien oRPC) dan `orpc` (TanStack Query) dari `src/platform/shell/index.ts`.
+    - **Dropdown memakai pencarian inline.** Semua dropdown pilihan tunggal wajib memakai `InlineLookup` (`@operations-metta/ui/inline-lookup`) dengan pencarian langsung di dalam field, atau `InlineLookup` + `MultiSelect` (`@operations-metta/ui/multi-select`) bila memang membutuhkan pilihan banyak. Dilarang membuat atau memakai dropdown dengan kolom pencarian terpisah di dalam popup (termasuk `Select` baru), kecuali pada `MultiSelect`. Layar lama yang belum dimigrasikan dipantau di `scripts/check-ui-inline-dropdown-allowlist.json` oleh `bun run check:ui`.
     - Tipe input dan output datang dari router di `src/main.ts`, jadi tidak ditulis ulang di layar.
     - Body yang divalidasi service, bukan oRPC, diberi tipe lewat `typedBody<z.input<typeof schema>>()`. Dengan begitu pesan 422-nya tetap milik service.
     - Query string yang dibaca handler dari URL-nya sendiri diberi tipe lewat `typedQuery<z.input<typeof schema>>()`, misalnya `organizationPageQuerySchema`.

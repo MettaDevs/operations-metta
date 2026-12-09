@@ -25,7 +25,6 @@ import {
     PageDialogToolbar,
     usePageDialogRecord,
 } from '@operations-metta/ui/page-dialog';
-import { Select } from '@operations-metta/ui/select';
 import { Switch } from '@operations-metta/ui/switch';
 import { Textarea } from '@operations-metta/ui/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -41,6 +40,7 @@ import {
     orpc,
     type ApiBody,
 } from '@core/platform/shell/index.ts';
+import { InlineOptionLookup } from '../../clinical/vaccine/inline-option-lookup.tsx';
 import { VaccineDoseUnitSelect } from '../../clinical/vaccine/vaccine-dose-unit-select.tsx';
 import { normalizeVaccineDoseUnit } from '../../clinical/vaccine/vaccine-dose-unit.ts';
 import { ImmunizationChart } from './immunization-chart.tsx';
@@ -365,6 +365,9 @@ function ImmunizationEditor({
     const [ageFilter, setAgeFilter] = useState<'semua' | 'anak' | 'dewasa'>(
         () => (data.age.is_child ? 'anak' : 'dewasa'),
     );
+    const [catalogSize, setCatalogSize] = useState<
+        'full' | 'medium' | 'compact'
+    >('full');
     const [items, setItems] = useState<DraftImmunizationRow[]>(() =>
         buildInitialItems(data),
     );
@@ -948,41 +951,90 @@ function ImmunizationEditor({
                                     title={t('Pilih cepat dari daftar vaksin')}
                                 >
                                     <div className="space-y-2">
-                                        <div className="flex flex-wrap items-center justify-end gap-1">
-                                            {(
-                                                [
-                                                    ['semua', t('Semua')],
-                                                    ['anak', t('Anak')],
-                                                    ['dewasa', t('Dewasa')],
-                                                ] as const
-                                            ).map(([key, label]) => (
-                                                <Button
-                                                    key={key}
-                                                    type="button"
-                                                    size="xs"
-                                                    variant={
-                                                        ageFilter === key
-                                                            ? 'default'
-                                                            : 'outline'
-                                                    }
-                                                    onClick={() =>
-                                                        setAgeFilter(key)
-                                                    }
-                                                >
-                                                    {label}
-                                                </Button>
-                                            ))}
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex flex-wrap items-center gap-1">
+                                                {(
+                                                    [
+                                                        ['semua', t('Semua')],
+                                                        ['anak', t('Anak')],
+                                                        ['dewasa', t('Dewasa')],
+                                                    ] as const
+                                                ).map(([key, label]) => (
+                                                    <Button
+                                                        key={key}
+                                                        type="button"
+                                                        size="xs"
+                                                        variant={
+                                                            ageFilter === key
+                                                                ? 'default'
+                                                                : 'outline'
+                                                        }
+                                                        onClick={() =>
+                                                            setAgeFilter(key)
+                                                        }
+                                                    >
+                                                        {label}
+                                                    </Button>
+                                                ))}
+                                            </div>
+                                            <div
+                                                className="flex flex-wrap items-center gap-1"
+                                                role="group"
+                                                aria-label={t(
+                                                    'Ukuran kotak daftar',
+                                                )}
+                                            >
+                                                {(
+                                                    [
+                                                        ['full', t('Penuh')],
+                                                        ['medium', t('Sedang')],
+                                                        [
+                                                            'compact',
+                                                            t('Ringkas'),
+                                                        ],
+                                                    ] as const
+                                                ).map(
+                                                    ([sizeKey, sizeLabel]) => (
+                                                        <Button
+                                                            key={sizeKey}
+                                                            type="button"
+                                                            size="xs"
+                                                            variant={
+                                                                catalogSize ===
+                                                                sizeKey
+                                                                    ? 'secondary'
+                                                                    : 'ghost'
+                                                            }
+                                                            onClick={() =>
+                                                                setCatalogSize(
+                                                                    sizeKey,
+                                                                )
+                                                            }
+                                                        >
+                                                            {sizeLabel}
+                                                        </Button>
+                                                    ),
+                                                )}
+                                            </div>
                                         </div>
-                                        <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+                                        <div
+                                            className={
+                                                catalogSize === 'full'
+                                                    ? 'grid grid-cols-1 gap-x-4 gap-y-2 md:grid-cols-2 xl:grid-cols-3'
+                                                    : catalogSize === 'medium'
+                                                      ? 'grid max-h-64 min-h-32 resize-y grid-cols-1 gap-x-4 gap-y-2 overflow-y-auto rounded-md border p-2 md:grid-cols-2 xl:grid-cols-3'
+                                                      : 'grid max-h-36 min-h-24 resize-y grid-cols-1 gap-x-4 gap-y-2 overflow-y-auto rounded-md border p-2 md:grid-cols-2 xl:grid-cols-3'
+                                            }
+                                        >
                                             {groupedCatalog.map((group) => (
                                                 <div
                                                     key={group.categoryName}
                                                     className="space-y-1"
                                                 >
-                                                    <p className="text-xs font-medium text-muted-foreground">
+                                                    <p className="border-b pb-0.5 text-xs font-medium text-muted-foreground">
                                                         {group.categoryName}
                                                     </p>
-                                                    <div className="flex flex-wrap gap-1.5">
+                                                    <div className="flex flex-wrap gap-1">
                                                         {group.items.map(
                                                             (v) => {
                                                                 const prior =
@@ -1213,8 +1265,9 @@ function ImmunizationEditor({
                                         />
                                     </FormControl>
                                     <FormControl>
-                                        <Select
+                                        <InlineOptionLookup
                                             label={t('Status ASI saat ini')}
+                                            editable={editable}
                                             portalContainer={portalContainer}
                                             items={[
                                                 {
@@ -1240,8 +1293,7 @@ function ImmunizationEditor({
                                                 visitKms.current_breastfeeding ??
                                                 EMPTY_VALUE
                                             }
-                                            onValueChange={(value) => {
-                                                if (!editable) return;
+                                            onChange={(value) =>
                                                 setVisitKms({
                                                     ...visitKms,
                                                     current_breastfeeding:
@@ -1249,11 +1301,8 @@ function ImmunizationEditor({
                                                             (opt) =>
                                                                 opt === value,
                                                         ) ?? null,
-                                                });
-                                            }}
-                                            searchPlaceholder={t(
-                                                'Cari status ASI',
-                                            )}
+                                                })
+                                            }
                                             emptyMessage={t('Tidak ditemukan.')}
                                         />
                                     </FormControl>
@@ -1660,8 +1709,9 @@ function ImmunizationRowCard({
 
             <FormGrid>
                 <FormControl>
-                    <Select
+                    <InlineOptionLookup
                         label={t('Jenis pencatatan')}
+                        editable={editable}
                         portalContainer={portalContainer}
                         items={[
                             {
@@ -1678,8 +1728,7 @@ function ImmunizationRowCard({
                             },
                         ]}
                         value={row.mode}
-                        onValueChange={(value) => {
-                            if (!editable) return;
+                        onChange={(value) => {
                             if (
                                 value === 'primary' ||
                                 value === 'not-done' ||
@@ -1693,7 +1742,6 @@ function ImmunizationRowCard({
                                 });
                             }
                         }}
-                        searchPlaceholder={t('Cari jenis')}
                         emptyMessage={t('Tidak ditemukan.')}
                     />
                 </FormControl>
@@ -1837,9 +1885,11 @@ function ImmunizationRowCard({
 
                         {row.drug_id && availableBatches.length > 0 && (
                             <FormControl>
-                                <Select
+                                <InlineOptionLookup
                                     label={t('Batch stok persediaan')}
+                                    editable={editable}
                                     portalContainer={portalContainer}
+                                    popupClassName="w-96 max-w-[90vw]"
                                     items={[
                                         {
                                             value: EMPTY_VALUE,
@@ -1849,12 +1899,13 @@ function ImmunizationRowCard({
                                         },
                                         ...availableBatches.map((b) => ({
                                             value: b.id,
+                                            code: b.batch_number,
                                             label: `${b.batch_number}${b.expiry_date ? ` (${b.expiry_date.slice(0, 10)})` : ''}${b.stock_quantity !== null ? ` · Stok ${b.stock_quantity}` : ''}`,
+                                            detail: `${b.expiry_date ? b.expiry_date.slice(0, 10) : '-'}${b.stock_quantity !== null ? ` · Stok ${b.stock_quantity}` : ''}`,
                                         })),
                                     ]}
                                     value={row.batch_id ?? EMPTY_VALUE}
-                                    onValueChange={(value) => {
-                                        if (!editable) return;
+                                    onChange={(value) => {
                                         if (!value || value === EMPTY_VALUE) {
                                             onUpdate({ batch_id: null });
                                             return;
@@ -1874,7 +1925,8 @@ function ImmunizationRowCard({
                                                 ) ?? row.expiration_date,
                                         });
                                     }}
-                                    searchPlaceholder={t('Cari batch')}
+                                    codeHeader={t('No. Batch')}
+                                    labelHeader={t('Kedaluwarsa & Stok')}
                                     emptyMessage={t('Batch tidak ditemukan.')}
                                 />
                             </FormControl>
@@ -1955,30 +2007,36 @@ function ImmunizationRowCard({
                         </FormControl>
 
                         <FormControl>
-                            <Select
+                            <InlineOptionLookup
                                 label={t('Rute')}
+                                editable={editable}
                                 portalContainer={portalContainer}
                                 items={[
                                     {
                                         value: 'IM',
+                                        code: 'IM',
                                         label: t('IM (Intramuskular)'),
                                     },
                                     {
                                         value: 'PO',
+                                        code: 'PO',
                                         label: t('PO (Oral / Tetes)'),
                                     },
-                                    { value: 'SC', label: t('SC (Subkutan)') },
+                                    {
+                                        value: 'SC',
+                                        code: 'SC',
+                                        label: t('SC (Subkutan)'),
+                                    },
                                     {
                                         value: 'ID',
+                                        code: 'ID',
                                         label: t('ID (Intradermal)'),
                                     },
                                 ]}
                                 value={row.route_code || 'IM'}
-                                onValueChange={(value) => {
-                                    if (editable && value)
-                                        onUpdate({ route_code: value });
+                                onChange={(value) => {
+                                    if (value) onUpdate({ route_code: value });
                                 }}
-                                searchPlaceholder={t('Cari rute')}
                                 emptyMessage={t('Tidak ditemukan.')}
                             />
                         </FormControl>
@@ -1999,42 +2057,48 @@ function ImmunizationRowCard({
 
                 {row.mode === 'not-done' && (
                     <FormControl>
-                        <Select
+                        <InlineOptionLookup
                             label={t('Alasan penundaan / penolakan')}
                             required
+                            editable={editable}
                             portalContainer={portalContainer}
+                            popupClassName="w-96 max-w-[90vw]"
                             items={[
                                 {
                                     value: 'PATOBJ',
+                                    code: 'PATOBJ',
                                     label: t('PATOBJ (Pasien / wali menolak)'),
                                 },
                                 {
                                     value: 'MEDPREC',
+                                    code: 'MEDPREC',
                                     label: t('MEDPREC (Kontraindikasi medis)'),
                                 },
                                 {
                                     value: 'OSTOCK',
+                                    code: 'OSTOCK',
                                     label: t('OSTOCK (Stok vaksin kosong)'),
                                 },
                                 {
                                     value: 'IMMUNE',
+                                    code: 'IMMUNE',
                                     label: t('IMMUNE (Sudah kebal)'),
                                 },
                                 {
                                     value: 'IS000001',
+                                    code: 'IS000001',
                                     label: t('IS000001 (Vaksinasi ditunda)'),
                                 },
                                 {
                                     value: 'IS000002',
+                                    code: 'IS000002',
                                     label: t('IS000002 (Tidak diberikan)'),
                                 },
                             ]}
                             value={row.status_reason || 'MEDPREC'}
-                            onValueChange={(value) => {
-                                if (editable && value)
-                                    onUpdate({ status_reason: value });
+                            onChange={(value) => {
+                                if (value) onUpdate({ status_reason: value });
                             }}
-                            searchPlaceholder={t('Cari alasan')}
                             emptyMessage={t('Alasan tidak ditemukan.')}
                         />
                     </FormControl>
@@ -2043,8 +2107,9 @@ function ImmunizationRowCard({
                 {row.mode === 'historical' && (
                     <>
                         <FormControl>
-                            <Select
+                            <InlineOptionLookup
                                 label={t('Sumber bukti riwayat')}
+                                editable={editable}
                                 portalContainer={portalContainer}
                                 items={[
                                     {
@@ -2061,8 +2126,7 @@ function ImmunizationRowCard({
                                     },
                                 ]}
                                 value={row.report_origin ?? 'recall'}
-                                onValueChange={(value) => {
-                                    if (!editable) return;
+                                onChange={(value) => {
                                     if (
                                         value === 'recall' ||
                                         value === 'record' ||
@@ -2070,7 +2134,6 @@ function ImmunizationRowCard({
                                     )
                                         onUpdate({ report_origin: value });
                                 }}
-                                searchPlaceholder={t('Cari sumber')}
                                 emptyMessage={t('Tidak ditemukan.')}
                             />
                         </FormControl>
@@ -2129,8 +2192,9 @@ function ImmunizationRowCard({
                 )}
 
                 <FormControl>
-                    <Select
+                    <InlineOptionLookup
                         label={t('Program imunisasi (SATUSEHAT)')}
+                        editable={editable}
                         portalContainer={portalContainer}
                         items={[
                             { value: EMPTY_VALUE, label: t('Tidak diisi') },
@@ -2143,16 +2207,14 @@ function ImmunizationRowCard({
                             { value: 'IM-Pilihan', label: t('IM-Pilihan') },
                         ]}
                         value={row.program_reason || EMPTY_VALUE}
-                        onValueChange={(value) => {
-                            if (!editable) return;
+                        onChange={(value) =>
                             onUpdate({
                                 program_reason:
                                     !value || value === EMPTY_VALUE
                                         ? ''
                                         : value,
-                            });
-                        }}
-                        searchPlaceholder={t('Cari program')}
+                            })
+                        }
                         emptyMessage={t('Tidak ditemukan.')}
                     />
                 </FormControl>
