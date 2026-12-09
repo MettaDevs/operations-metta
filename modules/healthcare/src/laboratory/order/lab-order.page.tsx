@@ -253,6 +253,7 @@ function LabOrderDetailPage(): ReactNode {
     );
 
     const [patientCardOpen, setPatientCardOpen] = useState(true);
+    const [specimensMounted, setSpecimensMounted] = useState(false);
     const [specimenDialogOpen, setSpecimenDialogOpen] = useState(false);
     const specimenDialogRef = useRef<HTMLDivElement>(null);
     const [addItemsDialogOpen, setAddItemsDialogOpen] = useState(false);
@@ -1388,7 +1389,10 @@ function LabOrderDetailPage(): ReactNode {
                                             ? 'border-primary text-primary'
                                             : 'border-transparent text-muted-foreground'
                                     }`}
-                                    onClick={() => setActiveTab('specimens')}
+                                    onClick={() => {
+                                        setSpecimensMounted(true);
+                                        setActiveTab('specimens');
+                                    }}
                                 >
                                     {t('Pengambilan Spesimen ({count})', {
                                         count: order.specimens.length,
@@ -1396,165 +1400,164 @@ function LabOrderDetailPage(): ReactNode {
                                 </button>
                             </div>
 
-                            {activeTab === 'specimens' ? (
-                                <LabSpecimenTab
-                                    order={order}
-                                    metadata={metadata}
-                                    editable={editable}
-                                    onUpdated={() => void refetch()}
-                                />
-                            ) : (
-                                <div className="space-y-6">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <p className="text-xs text-muted-foreground">
-                                            {t(
-                                                'Daftar pemeriksaan di bawah ini berasal dari order Registrasi atau Poli.',
-                                            )}
-                                        </p>
-                                        {editable &&
-                                            order.status !== 'selesai' && (
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="outline"
-                                                        disabled={busy}
-                                                        onClick={() => {
-                                                            setPickedProcedureIds(
-                                                                [],
-                                                            );
-                                                            setAddItemsDialogOpen(
-                                                                true,
-                                                            );
-                                                        }}
-                                                    >
-                                                        <Plus className="mr-1.5 size-4" />
-                                                        {t(
-                                                            'Tambah Pemeriksaan',
-                                                        )}
-                                                    </Button>
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="outline"
-                                                        className="border-destructive/30 text-destructive hover:bg-destructive/10"
-                                                        disabled={busy}
-                                                        onClick={() =>
-                                                            void cancelWholeOrder()
-                                                        }
-                                                    >
-                                                        <Trash2 className="mr-1.5 size-4" />
-                                                        {t('Batalkan Semua')}
-                                                    </Button>
-                                                </div>
-                                            )}
-                                    </div>
-
-                                    <DataTable
-                                        flush
-                                        cellMode="form"
-                                        showRowNumbers={false}
-                                        data={unifiedRows}
-                                        columns={unifiedColumns}
-                                        getRowKey={(entry) => entry.id}
-                                        getRowLabel={(entry) =>
-                                            entry.kind === 'item'
-                                                ? entry.item.procedure_name
-                                                : entry.result.name
-                                        }
+                            {(specimensMounted ||
+                                activeTab === 'specimens') && (
+                                <div
+                                    className={
+                                        activeTab === 'specimens'
+                                            ? undefined
+                                            : 'hidden'
+                                    }
+                                >
+                                    <LabSpecimenTab
+                                        order={order}
+                                        metadata={metadata}
+                                        editable={editable}
+                                        onUpdated={() => void refetch()}
                                     />
-
-                                    <div className="grid gap-4 lg:grid-cols-2">
-                                        <div className="space-y-4 rounded-lg border bg-card p-4">
-                                            <h3 className="text-sm font-semibold">
-                                                {t('Kesimpulan / Saran')}
-                                            </h3>
-                                            <FormControl>
-                                                <Textarea
-                                                    label={t(
-                                                        'Catatan kesimpulan',
-                                                    )}
-                                                    rows={4}
-                                                    value={conclusion}
-                                                    readOnly={!editable}
-                                                    onChange={(e) =>
-                                                        setConclusion(
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                />
-                                            </FormControl>
-                                        </div>
-
-                                        <div className="space-y-4 rounded-lg border bg-card p-4">
-                                            <h3 className="text-sm font-semibold">
-                                                {t(
-                                                    'Rujuk Laboratorium Eksternal',
-                                                )}
-                                            </h3>
-                                            <Field
-                                                orientation="horizontal"
-                                                className="w-auto"
-                                            >
-                                                <Switch
-                                                    id={referralId}
-                                                    checked={externalReferral}
-                                                    disabled={!editable}
-                                                    onCheckedChange={
-                                                        setExternalReferral
-                                                    }
-                                                />
-                                                <FieldLabel
-                                                    htmlFor={referralId}
-                                                >
-                                                    {t(
-                                                        'Dirujuk ke Vendor / Lab Lain',
-                                                    )}
-                                                </FieldLabel>
-                                            </Field>
-                                            {externalReferral && (
-                                                <div className="space-y-3">
-                                                    <FormControl>
-                                                        <Input
-                                                            label={t(
-                                                                'Nama Lab / Vendor Rujukan',
-                                                            )}
-                                                            value={
-                                                                externalVendorName
-                                                            }
-                                                            readOnly={!editable}
-                                                            onChange={(e) =>
-                                                                setExternalVendorName(
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                        />
-                                                    </FormControl>
-                                                    <FormControl>
-                                                        <Textarea
-                                                            label={t(
-                                                                'Catatan Rujukan',
-                                                            )}
-                                                            rows={3}
-                                                            value={
-                                                                externalReferralNote
-                                                            }
-                                                            readOnly={!editable}
-                                                            onChange={(e) =>
-                                                                setExternalReferralNote(
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                        />
-                                                    </FormControl>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
                                 </div>
                             )}
+                            <div
+                                className={
+                                    activeTab === 'results'
+                                        ? 'space-y-6'
+                                        : 'hidden'
+                                }
+                            >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs text-muted-foreground">
+                                        {t(
+                                            'Daftar pemeriksaan di bawah ini berasal dari order Registrasi atau Poli.',
+                                        )}
+                                    </p>
+                                    {editable && order.status !== 'selesai' && (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={busy}
+                                                onClick={() => {
+                                                    setPickedProcedureIds([]);
+                                                    setAddItemsDialogOpen(true);
+                                                }}
+                                            >
+                                                <Plus className="mr-1.5 size-4" />
+                                                {t('Tambah Pemeriksaan')}
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                                                disabled={busy}
+                                                onClick={() =>
+                                                    void cancelWholeOrder()
+                                                }
+                                            >
+                                                <Trash2 className="mr-1.5 size-4" />
+                                                {t('Batalkan Semua')}
+                                            </Button>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <DataTable
+                                    flush
+                                    cellMode="form"
+                                    showRowNumbers={false}
+                                    data={unifiedRows}
+                                    columns={unifiedColumns}
+                                    getRowKey={(entry) => entry.id}
+                                    getRowLabel={(entry) =>
+                                        entry.kind === 'item'
+                                            ? entry.item.procedure_name
+                                            : entry.result.name
+                                    }
+                                />
+
+                                <div className="grid gap-4 lg:grid-cols-2">
+                                    <div className="space-y-4 rounded-lg border bg-card p-4">
+                                        <h3 className="text-sm font-semibold">
+                                            {t('Kesimpulan / Saran')}
+                                        </h3>
+                                        <FormControl>
+                                            <Textarea
+                                                label={t('Catatan kesimpulan')}
+                                                rows={4}
+                                                value={conclusion}
+                                                readOnly={!editable}
+                                                onChange={(e) =>
+                                                    setConclusion(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </FormControl>
+                                    </div>
+
+                                    <div className="space-y-4 rounded-lg border bg-card p-4">
+                                        <h3 className="text-sm font-semibold">
+                                            {t('Rujuk Laboratorium Eksternal')}
+                                        </h3>
+                                        <Field
+                                            orientation="horizontal"
+                                            className="w-auto"
+                                        >
+                                            <Switch
+                                                id={referralId}
+                                                checked={externalReferral}
+                                                disabled={!editable}
+                                                onCheckedChange={
+                                                    setExternalReferral
+                                                }
+                                            />
+                                            <FieldLabel htmlFor={referralId}>
+                                                {t(
+                                                    'Dirujuk ke Vendor / Lab Lain',
+                                                )}
+                                            </FieldLabel>
+                                        </Field>
+                                        {externalReferral && (
+                                            <div className="space-y-3">
+                                                <FormControl>
+                                                    <Input
+                                                        label={t(
+                                                            'Nama Lab / Vendor Rujukan',
+                                                        )}
+                                                        value={
+                                                            externalVendorName
+                                                        }
+                                                        readOnly={!editable}
+                                                        onChange={(e) =>
+                                                            setExternalVendorName(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                    />
+                                                </FormControl>
+                                                <FormControl>
+                                                    <Textarea
+                                                        label={t(
+                                                            'Catatan Rujukan',
+                                                        )}
+                                                        rows={3}
+                                                        value={
+                                                            externalReferralNote
+                                                        }
+                                                        readOnly={!editable}
+                                                        onChange={(e) =>
+                                                            setExternalReferralNote(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                    />
+                                                </FormControl>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
