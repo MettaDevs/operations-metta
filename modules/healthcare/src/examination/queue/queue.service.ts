@@ -135,10 +135,10 @@ export class ExaminationQueue {
         const date = await visitDate(this.db, this.workspace);
         const tenantId = this.workspace.tenantId;
         const units = grantedUnits(this.workspace);
-        const sections =
+        const [sections, clusters, practitionerRows] = await Promise.all([
             units !== null && !units.length
-                ? []
-                : await this.db.rows(
+                ? Promise.resolve([])
+                : this.db.rows(
                       z.object({
                           id: z.string(),
                           name: z.string(),
@@ -177,11 +177,8 @@ export class ExaminationQueue {
                          ${units === null ? '' : `and s.operating_unit_id in (${placeholders(3, units.length)})`}
                        order by o.name, s.nama`,
                       [tenantId, date, ...(units ?? [])],
-                  );
-        return {
-            date,
-            sections,
-            clusters: await this.db.rows(
+                  ),
+            this.db.rows(
                 z.object({
                     id: z.string(),
                     code: z.string(),
@@ -191,15 +188,19 @@ export class ExaminationQueue {
                  where tenant_id = $1 and deleted_at is null order by urutan, kode`,
                 [tenantId],
             ),
-            user_practitioner_ids: (
-                await this.db.rows(
-                    z.object({ id: z.string() }),
-                    `select id from sim_m_nakes
-                     where tenant_id = $1 and user_id = $2 and aktif and deleted_at is null
-                     order by id`,
-                    [tenantId, this.workspace.userId],
-                )
-            ).map((row) => row.id),
+            this.db.rows(
+                z.object({ id: z.string() }),
+                `select id from sim_m_nakes
+                 where tenant_id = $1 and user_id = $2 and aktif and deleted_at is null
+                 order by id`,
+                [tenantId, this.workspace.userId],
+            ),
+        ]);
+        return {
+            date,
+            sections,
+            clusters,
+            user_practitioner_ids: practitionerRows.map((row) => row.id),
             permissions: {
                 manage: this.workspace.permissions.has(
                     'healthcare.examination.manage',
@@ -247,67 +248,71 @@ export class ExaminationQueue {
         if (practitioner) filters.push(`d.nakes_id = ${bind(practitioner)}`);
         const cluster = lookupId(parameters.get('cluster_id') ?? '');
         if (cluster) filters.push(`r.klaster_id = ${bind(cluster)}`);
-        const counts = await this.db.one(
-            z.object({
-                waiting: z.number(),
-                called: z.number(),
-                in_examination: z.number(),
-                done: z.number(),
-                no_show: z.number(),
-                cancelled: z.number(),
-                total: z.number(),
-            }),
-            `select count(*) filter (where d.status = 'menunggu')::int as waiting,
-                    count(*) filter (where d.status = 'dipanggil')::int as called,
-                    count(*) filter (where d.status = 'diperiksa')::int as in_examination,
-                    count(*) filter (where d.status = 'selesai')::int as done,
-                    count(*) filter (where d.status = 'tidak_datang')::int as no_show,
-                    count(*) filter (where d.status = 'batal')::int as cancelled,
-                    count(*) filter (where d.status <> 'batal')::int as total
-             from sim_tr_registrasi_tujuan d
-             join sim_tr_registrasi r on r.tenant_id = d.tenant_id and r.id = d.registrasi_id
-             where ${filters.join(' and ')}`,
-            bindings,
-        );
+        const countBindings = [...bindings];
         const room = lookupId(parameters.get('room_id') ?? '');
-        // Parameter ruangan hanya untuk query ini; PostgreSQL menolak parameter yang tidak dipakai query lain.
-        const current = room
-            ? await this.db.one(
-                  queueEntrySchema,
-                  `${entrySelect}
-                   where ${filters.join(' and ')} and d.ruangan_id = $${bindings.length + 1}
-                     and d.status = 'dipanggil'
-                   order by calls.called_at desc limit 1`,
-                  [...bindings, room],
-              )
-            : undefined;
+        const roomBindings = [...bindings, room];
         const status = parameters.get('status') ?? '';
         const statusFilter = isDestinationStatus(status)
             ? ` and d.status = ${bind(status)}`
             : '';
-        const batch = await incrementalList(this.db, {
-            query: `${entrySelect} where ${filters.join(' and ')}${statusFilter}`,
-            bindings,
-            parameters,
-            columns: {
-                queue_position: 'queue_position',
-                queue_code: 'queue_code',
-                patient_name: 'patient_name',
-                registered_at: 'registered_at',
-            },
-            searchColumns: [
-                'patient_nrm',
-                'patient_name',
-                'nik',
-                'card_number',
-                'phone',
-                'queue_code',
-                'registration_number',
-            ],
-            numericColumns: ['queue_position'],
-            defaultSort: 'queue_position',
-            defaultDirection: 'asc',
-        });
+        const [counts, current, batch] = await Promise.all([
+            this.db.one(
+                z.object({
+                    waiting: z.number(),
+                    called: z.number(),
+                    in_examination: z.number(),
+                    done: z.number(),
+                    no_show: z.number(),
+                    cancelled: z.number(),
+                    total: z.number(),
+                }),
+                `select count(*) filter (where d.status = 'menunggu')::int as waiting,
+                        count(*) filter (where d.status = 'dipanggil')::int as called,
+                        count(*) filter (where d.status = 'diperiksa')::int as in_examination,
+                        count(*) filter (where d.status = 'selesai')::int as done,
+                        count(*) filter (where d.status = 'tidak_datang')::int as no_show,
+                        count(*) filter (where d.status = 'batal')::int as cancelled,
+                        count(*) filter (where d.status <> 'batal')::int as total
+                 from sim_tr_registrasi_tujuan d
+                 join sim_tr_registrasi r on r.tenant_id = d.tenant_id and r.id = d.registrasi_id
+                 where ${filters.join(' and ')}`,
+                countBindings,
+            ),
+            // Parameter ruangan hanya untuk query ini; PostgreSQL menolak parameter yang tidak dipakai query lain.
+            room
+                ? this.db.one(
+                      queueEntrySchema,
+                      `${entrySelect}
+                       where ${filters.join(' and ')} and d.ruangan_id = $${countBindings.length + 1}
+                         and d.status = 'dipanggil'
+                       order by calls.called_at desc limit 1`,
+                      roomBindings,
+                  )
+                : Promise.resolve(undefined),
+            incrementalList(this.db, {
+                query: `${entrySelect} where ${filters.join(' and ')}${statusFilter}`,
+                bindings,
+                parameters,
+                columns: {
+                    queue_position: 'queue_position',
+                    queue_code: 'queue_code',
+                    patient_name: 'patient_name',
+                    registered_at: 'registered_at',
+                },
+                searchColumns: [
+                    'patient_nrm',
+                    'patient_name',
+                    'nik',
+                    'card_number',
+                    'phone',
+                    'queue_code',
+                    'registration_number',
+                ],
+                numericColumns: ['queue_position'],
+                defaultSort: 'queue_position',
+                defaultDirection: 'asc',
+            }),
+        ]);
         return {
             date,
             from,
