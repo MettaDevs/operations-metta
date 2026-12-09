@@ -29,7 +29,7 @@ import { Select } from '@operations-metta/ui/select';
 import { Switch } from '@operations-metta/ui/switch';
 import { Textarea } from '@operations-metta/ui/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -127,6 +127,12 @@ function isoToLocalDateTime(value: string | null | undefined): string {
     if (Number.isNaN(parsed.getTime())) return value.slice(0, 16);
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
+function formatShortDate(value: string | null | undefined): string {
+    const localDate = isoToLocalDateTime(value).slice(0, 10);
+    const [year, month, day] = localDate.split('-');
+    return year && month && day ? `${day}/${month}/${year}` : localDate;
 }
 
 function localDateTimeToIso(value: string): string | null {
@@ -870,7 +876,7 @@ function ImmunizationEditor({
                                 onClick={() => addFromVaccine(null)}
                             >
                                 <Plus aria-hidden="true" />
-                                {t('Tambah baris')}
+                                {t('Tambah vaksin')}
                             </Button>
                         </>
                     )}
@@ -979,11 +985,19 @@ function ImmunizationEditor({
                                                     <div className="flex flex-wrap gap-1.5">
                                                         {group.items.map(
                                                             (v) => {
-                                                                const priorCount =
+                                                                const prior =
                                                                     historyByVaccineId.get(
                                                                         v.id,
-                                                                    )?.length ??
-                                                                    0;
+                                                                    ) ?? [];
+                                                                const priorCount =
+                                                                    prior.length;
+                                                                const lastDate =
+                                                                    prior[0]
+                                                                        ? formatShortDate(
+                                                                              prior[0]
+                                                                                  .occurrence_at,
+                                                                          )
+                                                                        : null;
                                                                 return (
                                                                     <Button
                                                                         key={
@@ -991,6 +1005,19 @@ function ImmunizationEditor({
                                                                         }
                                                                         type="button"
                                                                         size="xs"
+                                                                        title={
+                                                                            priorCount >
+                                                                                0 &&
+                                                                            lastDate
+                                                                                ? t(
+                                                                                      'Sudah diberikan {count}x, terakhir {date}',
+                                                                                      {
+                                                                                          count: priorCount,
+                                                                                          date: lastDate,
+                                                                                      },
+                                                                                  )
+                                                                                : undefined
+                                                                        }
                                                                         variant={
                                                                             priorCount >
                                                                             0
@@ -1003,6 +1030,13 @@ function ImmunizationEditor({
                                                                             )
                                                                         }
                                                                     >
+                                                                        {priorCount >
+                                                                            0 && (
+                                                                            <Check
+                                                                                className="size-3 text-emerald-600 dark:text-emerald-400"
+                                                                                aria-hidden="true"
+                                                                            />
+                                                                        )}
                                                                         <span>
                                                                             {
                                                                                 v.name
@@ -1019,7 +1053,9 @@ function ImmunizationEditor({
                                                                                 variant="outline"
                                                                                 className="px-1 py-0 text-[10px]"
                                                                             >
-                                                                                {`${priorCount}x`}
+                                                                                {lastDate
+                                                                                    ? `${priorCount}x · ${lastDate}`
+                                                                                    : `${priorCount}x`}
                                                                             </Badge>
                                                                         )}
                                                                     </Button>
@@ -1044,7 +1080,7 @@ function ImmunizationEditor({
                                     <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
                                         {editable
                                             ? t(
-                                                  'Belum ada imunisasi pada kunjungan ini. Klik salah satu vaksin di atas atau Tambah baris.',
+                                                  'Belum ada imunisasi pada kunjungan ini. Klik salah satu vaksin di atas atau Tambah vaksin.',
                                               )
                                             : t(
                                                   'Belum ada imunisasi pada kunjungan ini.',
@@ -1610,8 +1646,13 @@ function ImmunizationRowCard({
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                     <span>
                         {t(
-                            'Pasien memiliki {count} riwayat imunisasi vaksin ini sebelumnya. Pastikan ini dosis lanjutan / booster.',
-                            { count: priorHistory.length },
+                            'Pasien sudah pernah menerima vaksin ini {count}x sebelumnya (terakhir {date}). Pastikan ini dosis lanjutan / booster.',
+                            {
+                                count: priorHistory.length,
+                                date: formatShortDate(
+                                    priorHistory[0]?.occurrence_at,
+                                ),
+                            },
                         )}
                     </span>
                 </div>

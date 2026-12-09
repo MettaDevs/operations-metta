@@ -726,7 +726,9 @@ export const healthcareEnCatalog = {
     'BB/U (WHO)': 'WAZ (WHO)',
     'PB-TB/U (WHO)': 'HAZ (WHO)',
     'Imunisasi & KMS Anak': 'Immunization & Child Growth Chart',
-    'Tambah baris': 'Add row',
+    'Tambah vaksin': 'Add vaccine',
+    'Sudah diberikan {count}x, terakhir {date}':
+        'Already administered {count}x, last on {date}',
     'Data imunisasi belum tersimpan': 'Immunization data could not be saved',
     'Memuat data imunisasi dan KMS…': 'Loading immunization and KMS data…',
     'Data imunisasi belum dapat dimuat.':
@@ -737,8 +739,8 @@ export const healthcareEnCatalog = {
     'Pemberian Imunisasi ({count})': 'Immunizations ({count})',
     'Grafik & KMS Anak': 'Growth Chart & KMS',
     'Pilih cepat dari daftar vaksin': 'Quick-pick from vaccine catalog',
-    'Belum ada imunisasi pada kunjungan ini. Klik salah satu vaksin di atas atau Tambah baris.':
-        'No immunizations recorded on this visit yet. Click a vaccine above or Add row.',
+    'Belum ada imunisasi pada kunjungan ini. Klik salah satu vaksin di atas atau Tambah vaksin.':
+        'No immunizations recorded on this visit yet. Click a vaccine above or Add vaccine.',
     'Belum ada imunisasi pada kunjungan ini.':
         'No immunizations recorded on this visit yet.',
     'Riwayat Imunisasi Pasien ({count})':
@@ -780,8 +782,8 @@ export const healthcareEnCatalog = {
     Diberikan: 'Administered',
     'Vaksin belum dipilih': 'No vaccine selected',
     'Hapus baris': 'Remove row',
-    'Pasien memiliki {count} riwayat imunisasi vaksin ini sebelumnya. Pastikan ini dosis lanjutan / booster.':
-        'Patient already has {count} prior record(s) for this vaccine. Verify this is a subsequent dose or booster.',
+    'Pasien sudah pernah menerima vaksin ini {count}x sebelumnya (terakhir {date}). Pastikan ini dosis lanjutan / booster.':
+        'Patient has already received this vaccine {count}x previously (last on {date}). Verify this is a subsequent or booster dose.',
     'Jenis pencatatan': 'Record type',
     'Diberikan pada kunjungan ini': 'Administered on this visit',
     'Riwayat imunisasi luar': 'External immunization history',
