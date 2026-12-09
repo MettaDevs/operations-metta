@@ -100,6 +100,8 @@ const issueLabel: Record<string, string> = {
     review_reviewer_required: 'Pengkaji resep belum terhubung ke data nakes',
     review_prescription_required:
         'Pengkajian resep belum terhubung ke resep SATUSEHAT',
+    immunization_mapping_required:
+        'Data vaksin KFA, batch, kedaluwarsa, atau pelaksana imunisasi belum lengkap',
 };
 const retryable = new Set(['retry', 'blocked', 'uncertain']);
 function formatDateTime(time: number, formatRegion: string): string {
@@ -166,6 +168,10 @@ function resourceLabel(key: string, t: TranslateFn): string {
     if (key.startsWith('lab-result-')) return t('Observation / Hasil lab');
     if (key === 'DiagnosticReport' || key.startsWith('lab-report-'))
         return t('DiagnosticReport / Laporan lab');
+    if (key.startsWith('immunization-kipi-'))
+        return t('Observation / KIPI imunisasi');
+    if (key === 'Immunization' || key.startsWith('immunization-'))
+        return t('Immunization / Imunisasi');
     if (key.startsWith('vital-')) {
         const code = /\d+-\d+$/.exec(key)?.[0];
         return (

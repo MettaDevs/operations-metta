@@ -73,6 +73,7 @@ type SubjectPayload = { subject: SubjectReference } & (
               | 'Specimen'
               | 'MedicationDispense'
               | 'AllergyIntolerance'
+              | 'Immunization'
               | 'QuestionnaireResponse'
           >;
           encounter: SubjectReference;
@@ -82,8 +83,9 @@ type SubjectPayload = { subject: SubjectReference } & (
 type ClinicalPayload =
     | SubjectPayload
     | {
-          resourceType: 'AllergyIntolerance';
+          resourceType: 'AllergyIntolerance' | 'Immunization';
           patient: SubjectReference;
+          subject?: never;
           encounter: SubjectReference;
           context?: never;
       };
@@ -211,9 +213,10 @@ async function writeClinicalResource(
     if (id && existing?.payload_hash === hash) return id;
 
     const matches = (resource: FhirResource) =>
-        (facts.resourceType === 'AllergyIntolerance'
+        (facts.resourceType === 'AllergyIntolerance' ||
+        facts.resourceType === 'Immunization'
             ? resource.patient?.reference === facts.patient.reference
-            : resource.subject?.reference === facts.subject.reference) &&
+            : resource.subject?.reference === facts.subject?.reference) &&
         (type === 'Specimen' ||
             (type === 'MedicationDispense'
                 ? resource.context?.reference === facts.context?.reference
@@ -233,10 +236,12 @@ async function writeClinicalResource(
     const identityField =
         type +
         (type === 'QuestionnaireResponse' ? '.questionnaire' : '.identifier');
+    const patientScoped =
+        type === 'AllergyIntolerance' || type === 'Immunization';
     if (existing?.create_pending) {
         const found = await client.search(
             type,
-            type === 'AllergyIntolerance'
+            patientScoped
                 ? { patient: patientIhs }
                 : {
                       subject: patientIhs,

@@ -32,6 +32,11 @@ export {
     satusehatLabOrderSchema,
 } from './satusehat.lab.ts';
 export type { ReadSatusehatLab } from './satusehat.lab.ts';
+export { publishSatusehatImmunizations } from './satusehat.immunization.ts';
+export type {
+    ReadSatusehatImmunizations,
+    RecordedImmunization,
+} from './satusehat.immunization.ts';
 export { publishSatusehatPharmacy } from './satusehat.pharmacy.ts';
 export type {
     ReadSatusehatPrescriptions,

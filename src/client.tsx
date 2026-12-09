@@ -23,6 +23,7 @@ import { page as modulesHealthcareSrcClinicalLifeCycleLifeCyclesPage } from '../
 import { page as modulesHealthcareSrcClinicalProcedureCategoryProcedureCategoriesPage } from '../modules/healthcare/src/clinical/procedure-category/procedure-categories.page.tsx';
 import { page as modulesHealthcareSrcClinicalProcedureGroupProcedureGroupsPage } from '../modules/healthcare/src/clinical/procedure-group/procedure-groups.page.tsx';
 import { page as modulesHealthcareSrcClinicalProcedureProceduresPage } from '../modules/healthcare/src/clinical/procedure/procedures.page.tsx';
+import { page as modulesHealthcareSrcClinicalVaccineVaccinesPage } from '../modules/healthcare/src/clinical/vaccine/vaccines.page.tsx';
 import { page as modulesHealthcareSrcCoverageGuarantorGuarantorsPage } from '../modules/healthcare/src/coverage/guarantor/guarantors.page.tsx';
 import { page as modulesHealthcareSrcCoveragePatientTypePatientTypesPage } from '../modules/healthcare/src/coverage/patient-type/patient-types.page.tsx';
 import { page as modulesHealthcareSrcDashboardDashboardPage } from '../modules/healthcare/src/dashboard/dashboard.page.tsx';
@@ -445,6 +446,19 @@ const modulesHealthcareSrcClinicalProcedureProceduresRoute = createRoute({
         title: modulesHealthcareSrcClinicalProcedureProceduresPage.title,
         usageCategory:
             modulesHealthcareSrcClinicalProcedureProceduresPage.usageCategory,
+    },
+});
+
+const modulesHealthcareSrcClinicalVaccineVaccinesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: modulesHealthcareSrcClinicalVaccineVaccinesPage.path,
+    component: modulesHealthcareSrcClinicalVaccineVaccinesPage.component,
+    validateSearch:
+        modulesHealthcareSrcClinicalVaccineVaccinesPage.validateSearch,
+    staticData: {
+        title: modulesHealthcareSrcClinicalVaccineVaccinesPage.title,
+        usageCategory:
+            modulesHealthcareSrcClinicalVaccineVaccinesPage.usageCategory,
     },
 });
 
@@ -1723,6 +1737,7 @@ const routeTree = rootRoute.addChildren([
         modulesHealthcareSrcClinicalProcedureCategoryProcedureCategoriesRoute,
         modulesHealthcareSrcClinicalProcedureGroupProcedureGroupsRoute,
         modulesHealthcareSrcClinicalProcedureProceduresRoute,
+        modulesHealthcareSrcClinicalVaccineVaccinesRoute,
         modulesHealthcareSrcCoverageGuarantorGuarantorsRoute,
         modulesHealthcareSrcCoveragePatientTypePatientTypesRoute,
         modulesHealthcareSrcDashboardDashboardRoute,

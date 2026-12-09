@@ -405,6 +405,18 @@ function stringProperty(source: object, key: string): string | undefined {
 }
 
 export {
+    CartesianGrid,
+    ComposedChart,
+    Line,
+    LineChart,
+    ReferenceArea,
+    ReferenceLine,
+    Scatter,
+    XAxis,
+    YAxis,
+} from 'recharts';
+
+export {
     ChartContainer,
     ChartTooltip,
     ChartTooltipContent,

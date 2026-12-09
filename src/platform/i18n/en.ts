@@ -715,6 +715,8 @@ export const coreEnCatalog = {
         'Prescription reviewer is not linked to a practitioner record',
     'Pengkajian resep belum terhubung ke resep SATUSEHAT':
         'Prescription review is not linked to a SATUSEHAT prescription',
+    'Data vaksin KFA, batch, kedaluwarsa, atau pelaksana imunisasi belum lengkap':
+        'Immunization KFA vaccine code, batch, expiry date, or performer is incomplete',
     'Periksa ID Medication di SATUSEHAT': 'Check Medication ID in SATUSEHAT',
     'Tekanan darah sistolik': 'Systolic blood pressure',
     'Tekanan darah diastolik': 'Diastolic blood pressure',
@@ -753,6 +755,8 @@ export const coreEnCatalog = {
     'Specimen / Spesimen lab': 'Specimen / Laboratory specimen',
     'Observation / Hasil lab': 'Observation / Laboratory result',
     'DiagnosticReport / Laporan lab': 'DiagnosticReport / Laboratory report',
+    'Observation / KIPI imunisasi': 'Observation / AEFI reaction',
+    'Immunization / Imunisasi': 'Immunization / Immunization',
     'Memuat ringkasan pengiriman…': 'Loading transmission summary…',
     'Ringkasan pengiriman gagal dimuat.':
         'Transmission summary could not be loaded.',

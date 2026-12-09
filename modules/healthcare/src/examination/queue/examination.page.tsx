@@ -18,6 +18,7 @@ import {
     Save,
     ShieldCheck,
     Stethoscope,
+    Syringe,
     Volume2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -38,6 +39,10 @@ import {
     useUnsavedChangesGuard,
     type ApiBody,
 } from '@core/platform/shell/index.ts';
+import {
+    ImmunizationPanel,
+    useVisitImmunizationCount,
+} from '../immunization/immunization-panel.tsx';
 import {
     LabOrderPanel,
     useVisitLabOrderCount,
@@ -212,6 +217,7 @@ function ExaminationRecord({
     const queryClient = useQueryClient();
     const [cpptOpen, setCpptOpen] = useState(false);
     const [labOpen, setLabOpen] = useState(false);
+    const [immunizationOpen, setImmunizationOpen] = useState(false);
     const [draft, setDraft] = useState<MedicalRecordDraft>(
         carried ?? shown.data,
     );
@@ -616,6 +622,7 @@ function ExaminationRecord({
             ? null
             : 'Anda dapat melihat pemeriksaan ini, tetapi belum diberi izin mengisinya.');
     const labCount = useVisitLabOrderCount(entry.visit_id);
+    const immunizationCount = useVisitImmunizationCount(entry.id);
 
     return (
         <div className="flex h-full min-h-0 flex-col">
@@ -668,6 +675,17 @@ function ExaminationRecord({
                                         : t('Laboratorium'),
                                 icon: <FlaskConical aria-hidden="true" />,
                                 onSelect: () => setLabOpen(true),
+                            },
+                            {
+                                id: 'immunization',
+                                label:
+                                    immunizationCount > 0
+                                        ? t('Imunisasi & KMS ({count})', {
+                                              count: immunizationCount,
+                                          })
+                                        : t('Imunisasi & KMS'),
+                                icon: <Syringe aria-hidden="true" />,
+                                onSelect: () => setImmunizationOpen(true),
                             },
                         ],
                     },
@@ -873,6 +891,17 @@ function ExaminationRecord({
                                 canOrder={editable && !busy}
                                 open={labOpen}
                                 onOpenChange={setLabOpen}
+                            />
+                            <ImmunizationPanel
+                                destinationId={entry.id}
+                                defaultPerformerId={
+                                    draft.anamnesis?.doctor_id ??
+                                    entry.practitioner_id ??
+                                    null
+                                }
+                                editable={editable && !busy}
+                                open={immunizationOpen}
+                                onOpenChange={setImmunizationOpen}
                             />
                             {editable && (
                                 <Button
