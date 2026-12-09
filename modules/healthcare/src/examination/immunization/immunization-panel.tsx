@@ -1,4 +1,5 @@
 import { ActionButton } from '@operations-metta/ui/action-button';
+import { Alert, AlertDescription } from '@operations-metta/ui/alert';
 import { Badge } from '@operations-metta/ui/badge';
 import { Button } from '@operations-metta/ui/button';
 import {
@@ -26,15 +27,9 @@ import {
 } from '@operations-metta/ui/page-dialog';
 import { Select } from '@operations-metta/ui/select';
 import { Switch } from '@operations-metta/ui/switch';
-import {
-    Tabs,
-    TabsContent,
-    TabsList,
-    TabsTrigger,
-} from '@operations-metta/ui/tabs';
 import { Textarea } from '@operations-metta/ui/textarea';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Baby, Plus, Syringe, Trash2 } from 'lucide-react';
+import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -309,10 +304,7 @@ export function ImmunizationPanel({
 
     return (
         <PageDialog open={open} onOpenChange={onOpenChange}>
-            <PageDialogContent
-                title={t('Imunisasi & KMS Anak')}
-                className="sm:max-w-5xl"
-            >
+            <PageDialogContent title={t('Imunisasi & KMS Anak')}>
                 {isLoading && (
                     <PageDialogBody className="py-6">
                         <p className="text-center text-sm text-muted-foreground">
@@ -390,9 +382,48 @@ function ImmunizationEditor({
     }, [items, kmsProfile, visitKms, snapshot]);
 
     usePageDialogRecord({
-        recordTitle: t('Imunisasi & KMS Anak'),
+        recordTitle: `${data.patient.name} · ${t('{months} bln {days} hr', {
+            months: data.age.months,
+            days: data.age.days,
+        })}`,
         editing: editable,
         dirty,
+        mainNavigation: (
+            <>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="command"
+                    aria-current={
+                        activeTab === 'pemberian' ? 'page' : undefined
+                    }
+                    className={
+                        activeTab === 'pemberian'
+                            ? 'rounded-none border-b-2 border-primary text-primary'
+                            : 'rounded-none text-muted-foreground'
+                    }
+                    onClick={() => setActiveTab('pemberian')}
+                >
+                    {t('Pemberian Imunisasi ({count})', {
+                        count: items.length,
+                    })}
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="command"
+                    aria-current={activeTab === 'kms' ? 'page' : undefined}
+                    className={
+                        activeTab === 'kms'
+                            ? 'rounded-none border-b-2 border-primary text-primary'
+                            : 'rounded-none text-muted-foreground'
+                    }
+                    onClick={() => setActiveTab('kms')}
+                >
+                    {t('Grafik & KMS Anak')}
+                </Button>
+            </>
+        ),
     });
 
     const historyByVaccineId = useMemo(() => {
@@ -847,7 +878,17 @@ function ImmunizationEditor({
                     operation={t('Data imunisasi belum tersimpan')}
                 />
                 <PageDialogBody className="space-y-4 py-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs">
+                    {!editable && (
+                        <Alert>
+                            <AlertDescription>
+                                {t(
+                                    'Kunjungan belum dalam status Diperiksa. Klik Mulai periksa pada bar atas untuk menambah atau mengubah data imunisasi dan KMS.',
+                                )}
+                            </AlertDescription>
+                        </Alert>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-semibold">
                                 {data.patient.name}
@@ -884,39 +925,21 @@ function ImmunizationEditor({
                         </div>
                     </div>
 
-                    <Tabs
-                        value={activeTab}
-                        onValueChange={(val) => {
-                            if (val === 'pemberian' || val === 'kms')
-                                setActiveTab(val);
-                        }}
-                    >
-                        <TabsList>
-                            <TabsTrigger value="pemberian">
-                                <Syringe aria-hidden="true" />
-                                {t('Pemberian Imunisasi ({count})', {
-                                    count: items.length,
-                                })}
-                            </TabsTrigger>
-                            <TabsTrigger value="kms">
-                                <Baby aria-hidden="true" />
-                                {t('Grafik & KMS Anak')}
-                            </TabsTrigger>
-                        </TabsList>
-
-                        <TabsContent
-                            value="pemberian"
-                            className="space-y-4 pt-2"
+                    {activeTab === 'pemberian' && (
+                        <CollapsibleSectionGroup
+                            defaultValue={[
+                                'quick-pick',
+                                'given-list',
+                                'prior-history',
+                            ]}
                         >
                             {editable && (
-                                <div className="space-y-2 rounded-lg border bg-card p-3">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                                            {t(
-                                                'Pilih cepat dari daftar vaksin',
-                                            )}
-                                        </span>
-                                        <div className="flex items-center gap-1">
+                                <CollapsibleSection
+                                    value="quick-pick"
+                                    title={t('Pilih cepat dari daftar vaksin')}
+                                >
+                                    <div className="space-y-2">
+                                        <div className="flex flex-wrap items-center justify-end gap-1">
                                             {(
                                                 [
                                                     ['semua', t('Semua')],
@@ -941,111 +964,131 @@ function ImmunizationEditor({
                                                 </Button>
                                             ))}
                                         </div>
-                                    </div>
-                                    <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
-                                        {groupedCatalog.map((group) => (
-                                            <div
-                                                key={group.categoryName}
-                                                className="space-y-1"
-                                            >
-                                                <p className="text-xs font-medium text-muted-foreground">
-                                                    {group.categoryName}
-                                                </p>
-                                                <div className="flex flex-wrap gap-1.5">
-                                                    {group.items.map((v) => {
-                                                        const priorCount =
-                                                            historyByVaccineId.get(
-                                                                v.id,
-                                                            )?.length ?? 0;
-                                                        return (
-                                                            <Button
-                                                                key={v.id}
-                                                                type="button"
-                                                                size="xs"
-                                                                variant={
-                                                                    priorCount >
-                                                                    0
-                                                                        ? 'secondary'
-                                                                        : 'outline'
-                                                                }
-                                                                onClick={() =>
-                                                                    addFromVaccine(
-                                                                        v,
-                                                                    )
-                                                                }
-                                                            >
-                                                                <span>
-                                                                    {v.name}
-                                                                </span>
-                                                                {v.kfa_code && (
-                                                                    <span className="text-[10px] text-muted-foreground">
-                                                                        {`KFA ${v.kfa_code}`}
-                                                                    </span>
-                                                                )}
-                                                                {priorCount >
-                                                                    0 && (
-                                                                    <Badge
-                                                                        variant="outline"
-                                                                        className="px-1 py-0 text-[10px]"
+                                        <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+                                            {groupedCatalog.map((group) => (
+                                                <div
+                                                    key={group.categoryName}
+                                                    className="space-y-1"
+                                                >
+                                                    <p className="text-xs font-medium text-muted-foreground">
+                                                        {group.categoryName}
+                                                    </p>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {group.items.map(
+                                                            (v) => {
+                                                                const priorCount =
+                                                                    historyByVaccineId.get(
+                                                                        v.id,
+                                                                    )?.length ??
+                                                                    0;
+                                                                return (
+                                                                    <Button
+                                                                        key={
+                                                                            v.id
+                                                                        }
+                                                                        type="button"
+                                                                        size="xs"
+                                                                        variant={
+                                                                            priorCount >
+                                                                            0
+                                                                                ? 'secondary'
+                                                                                : 'outline'
+                                                                        }
+                                                                        onClick={() =>
+                                                                            addFromVaccine(
+                                                                                v,
+                                                                            )
+                                                                        }
                                                                     >
-                                                                        {`${priorCount}x`}
-                                                                    </Badge>
-                                                                )}
-                                                            </Button>
-                                                        );
-                                                    })}
+                                                                        <span>
+                                                                            {
+                                                                                v.name
+                                                                            }
+                                                                        </span>
+                                                                        {v.kfa_code && (
+                                                                            <span className="text-[10px] text-muted-foreground">
+                                                                                {`KFA ${v.kfa_code}`}
+                                                                            </span>
+                                                                        )}
+                                                                        {priorCount >
+                                                                            0 && (
+                                                                            <Badge
+                                                                                variant="outline"
+                                                                                className="px-1 py-0 text-[10px]"
+                                                                            >
+                                                                                {`${priorCount}x`}
+                                                                            </Badge>
+                                                                        )}
+                                                                    </Button>
+                                                                );
+                                                            },
+                                                        )}
+                                                    </div>
                                                 </div>
-                                            </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </CollapsibleSection>
+                            )}
+
+                            <CollapsibleSection
+                                value="given-list"
+                                title={t('Imunisasi Kunjungan Ini ({count})', {
+                                    count: items.length,
+                                })}
+                            >
+                                {items.length === 0 ? (
+                                    <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+                                        {editable
+                                            ? t(
+                                                  'Belum ada imunisasi pada kunjungan ini. Klik salah satu vaksin di atas atau Tambah baris.',
+                                              )
+                                            : t(
+                                                  'Belum ada imunisasi pada kunjungan ini.',
+                                              )}
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {items.map((row, index) => (
+                                            <ImmunizationRowCard
+                                                key={row.key}
+                                                row={row}
+                                                index={index}
+                                                editable={editable}
+                                                vaccines={data.vaccines}
+                                                drugs={data.drugs}
+                                                practitioners={
+                                                    data.practitioners
+                                                }
+                                                priorHistory={
+                                                    row.vaccine_id
+                                                        ? (historyByVaccineId.get(
+                                                              row.vaccine_id,
+                                                          ) ?? [])
+                                                        : []
+                                                }
+                                                portalContainer={
+                                                    portalContainer
+                                                }
+                                                onUpdate={(patch) =>
+                                                    updateRow(row.key, patch)
+                                                }
+                                                onRemove={() =>
+                                                    removeRow(row.key)
+                                                }
+                                                t={t}
+                                            />
                                         ))}
                                     </div>
-                                </div>
-                            )}
+                                )}
+                            </CollapsibleSection>
 
-                            {items.length === 0 ? (
-                                <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                                    {editable
-                                        ? t(
-                                              'Belum ada imunisasi pada kunjungan ini. Klik salah satu vaksin di atas atau Tambah baris.',
-                                          )
-                                        : t(
-                                              'Belum ada imunisasi pada kunjungan ini.',
-                                          )}
-                                </div>
-                            ) : (
-                                <div className="space-y-3">
-                                    {items.map((row, index) => (
-                                        <ImmunizationRowCard
-                                            key={row.key}
-                                            row={row}
-                                            index={index}
-                                            editable={editable}
-                                            vaccines={data.vaccines}
-                                            drugs={data.drugs}
-                                            practitioners={data.practitioners}
-                                            priorHistory={
-                                                row.vaccine_id
-                                                    ? (historyByVaccineId.get(
-                                                          row.vaccine_id,
-                                                      ) ?? [])
-                                                    : []
-                                            }
-                                            portalContainer={portalContainer}
-                                            onUpdate={(patch) =>
-                                                updateRow(row.key, patch)
-                                            }
-                                            onRemove={() => removeRow(row.key)}
-                                            t={t}
-                                        />
-                                    ))}
-                                </div>
-                            )}
-
-                            <div className="space-y-2">
-                                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                                    {t('Riwayat Imunisasi Pasien ({count})', {
-                                        count: data.patient_history.length,
-                                    })}
-                                </p>
+                            <CollapsibleSection
+                                value="prior-history"
+                                title={t('Riwayat Imunisasi Pasien ({count})', {
+                                    count: data.patient_history.length,
+                                })}
+                            >
                                 <DataTable
                                     data={data.patient_history}
                                     columns={historyColumns}
@@ -1055,27 +1098,45 @@ function ImmunizationEditor({
                                         'Belum ada riwayat imunisasi sebelumnya.',
                                     )}
                                 />
-                            </div>
-                        </TabsContent>
+                            </CollapsibleSection>
+                        </CollapsibleSectionGroup>
+                    )}
 
-                        <TabsContent value="kms" className="space-y-4 pt-2">
-                            <GrowthSummaryStrip current={currentGrowth} t={t} />
+                    {activeTab === 'kms' && (
+                        <CollapsibleSectionGroup
+                            defaultValue={[
+                                'growth-chart',
+                                'growth-history',
+                                'visit-kms',
+                            ]}
+                        >
+                            <CollapsibleSection
+                                value="growth-chart"
+                                title={t('Grafik Pertumbuhan WHO & KMS')}
+                            >
+                                <div className="space-y-4">
+                                    <GrowthSummaryStrip
+                                        current={currentGrowth}
+                                        t={t}
+                                    />
 
-                            <ImmunizationChart
-                                growth={data.growth}
-                                ageMonths={data.age.months}
-                                patientSex={patientSex}
-                            />
+                                    <ImmunizationChart
+                                        growth={data.growth}
+                                        ageMonths={data.age.months}
+                                        patientSex={patientSex}
+                                    />
+                                </div>
+                            </CollapsibleSection>
 
-                            <div className="space-y-2">
-                                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                                    {t(
-                                        'Riwayat Pengukuran & Penimbangan ({count})',
-                                        {
-                                            count: data.growth.points.length,
-                                        },
-                                    )}
-                                </p>
+                            <CollapsibleSection
+                                value="growth-history"
+                                title={t(
+                                    'Riwayat Pengukuran & Penimbangan ({count})',
+                                    {
+                                        count: data.growth.points.length,
+                                    },
+                                )}
+                            >
                                 <DataTable
                                     data={data.growth.points}
                                     columns={growthColumns}
@@ -1087,287 +1148,259 @@ function ImmunizationEditor({
                                         'Belum ada data penimbangan atau pengukuran.',
                                     )}
                                 />
-                            </div>
+                            </CollapsibleSection>
 
-                            <CollapsibleSectionGroup
-                                defaultValue={['visit-kms']}
+                            <CollapsibleSection
+                                value="visit-kms"
+                                title={t(
+                                    'Perkembangan & Konseling KMS (Kunjungan Ini)',
+                                )}
                             >
-                                <CollapsibleSection
-                                    value="visit-kms"
-                                    title={t(
-                                        'Perkembangan & Konseling KMS (Kunjungan Ini)',
-                                    )}
-                                >
-                                    <FormGrid>
-                                        <FormControl>
-                                            <Input
-                                                label={t(
-                                                    'Kepandaian / Tahap perkembangan',
-                                                )}
-                                                maxLength={500}
-                                                readOnly={!editable}
-                                                value={visitKms.milestone}
-                                                onChange={(e) =>
-                                                    setVisitKms({
-                                                        ...visitKms,
-                                                        milestone:
-                                                            e.target.value,
-                                                    })
-                                                }
-                                            />
-                                        </FormControl>
-                                        <FormControl>
-                                            <Select
-                                                label={t('Status ASI saat ini')}
-                                                portalContainer={
-                                                    portalContainer
-                                                }
-                                                items={[
-                                                    {
-                                                        value: EMPTY_VALUE,
-                                                        label: t('Belum diisi'),
-                                                    },
-                                                    {
-                                                        value: 'asi_eksklusif',
-                                                        label: t(
-                                                            'ASI Eksklusif',
-                                                        ),
-                                                    },
-                                                    {
-                                                        value: 'asi_mpasi',
-                                                        label: t('ASI + MPASI'),
-                                                    },
-                                                    {
-                                                        value: 'non_asi',
-                                                        label: t(
-                                                            'Non ASI / Susu Formula',
-                                                        ),
-                                                    },
-                                                ]}
-                                                value={
-                                                    visitKms.current_breastfeeding ??
-                                                    EMPTY_VALUE
-                                                }
-                                                onValueChange={(value) => {
-                                                    if (!editable) return;
-                                                    setVisitKms({
-                                                        ...visitKms,
-                                                        current_breastfeeding:
-                                                            BREASTFEEDING_OPTIONS.find(
-                                                                (opt) =>
-                                                                    opt ===
-                                                                    value,
-                                                            ) ?? null,
-                                                    });
-                                                }}
-                                                searchPlaceholder={t(
-                                                    'Cari status ASI',
-                                                )}
-                                                emptyMessage={t(
-                                                    'Tidak ditemukan.',
-                                                )}
-                                            />
-                                        </FormControl>
-                                        <FormControl>
-                                            <Input
-                                                label={t(
-                                                    'Makanan anak / MPASI',
-                                                )}
-                                                maxLength={500}
-                                                readOnly={!editable}
-                                                value={visitKms.child_food}
-                                                onChange={(e) =>
-                                                    setVisitKms({
-                                                        ...visitKms,
-                                                        child_food:
-                                                            e.target.value,
-                                                    })
-                                                }
-                                            />
-                                        </FormControl>
-                                        <FormControl>
-                                            <Input
-                                                label={t(
-                                                    'Nasihat / Konseling gizi',
-                                                )}
-                                                maxLength={500}
-                                                readOnly={!editable}
-                                                value={visitKms.advice}
-                                                onChange={(e) =>
-                                                    setVisitKms({
-                                                        ...visitKms,
-                                                        advice: e.target.value,
-                                                    })
-                                                }
-                                            />
-                                        </FormControl>
-                                    </FormGrid>
-                                </CollapsibleSection>
+                                <FormGrid>
+                                    <FormControl>
+                                        <Input
+                                            label={t(
+                                                'Kepandaian / Tahap perkembangan',
+                                            )}
+                                            maxLength={500}
+                                            readOnly={!editable}
+                                            value={visitKms.milestone}
+                                            onChange={(e) =>
+                                                setVisitKms({
+                                                    ...visitKms,
+                                                    milestone: e.target.value,
+                                                })
+                                            }
+                                        />
+                                    </FormControl>
+                                    <FormControl>
+                                        <Select
+                                            label={t('Status ASI saat ini')}
+                                            portalContainer={portalContainer}
+                                            items={[
+                                                {
+                                                    value: EMPTY_VALUE,
+                                                    label: t('Belum diisi'),
+                                                },
+                                                {
+                                                    value: 'asi_eksklusif',
+                                                    label: t('ASI Eksklusif'),
+                                                },
+                                                {
+                                                    value: 'asi_mpasi',
+                                                    label: t('ASI + MPASI'),
+                                                },
+                                                {
+                                                    value: 'non_asi',
+                                                    label: t(
+                                                        'Non ASI / Susu Formula',
+                                                    ),
+                                                },
+                                            ]}
+                                            value={
+                                                visitKms.current_breastfeeding ??
+                                                EMPTY_VALUE
+                                            }
+                                            onValueChange={(value) => {
+                                                if (!editable) return;
+                                                setVisitKms({
+                                                    ...visitKms,
+                                                    current_breastfeeding:
+                                                        BREASTFEEDING_OPTIONS.find(
+                                                            (opt) =>
+                                                                opt === value,
+                                                        ) ?? null,
+                                                });
+                                            }}
+                                            searchPlaceholder={t(
+                                                'Cari status ASI',
+                                            )}
+                                            emptyMessage={t('Tidak ditemukan.')}
+                                        />
+                                    </FormControl>
+                                    <FormControl>
+                                        <Input
+                                            label={t('Makanan anak / MPASI')}
+                                            maxLength={500}
+                                            readOnly={!editable}
+                                            value={visitKms.child_food}
+                                            onChange={(e) =>
+                                                setVisitKms({
+                                                    ...visitKms,
+                                                    child_food: e.target.value,
+                                                })
+                                            }
+                                        />
+                                    </FormControl>
+                                    <FormControl>
+                                        <Input
+                                            label={t(
+                                                'Nasihat / Konseling gizi',
+                                            )}
+                                            maxLength={500}
+                                            readOnly={!editable}
+                                            value={visitKms.advice}
+                                            onChange={(e) =>
+                                                setVisitKms({
+                                                    ...visitKms,
+                                                    advice: e.target.value,
+                                                })
+                                            }
+                                        />
+                                    </FormControl>
+                                </FormGrid>
+                            </CollapsibleSection>
 
-                                <CollapsibleSection
-                                    value="birth-profile"
-                                    title={t(
-                                        'Profil Kelahiran & Catatan Neonatal (KMS)',
-                                    )}
-                                >
-                                    <FormGrid>
-                                        <FormControl
-                                            error={
-                                                errors[
-                                                    'kms_profile.birth_weight_kg'
-                                                ]?.[0]
+                            <CollapsibleSection
+                                value="birth-profile"
+                                title={t(
+                                    'Profil Kelahiran & Catatan Neonatal (KMS)',
+                                )}
+                            >
+                                <FormGrid>
+                                    <FormControl
+                                        error={
+                                            errors[
+                                                'kms_profile.birth_weight_kg'
+                                            ]?.[0]
+                                        }
+                                    >
+                                        <Input
+                                            label={t('Berat lahir (kg)')}
+                                            inputMode="decimal"
+                                            readOnly={!editable}
+                                            value={kmsProfile.birth_weight_kg}
+                                            onChange={(e) =>
+                                                setKmsProfile({
+                                                    ...kmsProfile,
+                                                    birth_weight_kg:
+                                                        e.target.value,
+                                                })
                                             }
-                                        >
-                                            <Input
-                                                label={t('Berat lahir (kg)')}
-                                                inputMode="decimal"
-                                                readOnly={!editable}
-                                                value={
-                                                    kmsProfile.birth_weight_kg
-                                                }
-                                                onChange={(e) =>
-                                                    setKmsProfile({
-                                                        ...kmsProfile,
-                                                        birth_weight_kg:
-                                                            e.target.value,
-                                                    })
-                                                }
-                                            />
-                                        </FormControl>
-                                        <FormControl
-                                            error={
-                                                errors[
-                                                    'kms_profile.birth_length_cm'
-                                                ]?.[0]
+                                        />
+                                    </FormControl>
+                                    <FormControl
+                                        error={
+                                            errors[
+                                                'kms_profile.birth_length_cm'
+                                            ]?.[0]
+                                        }
+                                    >
+                                        <Input
+                                            label={t('Panjang lahir (cm)')}
+                                            inputMode="decimal"
+                                            readOnly={!editable}
+                                            value={kmsProfile.birth_length_cm}
+                                            onChange={(e) =>
+                                                setKmsProfile({
+                                                    ...kmsProfile,
+                                                    birth_length_cm:
+                                                        e.target.value,
+                                                })
                                             }
-                                        >
-                                            <Input
-                                                label={t('Panjang lahir (cm)')}
-                                                inputMode="decimal"
-                                                readOnly={!editable}
-                                                value={
-                                                    kmsProfile.birth_length_cm
-                                                }
-                                                onChange={(e) =>
-                                                    setKmsProfile({
-                                                        ...kmsProfile,
-                                                        birth_length_cm:
-                                                            e.target.value,
-                                                    })
-                                                }
-                                            />
-                                        </FormControl>
-                                        <FormControl>
-                                            <Input
-                                                label={t('Anak ke-')}
-                                                inputMode="numeric"
-                                                readOnly={!editable}
-                                                value={kmsProfile.child_order}
-                                                onChange={(e) =>
-                                                    setKmsProfile({
-                                                        ...kmsProfile,
-                                                        child_order:
-                                                            e.target.value,
-                                                    })
-                                                }
-                                            />
-                                        </FormControl>
-                                        <FormControl>
-                                            <Input
-                                                label={t('Jenis persalinan')}
-                                                maxLength={50}
-                                                readOnly={!editable}
-                                                value={kmsProfile.delivery_type}
-                                                onChange={(e) =>
-                                                    setKmsProfile({
-                                                        ...kmsProfile,
-                                                        delivery_type:
-                                                            e.target.value,
-                                                    })
-                                                }
-                                            />
-                                        </FormControl>
-                                        <FormControl>
-                                            <Input
-                                                label={t('Penolong persalinan')}
-                                                maxLength={50}
-                                                readOnly={!editable}
-                                                value={
-                                                    kmsProfile.birth_attendant
-                                                }
-                                                onChange={(e) =>
-                                                    setKmsProfile({
-                                                        ...kmsProfile,
-                                                        birth_attendant:
-                                                            e.target.value,
-                                                    })
-                                                }
-                                            />
-                                        </FormControl>
-                                        <FormControl>
-                                            <Input
-                                                label={t('Tempat bersalin')}
-                                                maxLength={50}
-                                                readOnly={!editable}
-                                                value={
-                                                    kmsProfile.birth_place_type
-                                                }
-                                                onChange={(e) =>
-                                                    setKmsProfile({
-                                                        ...kmsProfile,
-                                                        birth_place_type:
-                                                            e.target.value,
-                                                    })
-                                                }
-                                            />
-                                        </FormControl>
-                                        <FormControl>
-                                            <Input
-                                                label={t(
-                                                    'Riwayat ASI eksklusif',
-                                                )}
-                                                maxLength={20}
-                                                readOnly={!editable}
-                                                value={
-                                                    kmsProfile.exclusive_breastfeeding
-                                                }
-                                                onChange={(e) =>
-                                                    setKmsProfile({
-                                                        ...kmsProfile,
-                                                        exclusive_breastfeeding:
-                                                            e.target.value,
-                                                    })
-                                                }
-                                            />
-                                        </FormControl>
-                                        <Field
-                                            orientation="horizontal"
-                                            className="w-auto"
-                                        >
-                                            <Switch
-                                                id="kms-vit-a"
-                                                checked={
-                                                    kmsProfile.vit_a_6_months
-                                                }
-                                                disabled={!editable}
-                                                onCheckedChange={(checked) =>
-                                                    setKmsProfile({
-                                                        ...kmsProfile,
-                                                        vit_a_6_months: checked,
-                                                    })
-                                                }
-                                            />
-                                            <FieldLabel htmlFor="kms-vit-a">
-                                                {t(
-                                                    'Vitamin A 6 bulan sudah diberikan',
-                                                )}
-                                            </FieldLabel>
-                                        </Field>
-                                    </FormGrid>
-                                </CollapsibleSection>
-                            </CollapsibleSectionGroup>
-                        </TabsContent>
-                    </Tabs>
+                                        />
+                                    </FormControl>
+                                    <FormControl>
+                                        <Input
+                                            label={t('Anak ke-')}
+                                            inputMode="numeric"
+                                            readOnly={!editable}
+                                            value={kmsProfile.child_order}
+                                            onChange={(e) =>
+                                                setKmsProfile({
+                                                    ...kmsProfile,
+                                                    child_order: e.target.value,
+                                                })
+                                            }
+                                        />
+                                    </FormControl>
+                                    <FormControl>
+                                        <Input
+                                            label={t('Jenis persalinan')}
+                                            maxLength={50}
+                                            readOnly={!editable}
+                                            value={kmsProfile.delivery_type}
+                                            onChange={(e) =>
+                                                setKmsProfile({
+                                                    ...kmsProfile,
+                                                    delivery_type:
+                                                        e.target.value,
+                                                })
+                                            }
+                                        />
+                                    </FormControl>
+                                    <FormControl>
+                                        <Input
+                                            label={t('Penolong persalinan')}
+                                            maxLength={50}
+                                            readOnly={!editable}
+                                            value={kmsProfile.birth_attendant}
+                                            onChange={(e) =>
+                                                setKmsProfile({
+                                                    ...kmsProfile,
+                                                    birth_attendant:
+                                                        e.target.value,
+                                                })
+                                            }
+                                        />
+                                    </FormControl>
+                                    <FormControl>
+                                        <Input
+                                            label={t('Tempat bersalin')}
+                                            maxLength={50}
+                                            readOnly={!editable}
+                                            value={kmsProfile.birth_place_type}
+                                            onChange={(e) =>
+                                                setKmsProfile({
+                                                    ...kmsProfile,
+                                                    birth_place_type:
+                                                        e.target.value,
+                                                })
+                                            }
+                                        />
+                                    </FormControl>
+                                    <FormControl>
+                                        <Input
+                                            label={t('Riwayat ASI eksklusif')}
+                                            maxLength={20}
+                                            readOnly={!editable}
+                                            value={
+                                                kmsProfile.exclusive_breastfeeding
+                                            }
+                                            onChange={(e) =>
+                                                setKmsProfile({
+                                                    ...kmsProfile,
+                                                    exclusive_breastfeeding:
+                                                        e.target.value,
+                                                })
+                                            }
+                                        />
+                                    </FormControl>
+                                    <Field
+                                        orientation="horizontal"
+                                        className="w-auto"
+                                    >
+                                        <Switch
+                                            id="kms-vit-a"
+                                            checked={kmsProfile.vit_a_6_months}
+                                            disabled={!editable}
+                                            onCheckedChange={(checked) =>
+                                                setKmsProfile({
+                                                    ...kmsProfile,
+                                                    vit_a_6_months: checked,
+                                                })
+                                            }
+                                        />
+                                        <FieldLabel htmlFor="kms-vit-a">
+                                            {t(
+                                                'Vitamin A 6 bulan sudah diberikan',
+                                            )}
+                                        </FieldLabel>
+                                    </Field>
+                                </FormGrid>
+                            </CollapsibleSection>
+                        </CollapsibleSectionGroup>
+                    )}
                 </PageDialogBody>
             </form>
         </div>

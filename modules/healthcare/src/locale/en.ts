@@ -834,4 +834,8 @@ export const healthcareEnCatalog = {
     'Gejala KIPI': 'AEFI symptoms',
     'Imunisasi & KMS ({count})': 'Immunization & KMS ({count})',
     'Imunisasi & KMS': 'Immunization & KMS',
+    'Kunjungan belum dalam status Diperiksa. Klik Mulai periksa pada bar atas untuk menambah atau mengubah data imunisasi dan KMS.':
+        'Visit is not yet in progress. Click Start Examination on the top bar to add or edit immunization and KMS records.',
+    'Imunisasi Kunjungan Ini ({count})': 'Visit Immunizations ({count})',
+    'Grafik Pertumbuhan WHO & KMS': 'WHO & KMS Growth Chart',
 } as const satisfies Catalog;
