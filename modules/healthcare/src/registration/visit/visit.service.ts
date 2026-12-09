@@ -373,10 +373,17 @@ export class Visits {
             legalEntityId: this.workspace.legalEntityId,
         });
         const units = grantedUnits(this.workspace);
-        const sections =
+        const [
+            sections,
+            lifeCycles,
+            clusters,
+            patient_types,
+            patient_conditions,
+            screening_categories,
+        ] = await Promise.all([
             units !== null && !units.length
-                ? []
-                : await this.db.rows(
+                ? Promise.resolve([])
+                : this.db.rows(
                       z.object({
                           id: z.string(),
                           name: z.string(),
@@ -394,15 +401,9 @@ export class Visits {
                          ${units === null ? '' : `and s.operating_unit_id in (${placeholders(2, units.length)})`}
                        order by o.name, s.nama`,
                       [tenantId, ...(units ?? [])],
-                  );
-        return {
-            date,
-            // Siklus hidup yang boleh dipilih petugas, beserta klasternya.
-            life_cycles: (await activeLifeCycles(this.db, tenantId)).map(
-                presentLifeCycle,
-            ),
-            // Saringan Klaster di daftar kunjungan. Klaster nonaktif ikut, karena kunjungan lama tetap mencatatnya.
-            clusters: await this.db.rows(
+                  ),
+            activeLifeCycles(this.db, tenantId),
+            this.db.rows(
                 z.object({
                     id: z.string(),
                     code: z.string(),
@@ -412,7 +413,7 @@ export class Visits {
                  where tenant_id = $1 and deleted_at is null order by urutan, kode`,
                 [tenantId],
             ),
-            patient_types: await this.db.rows(
+            this.db.rows(
                 z.object({
                     id: z.string(),
                     name: z.string(),
@@ -443,13 +444,13 @@ export class Visits {
                  order by t.nama`,
                 [tenantId],
             ),
-            patient_conditions: await this.db.rows(
+            this.db.rows(
                 z.object({ id: z.string(), name: z.string() }),
                 `select id, nama as name from sim_m_keadaan_pasien
                  where tenant_id = $1 and aktif and deleted_at is null order by urutan, nama`,
                 [tenantId],
             ),
-            screening_categories: await this.db.rows(
+            this.db.rows(
                 z.object({
                     id: z.string(),
                     name: z.string(),
@@ -469,6 +470,16 @@ export class Visits {
                  order by c.tingkat, c.nama`,
                 [tenantId],
             ),
+        ]);
+        return {
+            date,
+            // Siklus hidup yang boleh dipilih petugas, beserta klasternya.
+            life_cycles: lifeCycles.map(presentLifeCycle),
+            // Saringan Klaster di daftar kunjungan. Klaster nonaktif ikut, karena kunjungan lama tetap mencatatnya.
+            clusters,
+            patient_types,
+            patient_conditions,
+            screening_categories,
             sections: await Promise.all(
                 sections.map(async (section) => ({
                     ...section,
@@ -539,91 +550,115 @@ export class Visits {
                           where x.tenant_id = r.tenant_id and x.registrasi_id = r.id and x.deleted_at is null
                           order by x.urutan limit 1) d on true
             where ${filters.join(' and ')}`;
-        const counts = await this.db.one(
-            z.object({
-                waiting: z.coerce.number(),
-                in_examination: z.coerce.number(),
-                done: z.coerce.number(),
-                cancelled: z.coerce.number(),
-                total: z.coerce.number(),
-            }),
-            `select count(*) filter (where r.status = 'terdaftar') as waiting,
-                    count(*) filter (where r.status = 'diperiksa') as in_examination,
-                    count(*) filter (where r.status = 'selesai') as done,
-                    count(*) filter (where r.status = 'batal') as cancelled,
-                    count(*) as total
-             ${base}`,
-            bindings,
-        );
+        const countBindings = [...bindings];
         const status = parameters.get('status') ?? '';
         const statusFilter = isVisitStatus(status)
             ? ` and r.status = ${bind(status)}`
             : '';
-        const batch = await incrementalList(this.db, {
-            query: `
-                select r.id, r.no_reg as registration_number, r.tanggal::text as date,
-                       to_char(r.didaftarkan_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as registered_at, r.status,
-                       r.jenis_kunjungan as visit_kind, r.pasien_id as patient_id, k.nrm as patient_nrm,
-                       p.name as patient_name, p.gender, p.birth_date::text as birth_date, p.birth_place,
-                       r.umur_tahun as age_years, nik.number as nik, k.no_dokumen_rm as document_number,
-                       k.nrm_lama as old_number, address.formatted as address, r.status_kunjungan as visit_condition,
-                       t.nama as patient_type_name, gp.name as guarantor_name, r.no_kartu as card_number,
-                       d.section_id, s.nama as section_name, d.nakes_id as practitioner_id,
-                       np.name as practitioner_name, d.kode_antrean as queue_code, d.no_bukti as examination_number,
-                       sk.nama as screening_category_name, sk.warna as screening_category_color,
-                       sh.nama as life_cycle_name, r.klaster_id as cluster_id, kl.kode as cluster_code,
-                       kl.nama as cluster_name
-                from sim_tr_registrasi r
-                join lateral (select * from sim_tr_registrasi_tujuan x
-                              where x.tenant_id = r.tenant_id and x.registrasi_id = r.id and x.deleted_at is null
-                              order by x.urutan limit 1) d on true
-                join sim_m_pasien k on k.tenant_id = r.tenant_id and k.id = r.pasien_id
-                join parties p on p.tenant_id = k.tenant_id and p.id = k.party_id
-                left join party_identifications nik on nik.tenant_id = k.tenant_id and nik.party_id = k.party_id
-                    and nik.type_code = 'nik' and nik.deleted_at is null
-                left join lateral (
-                    select pa.formatted from party_locations pl
-                    join postal_addresses pa on pa.location_id = pl.location_id
-                    join party_location_purposes plp on plp.party_location_id = pl.id and plp.deleted_at is null
-                    where pl.tenant_id = k.tenant_id and pl.party_id = k.party_id and pl.deleted_at is null
-                      and not pl.is_private and plp.purpose_code in ('identity_card', 'domicile')
-                    order by plp.purpose_code = 'domicile' desc limit 1) address on true
-                join sim_m_tipe_pasien t on t.tenant_id = r.tenant_id and t.id = r.tipe_pasien_id
-                join sim_m_section s on s.tenant_id = d.tenant_id and s.id = d.section_id
-                left join sim_m_penjamin g on g.tenant_id = r.tenant_id and g.id = r.penjamin_id
-                left join parties gp on gp.tenant_id = g.tenant_id and gp.id = g.party_id
-                left join sim_m_nakes n on n.tenant_id = d.tenant_id and n.id = d.nakes_id
-                left join parties np on np.tenant_id = n.tenant_id and np.id = n.party_id
-                left join sim_m_skrining_kategori sk on sk.tenant_id = r.tenant_id and sk.id = r.kategori_skrining_id
-                left join sim_m_siklus_hidup sh on sh.tenant_id = r.tenant_id and sh.id = r.siklus_hidup_id
-                left join sim_m_klaster kl on kl.tenant_id = r.tenant_id and kl.id = r.klaster_id
-                where ${filters.join(' and ')}${statusFilter}`,
-            bindings,
-            parameters,
-            columns: {
-                registered_at: 'registered_at',
-                registration_number: 'registration_number',
-                patient_name: 'patient_name',
-                queue_code: 'queue_code',
-            },
-            searchColumns: [
-                'patient_nrm',
-                'patient_name',
-                'registration_number',
-            ],
-            numericColumns: [],
-            defaultSort: 'registered_at',
-            defaultDirection: 'desc',
-        });
         // NIK disamarkan seperti di daftar pasien bagi yang tidak memegang izin Core Lihat nomor identitas utuh.
-        const full = (
-            await this.workspace.holds(this.db, [
-                'core.party-identification.read',
-            ])
-        ).has('core.party-identification.read');
+        const [counts, batch, heldPermissions] = await Promise.all([
+            this.db.one(
+                z.object({
+                    waiting: z.coerce.number(),
+                    in_examination: z.coerce.number(),
+                    done: z.coerce.number(),
+                    cancelled: z.coerce.number(),
+                    total: z.coerce.number(),
+                }),
+                `select count(*) filter (where r.status = 'terdaftar') as waiting,
+                        count(*) filter (where r.status = 'diperiksa') as in_examination,
+                        count(*) filter (where r.status = 'selesai') as done,
+                        count(*) filter (where r.status = 'batal') as cancelled,
+                        count(*) as total
+                 ${base}`,
+                countBindings,
+            ),
+            incrementalList(this.db, {
+                query: `
+                    select r.id, r.no_reg as registration_number, r.tanggal::text as date,
+                           to_char(r.didaftarkan_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as registered_at, r.status,
+                           r.jenis_kunjungan as visit_kind, r.pasien_id as patient_id, k.nrm as patient_nrm,
+                           p.name as patient_name, p.gender, p.birth_date::text as birth_date, p.birth_place,
+                           r.umur_tahun as age_years, nik.number as nik, k.no_dokumen_rm as document_number,
+                           k.nrm_lama as old_number, null::text as address, r.status_kunjungan as visit_condition,
+                           t.nama as patient_type_name, gp.name as guarantor_name, r.no_kartu as card_number,
+                           d.section_id, s.nama as section_name, d.nakes_id as practitioner_id,
+                           np.name as practitioner_name, d.kode_antrean as queue_code, d.no_bukti as examination_number,
+                           sk.nama as screening_category_name, sk.warna as screening_category_color,
+                           sh.nama as life_cycle_name, r.klaster_id as cluster_id, kl.kode as cluster_code,
+                           kl.nama as cluster_name
+                    from sim_tr_registrasi r
+                    join lateral (select * from sim_tr_registrasi_tujuan x
+                                  where x.tenant_id = r.tenant_id and x.registrasi_id = r.id and x.deleted_at is null
+                                  order by x.urutan limit 1) d on true
+                    join sim_m_pasien k on k.tenant_id = r.tenant_id and k.id = r.pasien_id
+                    join parties p on p.tenant_id = k.tenant_id and p.id = k.party_id
+                    left join party_identifications nik on nik.tenant_id = k.tenant_id and nik.party_id = k.party_id
+                        and nik.type_code = 'nik' and nik.deleted_at is null
+                    join sim_m_tipe_pasien t on t.tenant_id = r.tenant_id and t.id = r.tipe_pasien_id
+                    join sim_m_section s on s.tenant_id = d.tenant_id and s.id = d.section_id
+                    left join sim_m_penjamin g on g.tenant_id = r.tenant_id and g.id = r.penjamin_id
+                    left join parties gp on gp.tenant_id = g.tenant_id and gp.id = g.party_id
+                    left join sim_m_nakes n on n.tenant_id = d.tenant_id and n.id = d.nakes_id
+                    left join parties np on np.tenant_id = n.tenant_id and np.id = n.party_id
+                    left join sim_m_skrining_kategori sk on sk.tenant_id = r.tenant_id and sk.id = r.kategori_skrining_id
+                    left join sim_m_siklus_hidup sh on sh.tenant_id = r.tenant_id and sh.id = r.siklus_hidup_id
+                    left join sim_m_klaster kl on kl.tenant_id = r.tenant_id and kl.id = r.klaster_id
+                    where ${filters.join(' and ')}${statusFilter}`,
+                bindings,
+                parameters,
+                columns: {
+                    registered_at: 'registered_at',
+                    registration_number: 'registration_number',
+                    patient_name: 'patient_name',
+                    queue_code: 'queue_code',
+                },
+                searchColumns: [
+                    'patient_nrm',
+                    'patient_name',
+                    'registration_number',
+                ],
+                numericColumns: [],
+                defaultSort: 'registered_at',
+                defaultDirection: 'desc',
+            }),
+            this.workspace.holds(this.db, ['core.party-identification.read']),
+        ]);
+        const full = heldPermissions.has('core.party-identification.read');
+        const patientIds = [
+            ...new Set(batch.data.map((row) => String(row.patient_id))),
+        ];
+        const addresses =
+            patientIds.length > 0
+                ? await this.db.rows(
+                      z.object({
+                          patient_id: z.string(),
+                          address: z.string(),
+                      }),
+                      `select k.id as patient_id, addr.formatted as address
+                       from sim_m_pasien k
+                       cross join lateral (
+                           select pa.formatted from party_locations pl
+                           join postal_addresses pa on pa.location_id = pl.location_id
+                           join party_location_purposes plp on plp.party_location_id = pl.id and plp.deleted_at is null
+                           where pl.tenant_id = k.tenant_id and pl.party_id = k.party_id and pl.deleted_at is null
+                             and not pl.is_private and plp.purpose_code in ('identity_card', 'domicile')
+                           order by plp.purpose_code = 'domicile' desc limit 1
+                       ) addr
+                       where k.tenant_id = $1 and k.id in (${placeholders(2, patientIds.length)})`,
+                      [this.workspace.tenantId, ...patientIds],
+                  )
+                : [];
+        const addressByPatient = new Map(
+            addresses.map((row) => [row.patient_id, row.address]),
+        );
         return {
             data: batch.data.map((row) => {
-                const parsed = visitListRowSchema.parse(row);
+                const parsed = visitListRowSchema.parse({
+                    ...row,
+                    address:
+                        addressByPatient.get(String(row.patient_id)) ?? null,
+                });
                 return parsed.nik !== null && !full
                     ? { ...parsed, nik: maskNumber(parsed.nik) }
                     : parsed;
@@ -723,12 +758,10 @@ export class Visits {
     async classification(parameters: URLSearchParams) {
         this.workspace.guard('visit', 'read');
         const date = await this.today();
-        const patient = await this.patient(
-            parameters.get('patient_id') ?? '',
-            date,
-            false,
-        );
-        const rules = await activeLifeCycles(this.db, this.workspace.tenantId);
+        const [patient, rules] = await Promise.all([
+            this.patient(parameters.get('patient_id') ?? '', date, false),
+            activeLifeCycles(this.db, this.workspace.tenantId),
+        ]);
         const subject = {
             gender: patient.gender,
             birthDate: patient.birth_date,

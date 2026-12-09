@@ -262,10 +262,18 @@ export class Patients {
             );
         const unit = lookupId(parameters.get('org_unit_id') ?? '');
         if (unit) filters.push(`k.org_unit_id = ${bind(unit)}`);
+        const hasSearch = Boolean((parameters.get('q') ?? '').trim());
+        const placeholders = (start: number, count: number) =>
+            Array.from(
+                { length: count },
+                (_, index) => `$${start + index}`,
+            ).join(',');
         // Kolom pencarian sistem lama: NRM, NRM lama, nama, nomor HP, alamat, nomor kartu, NIK, dan tanggal lahir
         // dalam bentuk yyyy-mm-dd, dd-mm-yyyy, ddmmyyyy, dan yyyymmdd.
-        const batch = await incrementalList(this.db, {
-            query: `
+        const [batch, full] = await Promise.all([
+            incrementalList(this.db, {
+                query: hasSearch
+                    ? `
                 select k.id, k.nrm, p.name, nik.number as nik, payment.nomor_kartu as card_number,
                        payment.patient_type_name, payment.guarantor_name, k.no_dokumen_rm as document_number,
                        k.nrm_lama as old_number, p.gender, p.birth_place, p.birth_date::text as birth_date,
@@ -302,31 +310,136 @@ export class Patients {
                         and pl.deleted_at is null and not pl.is_private
                     where e.tenant_id = k.tenant_id and e.type = 'phone' and e.deleted_at is null
                     order by e.is_primary desc, e.created_at limit 1) phone on true
+                where ${filters.join(' and ')}`
+                    : `
+                select k.id, k.nrm, p.name, nik.number as nik, null::text as card_number,
+                       null::text as patient_type_name, null::text as guarantor_name, k.no_dokumen_rm as document_number,
+                       k.nrm_lama as old_number, p.gender, p.birth_place, p.birth_date::text as birth_date,
+                       null::text as address, null::text as phone, k.aktif as is_active, k.org_unit_id,
+                       unit.name as org_unit_name,
+                       to_char(p.birth_date, 'DD-MM-YYYY') as birth_date_dmy,
+                       to_char(p.birth_date, 'DDMMYYYY') as birth_date_compact,
+                       to_char(p.birth_date, 'YYYYMMDD') as birth_date_iso_compact,
+                       null::text as card_numbers
+                from sim_m_pasien k
+                join parties p on p.tenant_id = k.tenant_id and p.id = k.party_id
+                join organizations unit on unit.id = k.org_unit_id
+                left join party_identifications nik on nik.tenant_id = k.tenant_id and nik.party_id = k.party_id
+                    and nik.type_code = 'nik' and nik.deleted_at is null
                 where ${filters.join(' and ')}`,
-            bindings,
-            parameters,
-            columns: { name: 'name', nrm: 'nrm' },
-            searchColumns: [
-                'nrm',
-                'old_number',
-                'name',
-                'phone',
-                'address',
-                'card_numbers',
-                'nik',
-                'birth_date',
-                'birth_date_dmy',
-                'birth_date_compact',
-                'birth_date_iso_compact',
-            ],
-            numericColumns: [],
-            defaultSort: 'name',
-            defaultDirection: 'asc',
-        });
-        const full = await this.seesFullIdentification();
+                bindings,
+                parameters,
+                columns: { name: 'name', nrm: 'nrm' },
+                searchColumns: [
+                    'nrm',
+                    'old_number',
+                    'name',
+                    'phone',
+                    'address',
+                    'card_numbers',
+                    'nik',
+                    'birth_date',
+                    'birth_date_dmy',
+                    'birth_date_compact',
+                    'birth_date_iso_compact',
+                ],
+                numericColumns: [],
+                defaultSort: 'name',
+                defaultDirection: 'asc',
+            }),
+            this.seesFullIdentification(),
+        ]);
+        const patientIds =
+            !hasSearch && batch.data.length > 0
+                ? batch.data.map((row) => String(row.id))
+                : [];
+        const [payments, addresses, phones] =
+            patientIds.length > 0
+                ? await Promise.all([
+                      this.db.rows(
+                          z.object({
+                              patient_id: z.string(),
+                              card_number: z.string().nullable(),
+                              patient_type_name: z.string(),
+                              guarantor_name: z.string().nullable(),
+                          }),
+                          `select k.id as patient_id, pay.nomor_kartu as card_number,
+                                  pay.patient_type_name, pay.guarantor_name
+                           from sim_m_pasien k
+                           cross join lateral (
+                               select c.nomor_kartu, t.nama as patient_type_name, g.name as guarantor_name
+                               from sim_m_pasien_cara_bayar c
+                               join sim_m_tipe_pasien t on t.tenant_id = c.tenant_id and t.id = c.tipe_pasien_id
+                               left join sim_m_penjamin j on j.tenant_id = c.tenant_id and j.id = c.penjamin_id
+                               left join parties g on g.tenant_id = j.tenant_id and g.id = j.party_id
+                               where c.tenant_id = k.tenant_id and c.pasien_id = k.id and c.deleted_at is null
+                               order by c.utama desc, c.urutan limit 1
+                           ) pay
+                           where k.tenant_id = $1 and k.id in (${placeholders(2, patientIds.length)})`,
+                          [this.workspace.tenantId, ...patientIds],
+                      ),
+                      this.db.rows(
+                          z.object({
+                              patient_id: z.string(),
+                              address: z.string(),
+                          }),
+                          `select k.id as patient_id, addr.formatted as address
+                           from sim_m_pasien k
+                           cross join lateral (
+                               select pa.formatted from party_locations pl
+                               join postal_addresses pa on pa.location_id = pl.location_id
+                               join party_location_purposes plp on plp.party_location_id = pl.id and plp.deleted_at is null
+                               where pl.tenant_id = k.tenant_id and pl.party_id = k.party_id and pl.deleted_at is null
+                                 and not pl.is_private and plp.purpose_code in ('${identityPurpose}', '${domicilePurpose}')
+                               order by plp.purpose_code = '${domicilePurpose}' desc limit 1
+                           ) addr
+                           where k.tenant_id = $1 and k.id in (${placeholders(2, patientIds.length)})`,
+                          [this.workspace.tenantId, ...patientIds],
+                      ),
+                      this.db.rows(
+                          z.object({
+                              patient_id: z.string(),
+                              phone: z.string(),
+                          }),
+                          `select k.id as patient_id, ph.value as phone
+                           from sim_m_pasien k
+                           cross join lateral (
+                               select e.value from electronic_addresses e
+                               join party_locations pl on pl.location_id = e.location_id and pl.party_id = k.party_id
+                                   and pl.deleted_at is null and not pl.is_private
+                               where e.tenant_id = k.tenant_id and e.type = 'phone' and e.deleted_at is null
+                               order by e.is_primary desc, e.created_at limit 1
+                           ) ph
+                           where k.tenant_id = $1 and k.id in (${placeholders(2, patientIds.length)})`,
+                          [this.workspace.tenantId, ...patientIds],
+                      ),
+                  ])
+                : [[], [], []];
+        const paymentByPatient = new Map(
+            payments.map((row) => [row.patient_id, row]),
+        );
+        const addressByPatient = new Map(
+            addresses.map((row) => [row.patient_id, row.address]),
+        );
+        const phoneByPatient = new Map(
+            phones.map((row) => [row.patient_id, row.phone]),
+        );
         return {
             data: batch.data.map((row) => {
-                const parsed = patientListRowSchema.parse(row);
+                const id = String(row.id);
+                const pay = paymentByPatient.get(id);
+                const parsed = patientListRowSchema.parse(
+                    hasSearch
+                        ? row
+                        : {
+                              ...row,
+                              card_number: pay?.card_number ?? null,
+                              patient_type_name: pay?.patient_type_name ?? null,
+                              guarantor_name: pay?.guarantor_name ?? null,
+                              address: addressByPatient.get(id) ?? null,
+                              phone: phoneByPatient.get(id) ?? null,
+                          },
+                );
                 return {
                     ...parsed,
                     nik:
@@ -343,25 +456,40 @@ export class Patients {
     // dari database.
     async metadata() {
         this.workspace.guard('patient', 'read');
-        const references = await this.db.rows(
-            z.object({
-                category: z.string(),
-                code: z.string(),
-                name: z.string(),
-            }),
-            `select category, code, name from party_reference_values
-             where category in ('gender', 'marital_status', 'religion', 'education', 'blood_type', 'family_status')
-             order by category, name`,
-        );
+        const hasUnit =
+            this.workspace.orgUnitId !== null &&
+            grantsUnit(this.workspace, this.workspace.orgUnitId);
+        const [references, countries, defaultPaymentMethod, registeringUnit] =
+            await Promise.all([
+                this.db.rows(
+                    z.object({
+                        category: z.string(),
+                        code: z.string(),
+                        name: z.string(),
+                    }),
+                    `select category, code, name from party_reference_values
+                     where category in ('gender', 'marital_status', 'religion', 'education', 'blood_type', 'family_status')
+                     order by category, name`,
+                ),
+                this.db.rows(
+                    z.object({ code: z.string(), name: z.string() }),
+                    'select code, name from country_regions order by name',
+                ),
+                this.defaultPaymentMethod(),
+                hasUnit
+                    ? this.db.one(
+                          z.object({ id: z.string(), name: z.string() }),
+                          'select id, name from organizations where tenant_id = $1 and id = $2',
+                          [this.workspace.tenantId, this.workspace.orgUnitId],
+                      )
+                    : Promise.resolve(undefined),
+            ]);
         return {
             reference_values: Object.fromEntries(
                 Map.groupBy(references, (row) => row.category).entries(),
             ),
-            countries: await this.db.rows(
-                z.object({ code: z.string(), name: z.string() }),
-                'select code, name from country_regions order by name',
-            ),
-            default_payment_method: await this.defaultPaymentMethod(),
+            countries,
+            default_payment_method: defaultPaymentMethod,
             permissions: {
                 create: this.workspace.permissions.has(
                     'healthcare.patient.create',
@@ -378,15 +506,7 @@ export class Patients {
                 ),
             },
             // Unit pendaftar pasien baru: unit aktif di tempat kerja, bila termasuk batas data pengguna.
-            registering_unit:
-                this.workspace.orgUnitId !== null &&
-                grantsUnit(this.workspace, this.workspace.orgUnitId)
-                    ? ((await this.db.one(
-                          z.object({ id: z.string(), name: z.string() }),
-                          'select id, name from organizations where tenant_id = $1 and id = $2',
-                          [this.workspace.tenantId, this.workspace.orgUnitId],
-                      )) ?? null)
-                    : null,
+            registering_unit: registeringUnit ?? null,
         };
     }
 
