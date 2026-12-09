@@ -213,6 +213,7 @@ export class Dispensings {
             hand_over: has('dispensing.hand-over'),
             reverse: has('dispensing.reverse'),
             cancel: has('prescription.cancel'),
+            review: has('prescription.review'),
             substitute: has('dispensing.substitute'),
             override_price: canOverridePrice(this.workspace),
         };

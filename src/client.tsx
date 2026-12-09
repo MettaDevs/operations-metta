@@ -2,6 +2,7 @@
 // dan `bun run dev` menulis ulang berkas ini, dan CI menolak berkas yang tidak mutakhir.
 import { createRoute, createRouter } from '@tanstack/react-router';
 import { healthcareEnCatalog as moduleLocale0 } from '../modules/healthcare/src/locale/en.ts';
+import { pharmacyEnCatalog as moduleLocale1 } from '../modules/pharmacy/src/locale/en.ts';
 import { page as modulesHealthcareSrcClinicalClusterClustersPage } from '../modules/healthcare/src/clinical/cluster/clusters.page.tsx';
 import { page as modulesHealthcareSrcClinicalDiagnosisReferenceBenefitLimitCategoriesPage } from '../modules/healthcare/src/clinical/diagnosis-reference/benefit-limit-categories.page.tsx';
 import { page as modulesHealthcareSrcClinicalDiagnosisReferenceCareClassesPage } from '../modules/healthcare/src/clinical/diagnosis-reference/care-classes.page.tsx';
@@ -159,6 +160,7 @@ import {
 } from './platform/shell/index.ts';
 
 registerLocaleCatalog(moduleLocale0);
+registerLocaleCatalog(moduleLocale1);
 
 const modulesHealthcareSrcClinicalClusterClustersRoute = createRoute({
     getParentRoute: () => appLayoutRoute,

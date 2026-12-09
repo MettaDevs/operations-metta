@@ -6270,6 +6270,30 @@
             }
         }
     },
+    "pharmacyPrescriptionReviewShow": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "GET",
+                "path": "/api/modules/pharmacy/v1/prescriptions/{id}/review",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
+    "pharmacyPrescriptionReviewSave": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "PUT",
+                "path": "/api/modules/pharmacy/v1/prescriptions/{id}/review",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
     "pharmacyDispensingShow": {
         "~orpc": {
             "errorMap": {},

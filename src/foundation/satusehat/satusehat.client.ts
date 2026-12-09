@@ -55,6 +55,21 @@ const resource = z.looseObject({
         .optional(),
     birthDate: z.string().optional(),
     gender: z.string().optional(),
+    questionnaire: z.string().optional(),
+    item: z
+        .array(
+            z.looseObject({
+                linkId: z.string().optional(),
+                answer: z
+                    .array(
+                        z.looseObject({
+                            valueReference: reference.optional(),
+                        }),
+                    )
+                    .optional(),
+            }),
+        )
+        .optional(),
 });
 const bundle = z.object({
     resourceType: z.literal('Bundle'),
@@ -94,6 +109,7 @@ export type ClinicalResourceType =
     | 'Procedure'
     | 'MedicationRequest'
     | 'MedicationDispense'
+    | 'QuestionnaireResponse'
     | 'ServiceRequest'
     | 'Specimen'
     | 'DiagnosticReport';
@@ -184,7 +200,7 @@ export class SatusehatClient {
         // Simpan path FHIR dan nomor aturan saja. Pesan remote dapat mengandung NIK atau isi rekam medis.
         const field =
             expression &&
-            /^(Encounter|Patient|Practitioner|Location|Organization|AllergyIntolerance|CarePlan|ClinicalImpression|Condition|Observation|Composition|Procedure|Medication|MedicationRequest|MedicationDispense|ServiceRequest|Specimen|DiagnosticReport)(?:\.[A-Za-z][A-Za-z0-9]*(?:\[\d{1,3}\])?){1,12}$/.test(
+            /^(Encounter|Patient|Practitioner|Location|Organization|AllergyIntolerance|CarePlan|ClinicalImpression|Condition|Observation|Composition|Procedure|Medication|MedicationRequest|MedicationDispense|QuestionnaireResponse|ServiceRequest|Specimen|DiagnosticReport)(?:\.[A-Za-z][A-Za-z0-9]*(?:\[\d{1,3}\])?){1,12}$/.test(
                 expression,
             )
                 ? expression

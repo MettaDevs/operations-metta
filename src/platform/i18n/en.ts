@@ -711,6 +711,10 @@ export const coreEnCatalog = {
         'Transmission of substituted medication is not supported',
     'Pengiriman obat dari beberapa batch belum didukung':
         'Transmission of medication from multiple batches is not supported',
+    'Pengkaji resep belum terhubung ke data nakes':
+        'Prescription reviewer is not linked to a practitioner record',
+    'Pengkajian resep belum terhubung ke resep SATUSEHAT':
+        'Prescription review is not linked to a SATUSEHAT prescription',
     'Tekanan darah sistolik': 'Systolic blood pressure',
     'Tekanan darah diastolik': 'Diastolic blood pressure',
     'Tinggi badan': 'Height',
@@ -742,6 +746,8 @@ export const coreEnCatalog = {
     'MedicationRequest / Resep': 'MedicationRequest / Prescription',
     'MedicationDispense / Penyerahan obat':
         'MedicationDispense / Medication handover',
+    'QuestionnaireResponse / Pengkajian resep':
+        'QuestionnaireResponse / Prescription review',
     'ServiceRequest / Permintaan lab': 'ServiceRequest / Laboratory order',
     'Specimen / Spesimen lab': 'Specimen / Laboratory specimen',
     'Observation / Hasil lab': 'Observation / Laboratory result',

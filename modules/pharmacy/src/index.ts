@@ -10,6 +10,8 @@ import {
 import { dispensingReturnRoutes } from './dispensing/dispensing-return/dispensing-return.routes.ts';
 import { dispensingRoutes } from './dispensing/dispensing/dispensing.routes.ts';
 export { readSatusehatDispenses } from './dispensing/dispensing/dispensing.satusehat.ts';
+export { readSatusehatPrescriptionReviews } from './dispensing/prescription-review/prescription-review.satusehat.ts';
+import { prescriptionReviewRoutes } from './dispensing/prescription-review/prescription-review.routes.ts';
 import { prescriptionRoutes } from './dispensing/prescription/prescription.routes.ts';
 import {
     waitingPrescriptionHolds,
@@ -29,6 +31,7 @@ import { dispensingFeeRoutes } from './dispensing/dispensing-fee/dispensing-fee.
 export function pharmacyRoutes() {
     return {
         ...prescriptionRoutes(),
+        ...prescriptionReviewRoutes(),
         ...dispensingRoutes(),
         ...dispensingReturnRoutes(),
         ...serviceLocationRoutes(),

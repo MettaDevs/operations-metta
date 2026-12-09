@@ -42,6 +42,17 @@ const reference = (type: string, id: string) => ({
     reference: type + '/' + id,
 });
 
+type QuestionnaireAnswer = {
+    valueReference?: SubjectReference;
+    valueCoding?: Coding;
+    valueBoolean?: boolean;
+};
+type QuestionnaireItem = {
+    linkId: string;
+    text?: string;
+    answer?: readonly QuestionnaireAnswer[];
+    item?: readonly QuestionnaireItem[];
+};
 type SubjectPayload = { subject: SubjectReference } & (
     | { resourceType: 'Specimen'; encounter?: never; context?: never }
     | {
@@ -50,9 +61,19 @@ type SubjectPayload = { subject: SubjectReference } & (
           context: SubjectReference;
       }
     | {
+          resourceType: 'QuestionnaireResponse';
+          encounter: SubjectReference;
+          context?: never;
+          questionnaire: string;
+          item: readonly QuestionnaireItem[];
+      }
+    | {
           resourceType: Exclude<
               ClinicalResourceType,
-              'Specimen' | 'MedicationDispense' | 'AllergyIntolerance'
+              | 'Specimen'
+              | 'MedicationDispense'
+              | 'AllergyIntolerance'
+              | 'QuestionnaireResponse'
           >;
           encounter: SubjectReference;
           context?: never;
@@ -115,6 +136,33 @@ export async function deliver(
     }
 }
 
+function questionnaireRequestRefs(
+    items:
+        | readonly {
+              linkId?: string;
+              answer?: readonly {
+                  valueReference?: { reference?: string };
+              }[];
+          }[]
+        | undefined,
+): string[] {
+    const group = items?.find((entry) => entry.linkId === '4');
+    return (group?.answer ?? [])
+        .map((answer) => answer.valueReference?.reference)
+        .filter(
+            (ref): ref is string =>
+                typeof ref === 'string' && ref.startsWith('MedicationRequest/'),
+        )
+        .sort();
+}
+
+function sameStrings(left: readonly string[], right: readonly string[]) {
+    return (
+        left.length === right.length &&
+        left.every((value, index) => value === right[index])
+    );
+}
+
 async function writeClinicalResource(
     context: ClinicalContext,
     resourceKey: string,
@@ -136,11 +184,16 @@ async function writeClinicalResource(
         system: `http://sys-ids.kemkes.go.id/${type.toLowerCase()}/${organizationId}`,
         value: `${visit.number}:${resourceKey}`,
     };
-    const payload = {
-        ...facts,
-        identifier:
-            type === 'Composition' ? identifier : (identifiers ?? [identifier]),
-    };
+    const payload =
+        type === 'QuestionnaireResponse'
+            ? facts
+            : {
+                  ...facts,
+                  identifier:
+                      type === 'Composition'
+                          ? identifier
+                          : (identifiers ?? [identifier]),
+              };
     const hash = createHash('sha256')
         .update(JSON.stringify(payload))
         .digest('hex');
@@ -166,11 +219,20 @@ async function writeClinicalResource(
                 ? resource.context?.reference === facts.context?.reference
                 : resource.encounter?.reference ===
                   facts.encounter?.reference)) &&
-        resource.identifier?.some(
-            (item) =>
-                item.system === identifier.system &&
-                item.value === identifier.value,
-        ) === true;
+        (facts.resourceType === 'QuestionnaireResponse'
+            ? resource.questionnaire === facts.questionnaire &&
+              sameStrings(
+                  questionnaireRequestRefs(resource.item),
+                  questionnaireRequestRefs(facts.item),
+              )
+            : resource.identifier?.some(
+                  (item) =>
+                      item.system === identifier.system &&
+                      item.value === identifier.value,
+              ) === true);
+    const identityField =
+        type +
+        (type === 'QuestionnaireResponse' ? '.questionnaire' : '.identifier');
     if (existing?.create_pending) {
         const found = await client.search(
             type,
@@ -189,7 +251,7 @@ async function writeClinicalResource(
         if (found.incomplete || !match || duplicate)
             throw new SatusehatFailure(
                 'clinical_reconciliation_required',
-                type + '.identifier',
+                identityField,
                 undefined,
                 undefined,
                 undefined,
@@ -219,7 +281,7 @@ async function writeClinicalResource(
         if (!matches(sent))
             throw new SatusehatFailure(
                 'invalid_clinical_response',
-                type + '.identifier',
+                identityField,
                 undefined,
                 undefined,
                 undefined,

@@ -14,6 +14,7 @@ type Medication = {
 };
 type Unit = { name: string; system: string | null; code: string | null };
 type PrescriptionLine = {
+    prescriptionId: string;
     lineId: string;
     number: string;
     order: number;
@@ -21,6 +22,7 @@ type PrescriptionLine = {
     authoredAt: string | null;
     doctorId: string | null;
     pharmacistId: string | null;
+    reviewerId: string | null;
     item: Medication | null;
     quantity: string | null;
     unit: Unit | null;
@@ -54,6 +56,25 @@ type Dispense = {
     handedOverAt: string | null;
     lines: DispenseLine[];
 };
+type ReviewConformity = 'sesuai' | 'tidak_sesuai';
+type PrescriptionReview = {
+    id: string;
+    prescriptionId: string;
+    authoredAt: string;
+    adminIdentitasPasien: ReviewConformity;
+    adminIdentitasDokter: ReviewConformity;
+    adminTanggalResep: ReviewConformity;
+    adminUnitAsal: ReviewConformity;
+    farmasetikSediaan: ReviewConformity;
+    farmasetikDosisJumlah: ReviewConformity;
+    farmasetikStabilitas: ReviewConformity;
+    farmasetikAturanPakai: ReviewConformity;
+    klinisTepatIndikasi: ReviewConformity;
+    klinisDuplikasi: boolean;
+    klinisAlergi: boolean;
+    klinisKontraindikasi: boolean;
+    klinisInteraksi: boolean;
+};
 export type ReadSatusehatPrescriptions = (
     db: Database,
     scope: Scope,
@@ -64,7 +85,14 @@ export type ReadSatusehatDispenses = (
     scope: Scope,
     visitId: string,
 ) => Promise<Dispense[]>;
+export type ReadSatusehatPrescriptionReviews = (
+    db: Database,
+    scope: Scope,
+    visitId: string,
+) => Promise<PrescriptionReview[]>;
 const identifierRoot = 'http://sys-ids.kemkes.go.id';
+const clinicalTerm = 'http://terminology.kemkes.go.id/CodeSystem/clinical-term';
+const q0007Url = 'https://fhir.kemkes.go.id/Questionnaire/Q0007';
 const routeCodes = new Set([
     'O',
     'P',
@@ -91,6 +119,43 @@ function blocked(key: string, code: string, field: string): never {
     failure.resourceKey = key;
     throw failure;
 }
+
+function conformityCoding(value: ReviewConformity) {
+    switch (value) {
+        case 'sesuai':
+            return {
+                system: clinicalTerm,
+                code: 'OV000052',
+                display: 'Sesuai',
+            };
+        case 'tidak_sesuai':
+            return {
+                system: clinicalTerm,
+                code: 'OV000053',
+                display: 'Tidak Sesuai',
+            };
+        default: {
+            const unknown: never = value;
+            throw new Error(`Status kesesuaian tidak dikenal: ${unknown}`);
+        }
+    }
+}
+
+const conformityAnswer = (
+    linkId: string,
+    text: string,
+    value: ReviewConformity,
+) => ({
+    linkId,
+    text,
+    answer: [{ valueCoding: conformityCoding(value) }],
+});
+
+const booleanAnswer = (linkId: string, text: string, value: boolean) => ({
+    linkId,
+    text,
+    answer: [{ valueBoolean: value }],
+});
 
 function quantity(
     value: string | null,
@@ -207,6 +272,7 @@ export async function publishSatusehatPharmacy(
     context: ClinicalContext,
     readPrescriptions: ReadSatusehatPrescriptions,
     readDispenses: ReadSatusehatDispenses,
+    readReviews?: ReadSatusehatPrescriptionReviews,
 ) {
     const {
         db,
@@ -219,11 +285,16 @@ export async function publishSatusehatPharmacy(
     } = context;
     const subject = reference('Patient', patientIhs);
     const encounter = reference('Encounter', encounterId);
-    // The healthcare snapshot and dispense are committed together. Read dispenses first so a handover
-    // committed during this run can never appear without its pharmacist snapshot.
+    // The healthcare snapshot, dispense, and review are committed with their event handlers. Read dispenses and
+    // reviews first so a commit during this run can never appear without its practitioner snapshot.
     const dispenses = await readDispenses(db, scope, visit.id);
+    const reviews = readReviews ? await readReviews(db, scope, visit.id) : [];
     const prescriptions = await readPrescriptions(db, scope, visit.id);
     const published: SummaryReference[] = [];
+    const prescriptionRequests = new Map<
+        string,
+        { requestIds: string[]; reviewerId: string | null }
+    >();
     const requests = new Map<
         string,
         {
@@ -307,6 +378,16 @@ export async function publishSatusehatPharmacy(
             pharmacistId: line.pharmacistId,
             identifiers,
         });
+        const existingGroup = prescriptionRequests.get(line.prescriptionId);
+        if (existingGroup) {
+            existingGroup.requestIds.push(id);
+            existingGroup.reviewerId ??= line.reviewerId;
+        } else {
+            prescriptionRequests.set(line.prescriptionId, {
+                requestIds: [id],
+                reviewerId: line.reviewerId,
+            });
+        }
         published.push({
             section: 'pharmacy',
             reference: 'MedicationRequest/' + id,
@@ -400,6 +481,131 @@ export async function publishSatusehatPharmacy(
                 reference: 'MedicationDispense/' + id,
             });
         }
+    }
+
+    for (const review of reviews) {
+        const key = 'prescription-review-' + review.id;
+        const prescriptionInfo = prescriptionRequests.get(
+            review.prescriptionId,
+        );
+        if (!prescriptionInfo || !prescriptionInfo.requestIds.length)
+            blocked(
+                key,
+                'review_prescription_required',
+                'QuestionnaireResponse.item',
+            );
+        if (!prescriptionInfo.reviewerId)
+            blocked(
+                key,
+                'review_reviewer_required',
+                'QuestionnaireResponse.author',
+            );
+        const reviewer = reference(
+            'Practitioner',
+            await practitioner(prescriptionInfo.reviewerId),
+        );
+        await deliver(context, key, {
+            resourceType: 'QuestionnaireResponse',
+            questionnaire: q0007Url,
+            status: 'completed',
+            subject,
+            encounter,
+            authored: review.authoredAt,
+            author: reviewer,
+            source: reviewer,
+            item: [
+                {
+                    linkId: '1',
+                    text: 'Persyaratan Administrasi',
+                    item: [
+                        conformityAnswer(
+                            '1.1',
+                            'Apakah nama, umur, jenis kelamin, berat badan dan tinggi badan pasien sudah sesuai?',
+                            review.adminIdentitasPasien,
+                        ),
+                        conformityAnswer(
+                            '1.2',
+                            'Apakah nama, nomor ijin, alamat dan paraf dokter sudah sesuai?',
+                            review.adminIdentitasDokter,
+                        ),
+                        conformityAnswer(
+                            '1.3',
+                            'Apakah tanggal resep sudah sesuai?',
+                            review.adminTanggalResep,
+                        ),
+                        conformityAnswer(
+                            '1.4',
+                            'Apakah ruangan/unit asal resep sudah sesuai?',
+                            review.adminUnitAsal,
+                        ),
+                    ],
+                },
+                {
+                    linkId: '2',
+                    text: 'Persyaratan Farmasetik',
+                    item: [
+                        conformityAnswer(
+                            '2.1',
+                            'Apakah nama obat, bentuk dan kekuatan sediaan sudah sesuai?',
+                            review.farmasetikSediaan,
+                        ),
+                        conformityAnswer(
+                            '2.2',
+                            'Apakah dosis dan jumlah obat sudah sesuai?',
+                            review.farmasetikDosisJumlah,
+                        ),
+                        conformityAnswer(
+                            '2.3',
+                            'Apakah stabilitas obat sudah sesuai?',
+                            review.farmasetikStabilitas,
+                        ),
+                        conformityAnswer(
+                            '2.4',
+                            'Apakah aturan dan cara penggunaan obat sudah sesuai?',
+                            review.farmasetikAturanPakai,
+                        ),
+                    ],
+                },
+                {
+                    linkId: '3',
+                    text: 'Persyaratan Klinis',
+                    item: [
+                        conformityAnswer(
+                            '3.1',
+                            'Apakah ketepatan indikasi, dosis, dan waktu penggunaan obat sudah sesuai?',
+                            review.klinisTepatIndikasi,
+                        ),
+                        booleanAnswer(
+                            '3.2',
+                            'Apakah terdapat duplikasi pengobatan?',
+                            review.klinisDuplikasi,
+                        ),
+                        booleanAnswer(
+                            '3.3',
+                            'Apakah terdapat Alergi dan Reaksi Obat yang Tidak Dikehendaki (ROTD)?',
+                            review.klinisAlergi,
+                        ),
+                        booleanAnswer(
+                            '3.4',
+                            'Apakah terdapat kontraindikasi pengobatan?',
+                            review.klinisKontraindikasi,
+                        ),
+                        booleanAnswer(
+                            '3.5',
+                            'Apakah terdapat interaksi obat?',
+                            review.klinisInteraksi,
+                        ),
+                    ],
+                },
+                {
+                    linkId: '4',
+                    text: 'Resep yang dilakukan pengkajian resep',
+                    answer: prescriptionInfo.requestIds.map((id) => ({
+                        valueReference: reference('MedicationRequest', id),
+                    })),
+                },
+            ],
+        });
     }
     return published;
 }

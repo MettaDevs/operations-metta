@@ -9,7 +9,10 @@ import {
     readSatusehatProcedures,
     readSatusehatVisit,
 } from '../modules/healthcare/src/index.ts';
-import { readSatusehatDispenses } from '../modules/pharmacy/src/index.ts';
+import {
+    readSatusehatDispenses,
+    readSatusehatPrescriptionReviews,
+} from '../modules/pharmacy/src/index.ts';
 import {
     processSatusehatEncounter,
     publishSatusehatAllergies,
@@ -125,6 +128,7 @@ try {
                                                 context,
                                                 readSatusehatPrescriptions,
                                                 readSatusehatDispenses,
+                                                readSatusehatPrescriptionReviews,
                                             ),
                                         (context) =>
                                             publishSatusehatLab(

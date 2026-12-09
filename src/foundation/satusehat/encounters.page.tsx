@@ -96,6 +96,9 @@ const issueLabel: Record<string, string> = {
         'Pengiriman obat pengganti belum didukung',
     medication_multiple_batches_unsupported:
         'Pengiriman obat dari beberapa batch belum didukung',
+    review_reviewer_required: 'Pengkaji resep belum terhubung ke data nakes',
+    review_prescription_required:
+        'Pengkajian resep belum terhubung ke resep SATUSEHAT',
 };
 const retryable = new Set(['retry', 'blocked', 'uncertain']);
 function formatDateTime(time: number, formatRegion: string): string {
@@ -146,6 +149,11 @@ function resourceLabel(key: string, t: TranslateFn): string {
         return t('MedicationRequest / Resep');
     if (key === 'MedicationDispense' || key.startsWith('dispense-'))
         return t('MedicationDispense / Penyerahan obat');
+    if (
+        key === 'QuestionnaireResponse' ||
+        key.startsWith('prescription-review-')
+    )
+        return t('QuestionnaireResponse / Pengkajian resep');
     if (
         key === 'ServiceRequest' ||
         key.startsWith('lab-order-') ||

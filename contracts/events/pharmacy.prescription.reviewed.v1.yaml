@@ -1,0 +1,117 @@
+asyncapi: 3.0.0
+info:
+  title: pharmacy.prescription.reviewed.v1
+  version: 1.0.0
+  description: |
+    Farmasi mencatat atau memperbarui hasil pengkajian resep (administrasi, farmasetik, dan klinis). Diterbitkan module
+    farmasi (`modules/pharmacy`) lewat `publishEvent` di transaksi yang sama dengan penyimpanan pengkajian resep, jadi
+    gagal sesudahnya membatalkan keduanya.
+
+    Isi `data` adalah identitas resep asal, waktu dikaji, dan pengguna pengkaji. Penerima (`modules/healthcare`), bila
+    terpasang, menyalin waktu dikaji dan memotret nakes pengkaji (`sim_nakes_milik_pengguna`) ke `sim_tr_resep`, lalu
+    menerbitkan `healthcare.visit.changed.v1` agar SATUSEHAT mengirim atau memperbarui `QuestionnaireResponse` Q0007.
+channels:
+  pharmacy.prescription.reviewed.v1:
+    address: pharmacy.prescription.reviewed.v1
+    messages:
+      prescriptionReviewed:
+        $ref: '#/components/messages/prescriptionReviewed'
+operations:
+  publishPrescriptionReviewed:
+    action: send
+    channel:
+      $ref: '#/channels/pharmacy.prescription.reviewed.v1'
+    messages:
+      - $ref: '#/channels/pharmacy.prescription.reviewed.v1/messages/prescriptionReviewed'
+components:
+  messages:
+    prescriptionReviewed:
+      name: prescriptionReviewed
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/envelope'
+  schemas:
+    envelope:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          type,
+          occurred_at,
+          tenant_id,
+          legal_entity_id,
+          org_unit_id,
+          correlation_id,
+          data,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Id baris outbox_events, sekaligus id event untuk penerima yang idempoten.
+        type:
+          const: pharmacy.prescription.reviewed.v1
+        occurred_at:
+          type: string
+          format: date-time
+        tenant_id:
+          type: string
+          format: uuid
+        legal_entity_id:
+          type: string
+          format: uuid
+          description: Legal entity resep, sama dengan envelope healthcare.prescription.issued.v1.
+        org_unit_id:
+          type: string
+          format: uuid
+          description: Operating unit kunjungan resep.
+        correlation_id:
+          type: string
+          format: uuid
+        data:
+          $ref: '#/components/schemas/review'
+    review:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          review_id,
+          prescription_id,
+          prescription_number,
+          visit_id,
+          registration_number,
+          reviewed_at,
+          reviewer,
+        ]
+      properties:
+        review_id:
+          type: string
+          format: uuid
+        prescription_id:
+          type: string
+          format: uuid
+          description: prescription_id dari healthcare.prescription.issued.v1.
+        prescription_number:
+          type: string
+        visit_id:
+          type: [string, 'null']
+          format: uuid
+          description: visit_id dari healthcare.prescription.issued.v1; kosong bila belum dibawa resep.
+        registration_number:
+          type: string
+        reviewed_at:
+          type: string
+          format: date-time
+        reviewer:
+          $ref: '#/components/schemas/person'
+    person:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string

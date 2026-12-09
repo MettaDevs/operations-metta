@@ -36,6 +36,7 @@ export { publishSatusehatPharmacy } from './satusehat.pharmacy.ts';
 export type {
     ReadSatusehatPrescriptions,
     ReadSatusehatDispenses,
+    ReadSatusehatPrescriptionReviews,
 } from './satusehat.pharmacy.ts';
 export { identitySourceSchema } from './satusehat.identity.ts';
 export {

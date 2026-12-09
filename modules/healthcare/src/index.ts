@@ -32,8 +32,10 @@ import { dischargeRoutes } from './examination/discharge/discharge.routes.ts';
 import {
     prescriptionCancelled,
     prescriptionDispensed,
+    prescriptionReviewed,
     receiveCancellation,
     receiveDispensing,
+    receivePrescriptionReview,
     receiveReturn,
     returnPosted,
     returnReversed,
@@ -105,6 +107,7 @@ export function registerHealthcareEventHandlers(): void {
     onEvent(returnPosted, moduleId, receiveReturn);
     onEvent(returnReversed, moduleId, receiveReturn);
     onEvent(prescriptionCancelled, moduleId, receiveCancellation);
+    onEvent(prescriptionReviewed, moduleId, receivePrescriptionReview);
     onBeforePayment(moduleId, waitingLabOrderRefusal);
     onPaymentHolds(moduleId, waitingLabOrderHolds);
 }

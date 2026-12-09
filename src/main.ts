@@ -23,6 +23,7 @@ import {
     pharmacyRoutes,
     registerPharmacyEventHandlers,
 } from '../modules/pharmacy/src/index.ts';
+import { pharmacyEnCatalog } from '../modules/pharmacy/src/locale/en.ts';
 import type { workspaceSelectionSchema } from './platform/access/index.ts';
 import {
     accessRoutes,
@@ -150,10 +151,11 @@ function valkeySessions(config: Config): ValkeySessions | null {
     }
 }
 
+registerLocaleCatalog(healthcareEnCatalog);
+registerLocaleCatalog(pharmacyEnCatalog);
+
 // Semua dokumen cetak dan laporan, dirakit dari laporan yang di-export Core dan module. Laporan yang salah bentuk
 // menggagalkan proses saat mulai.
-registerLocaleCatalog(healthcareEnCatalog);
-
 export const reports = reportCatalog([
     paymentReceiptReport,
     drugLabelReport,
