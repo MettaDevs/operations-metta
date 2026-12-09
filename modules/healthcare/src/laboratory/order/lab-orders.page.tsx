@@ -256,7 +256,7 @@ function LabOrdersPage(): ReactNode {
                                         onValueChange={(next) => {
                                             if (!next.from && !next.to) {
                                                 setSearch({
-                                                    from: ALL,
+                                                    from: undefined,
                                                     to: undefined,
                                                 });
                                                 return;

@@ -575,7 +575,7 @@ function QueuePage(): ReactNode {
                                             if (!next.from && !next.to) {
                                                 setSearch({
                                                     date: undefined,
-                                                    from: ALL,
+                                                    from: undefined,
                                                     to: undefined,
                                                 });
                                                 return;
