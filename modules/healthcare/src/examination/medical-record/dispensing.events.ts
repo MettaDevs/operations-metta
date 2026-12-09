@@ -67,6 +67,15 @@ const cancelledSchema = z.object({
     reason: z.string().min(1).max(200),
 });
 
+export const prescriptionReviewed =
+    'pharmacy.prescription.reviewed.v1' as const;
+
+const reviewedSchema = z.object({
+    prescription_id: idSchema,
+    reviewed_at: z.iso.datetime(),
+    reviewer: z.object({ id: idSchema }),
+});
+
 function skip(envelope: EventEnvelope, reason: string, fields: string[] = []) {
     process.stderr.write(
         JSON.stringify({
@@ -77,6 +86,22 @@ function skip(envelope: EventEnvelope, reason: string, fields: string[] = []) {
             reason,
             fields,
         }) + '\n',
+    );
+}
+
+function sentPrescription(
+    db: Database,
+    envelope: EventEnvelope,
+    prescriptionId: string,
+) {
+    return db.one(
+        z.object({ id: z.string(), registrasi_id: z.uuid() }),
+        `select r.id, p.registrasi_id from sim_tr_resep r
+         join sim_tr_pemeriksaan p on p.tenant_id = r.tenant_id and p.id = r.pemeriksaan_id
+         join sim_tr_registrasi v on v.tenant_id = p.tenant_id and v.id = p.registrasi_id
+         where r.tenant_id = $1 and r.id = $2 and v.legal_entity_id = $3
+           and r.status = 'dikirim' and r.deleted_at is null`,
+        [envelope.tenant_id, prescriptionId, envelope.legal_entity_id ?? null],
     );
 }
 
@@ -95,18 +120,10 @@ export async function receiveDispensing(
         return;
     }
     const data = parsed.data;
-    const prescription = await db.one(
-        z.object({ id: z.string(), registrasi_id: z.uuid() }),
-        `select r.id, p.registrasi_id from sim_tr_resep r
-         join sim_tr_pemeriksaan p on p.tenant_id = r.tenant_id and p.id = r.pemeriksaan_id
-         join sim_tr_registrasi v on v.tenant_id = p.tenant_id and v.id = p.registrasi_id
-         where r.tenant_id = $1 and r.id = $2 and v.legal_entity_id = $3
-           and r.status = 'dikirim' and r.deleted_at is null`,
-        [
-            envelope.tenant_id,
-            data.prescription_id,
-            envelope.legal_entity_id ?? null,
-        ],
+    const prescription = await sentPrescription(
+        db,
+        envelope,
+        data.prescription_id,
     );
     if (!prescription) {
         skip(envelope, 'unknown-prescription');
@@ -236,5 +253,49 @@ export async function receiveCancellation(
             envelope.tenant_id,
             prescription.id,
         ],
+    );
+}
+
+export async function receivePrescriptionReview(
+    db: Database,
+    envelope: EventEnvelope,
+): Promise<void> {
+    const parsed = reviewedSchema.safeParse(envelope.data);
+    if (!parsed.success) {
+        skip(
+            envelope,
+            'invalid-payload',
+            parsed.error.issues.map((issue) => issue.path.join('.')),
+        );
+        return;
+    }
+    const data = parsed.data;
+    const prescription = await sentPrescription(
+        db,
+        envelope,
+        data.prescription_id,
+    );
+    if (!prescription) {
+        skip(envelope, 'unknown-prescription');
+        return;
+    }
+    if (await alreadyProcessed(db, 'sim_processed_events', envelope)) return;
+    await db.execute(
+        `update sim_tr_resep
+         set dikaji_pada = $1, pengkaji_nakes_id = sim_nakes_milik_pengguna($2, $4),
+             updated_at = $3
+         where tenant_id = $2 and id = $5`,
+        [
+            data.reviewed_at.replace('T', ' ').replace(/(\.\d+)?Z$/, ''),
+            envelope.tenant_id,
+            nowSql(),
+            data.reviewer.id,
+            prescription.id,
+        ],
+    );
+    await publishVisitChanged(
+        db,
+        envelope.tenant_id,
+        prescription.registrasi_id,
     );
 }

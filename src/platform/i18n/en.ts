@@ -711,6 +711,13 @@ export const coreEnCatalog = {
         'Transmission of substituted medication is not supported',
     'Pengiriman obat dari beberapa batch belum didukung':
         'Transmission of medication from multiple batches is not supported',
+    'Pengkaji resep belum terhubung ke data nakes':
+        'Prescription reviewer is not linked to a practitioner record',
+    'Pengkajian resep belum terhubung ke resep SATUSEHAT':
+        'Prescription review is not linked to a SATUSEHAT prescription',
+    'Data vaksin KFA, batch, kedaluwarsa, atau pelaksana imunisasi belum lengkap':
+        'Immunization KFA vaccine code, batch, expiry date, or performer is incomplete',
+    'Periksa ID Medication di SATUSEHAT': 'Check Medication ID in SATUSEHAT',
     'Tekanan darah sistolik': 'Systolic blood pressure',
     'Tekanan darah diastolik': 'Diastolic blood pressure',
     'Tinggi badan': 'Height',
@@ -742,10 +749,14 @@ export const coreEnCatalog = {
     'MedicationRequest / Resep': 'MedicationRequest / Prescription',
     'MedicationDispense / Penyerahan obat':
         'MedicationDispense / Medication handover',
+    'QuestionnaireResponse / Pengkajian resep':
+        'QuestionnaireResponse / Prescription review',
     'ServiceRequest / Permintaan lab': 'ServiceRequest / Laboratory order',
     'Specimen / Spesimen lab': 'Specimen / Laboratory specimen',
     'Observation / Hasil lab': 'Observation / Laboratory result',
     'DiagnosticReport / Laporan lab': 'DiagnosticReport / Laboratory report',
+    'Observation / KIPI imunisasi': 'Observation / AEFI reaction',
+    'Immunization / Imunisasi': 'Immunization / Immunization',
     'Memuat ringkasan pengiriman…': 'Loading transmission summary…',
     'Ringkasan pengiriman gagal dimuat.':
         'Transmission summary could not be loaded.',

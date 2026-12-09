@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export const labOrderStatuses = [
     'menunggu',
     'diproses',
@@ -72,3 +74,36 @@ export function canTransitionLabOrder(
 export function isLabOrderEditableClinically(status: LabOrderStatus): boolean {
     return status !== 'batal';
 }
+
+export const visitLabSummaryResultSchema = z.object({
+    id: z.string(),
+    code: z.string().nullable(),
+    name: z.string(),
+    type: z.enum(['numerik', 'teks']),
+    value: z.string().nullable(),
+    numeric_value: z.number().nullable(),
+    unit: z.string().nullable(),
+    ucum: z.string().nullable(),
+    reference_text: z.string().nullable(),
+    interpretation: z.enum(labInterpretations).nullable(),
+    measured_at: z.string().nullable(),
+});
+
+export const visitLabSummaryOrderSchema = z.object({
+    id: z.string(),
+    visit_id: z.string(),
+    number: z.string(),
+    status: z.enum(labOrderStatuses),
+    ordered_at: z.string(),
+    completed_at: z.string().nullable(),
+    items: z.array(
+        z.object({
+            id: z.string(),
+            name: z.string(),
+            code: z.string().nullable(),
+            cancelled: z.boolean(),
+            results: z.array(visitLabSummaryResultSchema),
+        }),
+    ),
+});
+export type VisitLabSummaryOrder = z.infer<typeof visitLabSummaryOrderSchema>;

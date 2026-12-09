@@ -31,6 +31,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     Ban,
     BadgePercent,
+    ClipboardCheck,
     HandHeart,
     Megaphone,
     PackageCheck,
@@ -62,6 +63,10 @@ import {
     useCanReturn,
 } from '../dispensing-return/dispensing-returns.tsx';
 import { DispensingPriceCard } from './dispensing-price-card.tsx';
+import {
+    PrescriptionReviewCard,
+    prescriptionReviewQueryKey,
+} from '../prescription-review/prescription-review-card.tsx';
 import { PrescriptionCancelDialog } from './prescription-cancel-dialog.tsx';
 import {
     DispensingLines,
@@ -302,8 +307,22 @@ function DispensingForm({
     const [returning, setReturning] = useState(false);
     const [cancelling, setCancelling] = useState(false);
     const [repricing, setRepricing] = useState(false);
+    const [reviewing, setReviewing] = useState(false);
     const returnContent = useRef<HTMLDivElement>(null);
     const { confirm, confirmation } = useConfirmation();
+    const reviewQuery = useQuery({
+        queryKey: prescriptionReviewQueryKey(prescription.id),
+        queryFn: async () =>
+            (
+                await api.pharmacyPrescriptionReviewShow({
+                    params: { id: prescription.id },
+                })
+            ).body,
+        refetchOnWindowFocus: false,
+    });
+    const storedReview = reviewQuery.data?.data ?? null;
+    const canReview =
+        reviewQuery.data?.permissions.review ?? permissions.review;
     const canReturn = useCanReturn(
         { kind: 'prescription', id: prescription.id },
         dispensing?.status === 'diserahkan',
@@ -521,6 +540,57 @@ function DispensingForm({
         .filter(Boolean)
         .join(' · ');
 
+    const reviewNonConformities = storedReview
+        ? [
+              storedReview.admin_identitas_pasien === 'tidak_sesuai'
+                  ? 'Identitas pasien'
+                  : null,
+              storedReview.admin_identitas_dokter === 'tidak_sesuai'
+                  ? 'Identitas dokter'
+                  : null,
+              storedReview.admin_tanggal_resep === 'tidak_sesuai'
+                  ? 'Tanggal resep'
+                  : null,
+              storedReview.admin_unit_asal === 'tidak_sesuai'
+                  ? 'Ruangan / unit asal'
+                  : null,
+              storedReview.farmasetik_sediaan === 'tidak_sesuai'
+                  ? 'Nama, bentuk & kekuatan sediaan'
+                  : null,
+              storedReview.farmasetik_dosis_jumlah === 'tidak_sesuai'
+                  ? 'Dosis & jumlah'
+                  : null,
+              storedReview.farmasetik_stabilitas === 'tidak_sesuai'
+                  ? 'Stabilitas'
+                  : null,
+              storedReview.farmasetik_aturan_pakai === 'tidak_sesuai'
+                  ? 'Aturan & cara pakai'
+                  : null,
+              storedReview.klinis_tepat_indikasi === 'tidak_sesuai'
+                  ? 'Ketepatan indikasi, dosis & waktu'
+                  : null,
+          ].filter((item): item is string => item !== null)
+        : [];
+    const reviewClinicalRisks = storedReview
+        ? [
+              storedReview.klinis_duplikasi ? 'Duplikasi pengobatan' : null,
+              storedReview.klinis_alergi ? 'Alergi / ROTD' : null,
+              storedReview.klinis_kontraindikasi ? 'Kontraindikasi' : null,
+              storedReview.klinis_interaksi ? 'Interaksi obat' : null,
+          ].filter((item): item is string => item !== null)
+        : [];
+    const reviewSummary = reviewQuery.isPending
+        ? 'Memuat…'
+        : storedReview
+          ? [
+                storedReview.reviewer.name,
+                dateTimeText(storedReview.reviewed_at),
+                reviewNonConformities.length || reviewClinicalRisks.length
+                    ? `${reviewNonConformities.length + reviewClinicalRisks.length} temuan`
+                    : 'Sesuai standar aman',
+            ].join(' · ')
+          : 'Belum dikaji';
+
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <form
@@ -622,6 +692,18 @@ function DispensingForm({
                                 Ubah harga
                             </Button>
                         )}
+                    {(!cancelled && canReview) || storedReview ? (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={busy}
+                            title="Kaji kelengkapan administrasi, farmasetik, dan klinis resep."
+                            onClick={() => setReviewing(true)}
+                        >
+                            <ClipboardCheck aria-hidden="true" />
+                            Pengkajian resep
+                        </Button>
+                    ) : null}
                     {awaitingHandover && permissions.reverse && (
                         <Button
                             type="button"
@@ -673,6 +755,69 @@ function DispensingForm({
                             summary={`${prescription.patient_name} · ${prescription.medical_record_number}`}
                         >
                             <PrescriptionFacts prescription={prescription} />
+                        </CollapsibleSection>
+                        <CollapsibleSection
+                            value="review"
+                            title="Pengkajian resep"
+                            summary={reviewSummary}
+                        >
+                            {reviewQuery.isPending ? (
+                                <p
+                                    role="status"
+                                    className="text-sm text-muted-foreground"
+                                >
+                                    Memuat pengkajian resep…
+                                </p>
+                            ) : reviewQuery.isError ? (
+                                <div className="space-y-2">
+                                    <p
+                                        role="alert"
+                                        className="text-sm text-destructive"
+                                    >
+                                        {errorText(
+                                            reviewQuery.error,
+                                            'Pengkajian resep belum dapat dimuat.',
+                                        )}
+                                    </p>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() =>
+                                            void reviewQuery.refetch()
+                                        }
+                                    >
+                                        Coba lagi
+                                    </Button>
+                                </div>
+                            ) : storedReview ? (
+                                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-4">
+                                    <Fact label="Pengkaji">
+                                        {storedReview.reviewer.name}
+                                    </Fact>
+                                    <Fact label="Dikaji pada">
+                                        {dateTimeText(storedReview.reviewed_at)}
+                                    </Fact>
+                                    <Fact label="Kesesuaian butir">
+                                        {reviewNonConformities.length
+                                            ? `Tidak sesuai: ${reviewNonConformities.join(', ')}`
+                                            : 'Semua 9 butir sesuai'}
+                                    </Fact>
+                                    <Fact label="Penapisan klinis">
+                                        {reviewClinicalRisks.length
+                                            ? reviewClinicalRisks.join(', ')
+                                            : 'Tidak ada duplikasi, alergi, kontraindikasi, atau interaksi'}
+                                    </Fact>
+                                    {storedReview.notes && (
+                                        <Fact label="Catatan pengkajian">
+                                            {storedReview.notes}
+                                        </Fact>
+                                    )}
+                                </dl>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">
+                                    Belum ada pengkajian resep untuk resep ini.
+                                </p>
+                            )}
                         </CollapsibleSection>
                         <CollapsibleSection
                             value="dispensing"
@@ -940,6 +1085,21 @@ function DispensingForm({
                                 setRepricing(false);
                                 if (next) onSaved(next);
                             }}
+                        />
+                    </PageDialogContent>
+                </PageDialog>
+            )}
+            {reviewing && (
+                <PageDialog
+                    open
+                    onOpenChange={(next) => {
+                        if (!next) setReviewing(false);
+                    }}
+                >
+                    <PageDialogContent title="Pengkajian resep">
+                        <PrescriptionReviewCard
+                            prescription={prescription}
+                            onDone={() => setReviewing(false)}
                         />
                     </PageDialogContent>
                 </PageDialog>

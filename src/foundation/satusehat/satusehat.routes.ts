@@ -18,6 +18,7 @@ import {
     SatusehatFailure,
     type IdentityType,
 } from './satusehat.client.ts';
+import { fetchRemoteSatusehatAllergies } from './satusehat.allergy.ts';
 import {
     deliveryStates,
     deliveryStatusSchema,
@@ -694,6 +695,58 @@ export function satusehatRoutes(sources: Sources) {
                     [...scopeArgs(scope), data.visit_id],
                 );
                 return ok({ data, resources });
+            }),
+        satusehatEncounterAllergies: route('GET', '/encounters/{id}/allergies')
+            .input(record)
+            .handler(async ({ context, input }) => {
+                const { db, scope, workspace } = await clinicalAccess(
+                    context,
+                    'read',
+                );
+                const job = await readJob(
+                    db,
+                    scope,
+                    workspace,
+                    input.params.id,
+                );
+                const selected = pinnedScope(scope, job);
+                const settings = await configured(db, selected);
+                const visit = await sources.readVisit(db, scope, job.visit_id);
+                if (!visit) abort(404, 'Kunjungan tidak ditemukan.');
+                const local = await sources.readIdentity(
+                    db,
+                    scope.tenantId,
+                    'Patient',
+                    visit.patient_id,
+                );
+                if (!local) abort(404, 'Pasien tidak ditemukan.');
+                const appKey = key(context);
+                const client = remoteClient(selected, appKey, settings);
+                const identity = await remote(() =>
+                    checkIdentity(
+                        db,
+                        selected,
+                        appKey,
+                        client,
+                        'Patient',
+                        local,
+                        { useStored: true },
+                    ),
+                );
+                if (identity.status !== 'verified')
+                    return ok({
+                        data: { items: [], incomplete: false, ihs: null },
+                    });
+                const found = await remote(() =>
+                    fetchRemoteSatusehatAllergies(client, identity.ihs),
+                );
+                return ok({
+                    data: {
+                        items: found.items,
+                        incomplete: found.incomplete,
+                        ihs: identity.ihs,
+                    },
+                });
             }),
         satusehatEncounterRetry: route('POST', '/encounters/{id}/retry')
             .input(record.extend(typedBody<Record<string, never>>().shape))

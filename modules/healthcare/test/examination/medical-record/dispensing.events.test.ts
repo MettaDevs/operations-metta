@@ -9,6 +9,7 @@ import { operationsTestApp } from '../../../../../test/support/operations-app.ts
 import {
     receiveCancellation,
     receiveDispensing,
+    receivePrescriptionReview,
     receiveReturn,
 } from '../../../src/examination/medical-record/dispensing.events.ts';
 import {
@@ -39,6 +40,7 @@ const dispensed = 'pharmacy.prescription.dispensed.v1';
 const posted = 'pharmacy.return.posted.v1';
 const reversed = 'pharmacy.return.reversed.v1';
 const cancelled = 'pharmacy.prescription.cancelled.v1';
+const reviewed = 'pharmacy.prescription.reviewed.v1';
 
 // E-Resep menampilkan obat yang sudah diserahkan farmasi, dari pharmacy.prescription.dispensed.v1 yang diterbitkan
 // sesuai kontraknya: waktu, nomor penyerahan, dan jumlah per baris. Retur dan pembatalannya (pharmacy.return.posted.v1,
@@ -159,7 +161,8 @@ describe.skipIf(!process.env.DB_HOST)(
                 | typeof dispensed
                 | typeof posted
                 | typeof reversed
-                | typeof cancelled,
+                | typeof cancelled
+                | typeof reviewed,
             data: JsonObject,
         ) {
             const connection = await pool.reserve();
@@ -566,6 +569,66 @@ describe.skipIf(!process.env.DB_HOST)(
                 [waiting?.id ?? ''],
             );
             expect(row?.reason).toBe('Pasien tidak datang mengambil obat');
+        });
+
+        test('a prescription review event snapshots the reviewer practitioner on sim_tr_resep and is idempotent', async () => {
+            const shell = await json<{ auth: { user: { id: string } } }>(
+                await clinic.admin.get('/api/v1/shell'),
+                200,
+            );
+            await pool.unsafe(
+                'update sim_m_nakes set user_id = $1 where id = $2',
+                [shell.auth.user.id, clinic.nurse],
+            );
+            try {
+                const data = {
+                    review_id: Bun.randomUUIDv7(),
+                    prescription_id: prescription.id,
+                    prescription_number: prescription.number ?? '',
+                    visit_id: null,
+                    registration_number: 'REG-1',
+                    reviewed_at: '2026-11-14T05:10:00Z',
+                    reviewer: { id: shell.auth.user.id, name: 'Apoteker Uji' },
+                };
+                const envelope = await publish(reviewed, data);
+                const readSnapshot = () =>
+                    pool.unsafe<
+                        {
+                            reviewed_at: string | null;
+                            reviewer_id: string | null;
+                            version: number;
+                        }[]
+                    >(
+                        `select to_char(dikaji_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as reviewed_at,
+                                pengkaji_nakes_id as reviewer_id, version
+                         from sim_tr_resep where id = $1`,
+                        [prescription.id],
+                    );
+                const [first] = await readSnapshot();
+                expect(first?.reviewed_at).toBe('2026-11-14T05:10:00Z');
+                expect(first?.reviewer_id).toBe(clinic.nurse);
+
+                const connection = await pool.reserve();
+                try {
+                    const db = new Database(
+                        connection,
+                        undefined,
+                        Bun.randomUUIDv7(),
+                    );
+                    await db.transaction(() =>
+                        receivePrescriptionReview(db, envelope),
+                    );
+                } finally {
+                    connection.release();
+                }
+                const [after] = await readSnapshot();
+                expect(after?.version).toBe(first?.version);
+            } finally {
+                await pool.unsafe(
+                    'update sim_m_nakes set user_id = null where id = $1',
+                    [clinic.nurse],
+                );
+            }
         });
     },
 );

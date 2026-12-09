@@ -929,8 +929,10 @@ function SpecialDiseasesSection({
 
 function PregnancyRiskSection({
     risk,
+    onOpenKia,
 }: {
     risk: PregnancyRisk | null;
+    onOpenKia?: () => void;
 }): ReactNode {
     const t = useT();
 
@@ -1002,23 +1004,38 @@ function PregnancyRiskSection({
             title={t('Risiko Kehamilan')}
             summary={risk?.active ? (risk.status ?? undefined) : undefined}
         >
-            {rows.length > 0 ? (
-                <div className="-mx-3 -mb-3 border-t">
-                    <DataTable
-                        flush
-                        columns={columns}
-                        data={rows}
-                        getRowKey={(row) => row.id}
-                        scrollMode="inline"
-                        showRowNumbers={false}
-                        showColumnMenu={false}
-                    />
-                </div>
-            ) : (
-                <p className="text-xs text-muted-foreground">
-                    {t('Belum ada data risiko kehamilan (KIA).')}
-                </p>
-            )}
+            <div className="space-y-2">
+                {rows.length > 0 ? (
+                    <div className="-mx-3 border-y">
+                        <DataTable
+                            flush
+                            columns={columns}
+                            data={rows}
+                            getRowKey={(row) => row.id}
+                            scrollMode="inline"
+                            showRowNumbers={false}
+                            showColumnMenu={false}
+                        />
+                    </div>
+                ) : (
+                    <p className="text-xs text-muted-foreground">
+                        {t('Belum ada data risiko kehamilan (KIA).')}
+                    </p>
+                )}
+                {onOpenKia && (
+                    <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        className="w-full"
+                        onClick={onOpenKia}
+                    >
+                        {risk?.active
+                            ? t('Buka Buku Pink KIA & ANC')
+                            : t('Catat Buku Pink KIA')}
+                    </Button>
+                )}
+            </div>
         </SidebarCardSection>
     );
 }
@@ -1633,6 +1650,7 @@ export function ExaminationSidebar({
     onRefer,
     cpptOpen,
     onCpptOpenChange,
+    onOpenKia,
 }: {
     destinationId: string;
     entry: Entry;
@@ -1650,6 +1668,7 @@ export function ExaminationSidebar({
         | null;
     cpptOpen: boolean;
     onCpptOpenChange: (open: boolean) => void;
+    onOpenKia?: () => void;
 }): ReactNode {
     const t = useT();
     const queryClient = useQueryClient();
@@ -1743,7 +1762,10 @@ export function ExaminationSidebar({
 
             <SpecialDiseasesSection destinationId={destinationId} />
 
-            <PregnancyRiskSection risk={sidebar?.pregnancy_risk ?? null} />
+            <PregnancyRiskSection
+                risk={sidebar?.pregnancy_risk ?? null}
+                onOpenKia={onOpenKia}
+            />
 
             <IlpSection
                 destinationId={destinationId}

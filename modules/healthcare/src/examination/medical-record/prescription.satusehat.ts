@@ -9,6 +9,7 @@ const unitSchema = z.object({
 });
 
 const prescriptionLineSchema = z.object({
+    prescriptionId: z.uuid(),
     lineId: z.uuid(),
     number: z.string(),
     order: z.number(),
@@ -16,6 +17,7 @@ const prescriptionLineSchema = z.object({
     authoredAt: z.string().nullable(),
     doctorId: z.uuid().nullable(),
     pharmacistId: z.uuid().nullable(),
+    reviewerId: z.uuid().nullable(),
     item: z
         .object({
             id: z.uuid(),
@@ -44,9 +46,10 @@ export function readSatusehatPrescriptions(
 ) {
     return db.rows(
         prescriptionLineSchema,
-        `select d.id as "lineId", r.nomor as number, d.urutan as "order", d.racikan_ke as compound,
+        `select r.id as "prescriptionId", d.id as "lineId", r.nomor as number, d.urutan as "order", d.racikan_ke as compound,
                 to_char(r.dikirim_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "authoredAt",
                 r.dokter_id as "doctorId", r.apoteker_nakes_id as "pharmacistId",
+                r.pengkaji_nakes_id as "reviewerId",
                 case when b.id is not null then
                     json_build_object('id', b.id, 'number', b.kode, 'kfa', b.kode_kfa)
                 end as item,

@@ -17,6 +17,11 @@ export { readSatusehatCarePlans } from './examination/medical-record/medical-rec
 export { readSatusehatProcedures } from './examination/medical-record/medical-record.procedures.satusehat.ts';
 export { readSatusehatClinicalHistory } from './registration/visit/visit.clinical-history.satusehat.ts';
 export { readSatusehatLab } from './laboratory/order/lab-order.satusehat.ts';
+export {
+    readSatusehatImmunizations,
+    type ReadSatusehatImmunizations,
+} from './examination/immunization/immunization.satusehat.ts';
+export { readSatusehatKia } from './examination/kia/kia.satusehat.ts';
 import { clusterRoutes } from './clinical/cluster/cluster.routes.ts';
 import { diagnosisReferenceRoutes } from './clinical/diagnosis-reference/diagnosis-reference.routes.ts';
 import { drugRoutes } from './clinical/drug/drug.routes.ts';
@@ -26,14 +31,19 @@ import { procedureCategoryRoutes } from './clinical/procedure-category/procedure
 import { procedureGroupRoutes } from './clinical/procedure-group/procedure-group.routes.ts';
 import { procedureRoutes } from './clinical/procedure/procedure.routes.ts';
 import { snomedRoutes } from './clinical/snomed/snomed.routes.ts';
+import { vaccineRoutes } from './clinical/vaccine/vaccine.routes.ts';
 import { cpptRoutes } from './examination/cppt/cppt.routes.ts';
+import { immunizationRoutes } from './examination/immunization/immunization.routes.ts';
+import { kiaRoutes } from './examination/kia/kia.routes.ts';
 import { sidebarRoutes } from './examination/sidebar/sidebar.routes.ts';
 import { dischargeRoutes } from './examination/discharge/discharge.routes.ts';
 import {
     prescriptionCancelled,
     prescriptionDispensed,
+    prescriptionReviewed,
     receiveCancellation,
     receiveDispensing,
+    receivePrescriptionReview,
     receiveReturn,
     returnPosted,
     returnReversed,
@@ -82,9 +92,12 @@ export function healthcareRoutes() {
         ...drugRoutes(),
         ...diagnosisReferenceRoutes(),
         ...snomedRoutes(),
+        ...vaccineRoutes(),
         ...visitRoutes(),
         ...examinationQueueRoutes(),
         ...medicalRecordRoutes(),
+        ...immunizationRoutes(),
+        ...kiaRoutes(),
         ...dischargeRoutes(),
         ...cpptRoutes(),
         ...sidebarRoutes(),
@@ -105,6 +118,7 @@ export function registerHealthcareEventHandlers(): void {
     onEvent(returnPosted, moduleId, receiveReturn);
     onEvent(returnReversed, moduleId, receiveReturn);
     onEvent(prescriptionCancelled, moduleId, receiveCancellation);
+    onEvent(prescriptionReviewed, moduleId, receivePrescriptionReview);
     onBeforePayment(moduleId, waitingLabOrderRefusal);
     onPaymentHolds(moduleId, waitingLabOrderHolds);
 }

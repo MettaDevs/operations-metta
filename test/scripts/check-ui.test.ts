@@ -167,6 +167,20 @@ const rules: { name: string; bad: string; good: string; message: string }[] = [
         good: `<Button title={t('Simpan data')} type="submit">{t('Simpan')}<kbd>K</kbd>&nbsp;</Button>;`,
         message: 'Teks layar harus lewat t(...)',
     },
+    {
+        name: 'single dropdowns use InlineLookup instead of Select',
+        bad: `import { Select } from '@operations-metta/ui/select';`,
+        good: `import { InlineLookup } from '@operations-metta/ui/inline-lookup';`,
+        message:
+            'Gunakan InlineLookup (@operations-metta/ui/inline-lookup) atau MultiSelect',
+    },
+    {
+        name: 'no separate ComboboxInput inside ComboboxContent outside MultiSelect',
+        bad: `<ComboboxContent><ComboboxInput /></ComboboxContent>;`,
+        good: `<Combobox><ComboboxInput /><ComboboxContent /></Combobox>;`,
+        message:
+            'Dropdown pilihan tunggal tidak boleh menaruh kolom pencarian ComboboxInput terpisah di dalam ComboboxContent (kecuali MultiSelect)',
+    },
 ];
 
 for (const rule of rules)
@@ -206,4 +220,21 @@ test('check:ui keeps sector names of health offices out of Core', () => {
         `const kind = 'dinkes';`,
     );
     expect(check()).toEqual({ exitCode: 0, output: '' });
+});
+
+test('check:ui allows ComboboxInput inside ComboboxContent only for MultiSelect', () => {
+    write(
+        'packages/ui/src/components/multi-select.tsx',
+        `<ComboboxContent><ComboboxInput /></ComboboxContent>;`,
+    );
+    write(
+        'packages/ui/src/components/custom-picker.tsx',
+        `<ComboboxContent><ComboboxInput /></ComboboxContent>;`,
+    );
+    const rejected = check();
+    expect(rejected.exitCode).toBe(1);
+    expect(rejected.output).toContain(
+        'packages/ui/src/components/custom-picker.tsx:1:',
+    );
+    expect(rejected.output).not.toContain('multi-select.tsx');
 });

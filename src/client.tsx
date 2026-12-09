@@ -2,6 +2,7 @@
 // dan `bun run dev` menulis ulang berkas ini, dan CI menolak berkas yang tidak mutakhir.
 import { createRoute, createRouter } from '@tanstack/react-router';
 import { healthcareEnCatalog as moduleLocale0 } from '../modules/healthcare/src/locale/en.ts';
+import { pharmacyEnCatalog as moduleLocale1 } from '../modules/pharmacy/src/locale/en.ts';
 import { page as modulesHealthcareSrcClinicalClusterClustersPage } from '../modules/healthcare/src/clinical/cluster/clusters.page.tsx';
 import { page as modulesHealthcareSrcClinicalDiagnosisReferenceBenefitLimitCategoriesPage } from '../modules/healthcare/src/clinical/diagnosis-reference/benefit-limit-categories.page.tsx';
 import { page as modulesHealthcareSrcClinicalDiagnosisReferenceCareClassesPage } from '../modules/healthcare/src/clinical/diagnosis-reference/care-classes.page.tsx';
@@ -22,6 +23,7 @@ import { page as modulesHealthcareSrcClinicalLifeCycleLifeCyclesPage } from '../
 import { page as modulesHealthcareSrcClinicalProcedureCategoryProcedureCategoriesPage } from '../modules/healthcare/src/clinical/procedure-category/procedure-categories.page.tsx';
 import { page as modulesHealthcareSrcClinicalProcedureGroupProcedureGroupsPage } from '../modules/healthcare/src/clinical/procedure-group/procedure-groups.page.tsx';
 import { page as modulesHealthcareSrcClinicalProcedureProceduresPage } from '../modules/healthcare/src/clinical/procedure/procedures.page.tsx';
+import { page as modulesHealthcareSrcClinicalVaccineVaccinesPage } from '../modules/healthcare/src/clinical/vaccine/vaccines.page.tsx';
 import { page as modulesHealthcareSrcCoverageGuarantorGuarantorsPage } from '../modules/healthcare/src/coverage/guarantor/guarantors.page.tsx';
 import { page as modulesHealthcareSrcCoveragePatientTypePatientTypesPage } from '../modules/healthcare/src/coverage/patient-type/patient-types.page.tsx';
 import { page as modulesHealthcareSrcDashboardDashboardPage } from '../modules/healthcare/src/dashboard/dashboard.page.tsx';
@@ -159,6 +161,7 @@ import {
 } from './platform/shell/index.ts';
 
 registerLocaleCatalog(moduleLocale0);
+registerLocaleCatalog(moduleLocale1);
 
 const modulesHealthcareSrcClinicalClusterClustersRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
@@ -443,6 +446,19 @@ const modulesHealthcareSrcClinicalProcedureProceduresRoute = createRoute({
         title: modulesHealthcareSrcClinicalProcedureProceduresPage.title,
         usageCategory:
             modulesHealthcareSrcClinicalProcedureProceduresPage.usageCategory,
+    },
+});
+
+const modulesHealthcareSrcClinicalVaccineVaccinesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: modulesHealthcareSrcClinicalVaccineVaccinesPage.path,
+    component: modulesHealthcareSrcClinicalVaccineVaccinesPage.component,
+    validateSearch:
+        modulesHealthcareSrcClinicalVaccineVaccinesPage.validateSearch,
+    staticData: {
+        title: modulesHealthcareSrcClinicalVaccineVaccinesPage.title,
+        usageCategory:
+            modulesHealthcareSrcClinicalVaccineVaccinesPage.usageCategory,
     },
 });
 
@@ -1721,6 +1737,7 @@ const routeTree = rootRoute.addChildren([
         modulesHealthcareSrcClinicalProcedureCategoryProcedureCategoriesRoute,
         modulesHealthcareSrcClinicalProcedureGroupProcedureGroupsRoute,
         modulesHealthcareSrcClinicalProcedureProceduresRoute,
+        modulesHealthcareSrcClinicalVaccineVaccinesRoute,
         modulesHealthcareSrcCoverageGuarantorGuarantorsRoute,
         modulesHealthcareSrcCoveragePatientTypePatientTypesRoute,
         modulesHealthcareSrcDashboardDashboardRoute,

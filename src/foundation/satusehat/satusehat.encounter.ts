@@ -145,6 +145,7 @@ export function encounterPayload(input: {
     locations: { id: string; destination: Destination }[];
     conditionIds: string[];
     complaintIds?: string[];
+    episodeOfCareIds?: string[];
     remoteId?: string;
 }) {
     const {
@@ -154,6 +155,7 @@ export function encounterPayload(input: {
         participants,
         locations,
         conditionIds,
+        episodeOfCareIds,
         remoteId,
     } = input;
     const status = remoteId ? statusCodes[visit.status] : 'arrived';
@@ -241,6 +243,13 @@ export function encounterPayload(input: {
         statusHistory: history,
         class: { system: baseTerminology + 'v3-ActCode', code: 'AMB' },
         subject: reference('Patient', patientIhs, 'Encounter.subject'),
+        ...(episodeOfCareIds?.length
+            ? {
+                  episodeOfCare: episodeOfCareIds.map((id) =>
+                      reference('EpisodeOfCare', id, 'Encounter.episodeOfCare'),
+                  ),
+              }
+            : {}),
         participant: participants.map(({ ihs, role }) => ({
             type: [
                 {

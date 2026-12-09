@@ -78,6 +78,7 @@ const issueLabel: Record<string, string> = {
     lab_result_required: 'Hasil pemeriksaan lab belum lengkap',
     lab_specimen_required: 'Hasil lab belum terhubung ke spesimen',
     medication_kfa_required: 'Kode KFA obat belum tersedia',
+    medication_reconciliation_required: 'Periksa ID Medication di SATUSEHAT',
     medication_quantity_mapping_required:
         'Jumlah atau satuan obat belum dapat dipetakan',
     medication_route_mapping_required: 'Rute pemberian obat belum dipetakan',
@@ -96,6 +97,11 @@ const issueLabel: Record<string, string> = {
         'Pengiriman obat pengganti belum didukung',
     medication_multiple_batches_unsupported:
         'Pengiriman obat dari beberapa batch belum didukung',
+    review_reviewer_required: 'Pengkaji resep belum terhubung ke data nakes',
+    review_prescription_required:
+        'Pengkajian resep belum terhubung ke resep SATUSEHAT',
+    immunization_mapping_required:
+        'Data vaksin KFA, batch, kedaluwarsa, atau pelaksana imunisasi belum lengkap',
 };
 const retryable = new Set(['retry', 'blocked', 'uncertain']);
 function formatDateTime(time: number, formatRegion: string): string {
@@ -147,6 +153,11 @@ function resourceLabel(key: string, t: TranslateFn): string {
     if (key === 'MedicationDispense' || key.startsWith('dispense-'))
         return t('MedicationDispense / Penyerahan obat');
     if (
+        key === 'QuestionnaireResponse' ||
+        key.startsWith('prescription-review-')
+    )
+        return t('QuestionnaireResponse / Pengkajian resep');
+    if (
         key === 'ServiceRequest' ||
         key.startsWith('lab-order-') ||
         key.startsWith('lab-request-')
@@ -157,6 +168,10 @@ function resourceLabel(key: string, t: TranslateFn): string {
     if (key.startsWith('lab-result-')) return t('Observation / Hasil lab');
     if (key === 'DiagnosticReport' || key.startsWith('lab-report-'))
         return t('DiagnosticReport / Laporan lab');
+    if (key.startsWith('immunization-kipi-'))
+        return t('Observation / KIPI imunisasi');
+    if (key === 'Immunization' || key.startsWith('immunization-'))
+        return t('Immunization / Imunisasi');
     if (key.startsWith('vital-')) {
         const code = /\d+-\d+$/.exec(key)?.[0];
         return (

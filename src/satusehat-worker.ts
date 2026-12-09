@@ -4,17 +4,24 @@ import {
     readSatusehatCarePlans,
     readSatusehatClinicalHistory,
     readSatusehatIdentity,
+    readSatusehatImmunizations,
+    readSatusehatKia,
     readSatusehatLab,
     readSatusehatPrescriptions,
     readSatusehatProcedures,
     readSatusehatVisit,
 } from '../modules/healthcare/src/index.ts';
-import { readSatusehatDispenses } from '../modules/pharmacy/src/index.ts';
+import {
+    readSatusehatDispenses,
+    readSatusehatPrescriptionReviews,
+} from '../modules/pharmacy/src/index.ts';
 import {
     processSatusehatEncounter,
     publishSatusehatAllergies,
     publishSatusehatCarePlans,
     publishSatusehatClinicalHistory,
+    publishSatusehatImmunizations,
+    publishSatusehatKia,
     publishSatusehatLab,
     publishSatusehatPharmacy,
     publishSatusehatProcedures,
@@ -125,12 +132,26 @@ try {
                                                 context,
                                                 readSatusehatPrescriptions,
                                                 readSatusehatDispenses,
+                                                readSatusehatPrescriptionReviews,
                                             ),
                                         (context) =>
                                             publishSatusehatLab(
                                                 context,
                                                 readSatusehatLab,
                                             ),
+                                        async (context) => {
+                                            await publishSatusehatImmunizations(
+                                                context,
+                                                readSatusehatImmunizations,
+                                            );
+                                        },
+                                        async (context) =>
+                                            (
+                                                await publishSatusehatKia(
+                                                    context,
+                                                    readSatusehatKia,
+                                                )
+                                            ).references,
                                     ],
                                 )) || worked;
                     } finally {

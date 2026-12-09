@@ -4,8 +4,14 @@ import {
     satusehatLabOrderSchema,
     type ReadSatusehatLab,
 } from '@core/foundation/satusehat/index.ts';
+import {
+    visitLabSummaryOrderSchema,
+    type VisitLabSummaryOrder,
+} from './lab-order.statuses.ts';
 
 export const labChanged = 'healthcare.lab.changed.v1';
+
+export { visitLabSummaryOrderSchema, type VisitLabSummaryOrder };
 
 export async function publishLabChanged(
     db: Database,
@@ -21,6 +27,82 @@ export async function publishLabChanged(
         orgUnitId,
         data: { visit_id: visitId },
     });
+}
+
+export async function readVisitLabSummaries(
+    db: Database,
+    tenantId: string,
+    legalEntityId: string,
+    filter: {
+        visitId?: string;
+        patientId?: string;
+        sinceDate?: string | null;
+    },
+): Promise<VisitLabSummaryOrder[]> {
+    const bindings: (string | null)[] = [tenantId, legalEntityId];
+    const clauses: string[] = [
+        'o.tenant_id = $1',
+        'o.legal_entity_id = $2',
+        'o.deleted_at is null',
+        "o.status <> 'batal'",
+    ];
+    if (filter.visitId && filter.patientId) {
+        bindings.push(filter.visitId, filter.patientId);
+        const vIdx = `$${bindings.length - 1}`;
+        const pIdx = `$${bindings.length}`;
+        if (filter.sinceDate) {
+            bindings.push(filter.sinceDate);
+            const dIdx = `$${bindings.length}`;
+            clauses.push(
+                `(o.registrasi_id = ${vIdx} or (r.pasien_id = ${pIdx} and o.tanggal >= ${dIdx}::date))`,
+            );
+        } else {
+            clauses.push(
+                `(o.registrasi_id = ${vIdx} or r.pasien_id = ${pIdx})`,
+            );
+        }
+    } else if (filter.visitId) {
+        bindings.push(filter.visitId);
+        clauses.push(`o.registrasi_id = $${bindings.length}`);
+    } else if (filter.patientId) {
+        bindings.push(filter.patientId);
+        clauses.push(`r.pasien_id = $${bindings.length}`);
+    } else {
+        return [];
+    }
+
+    return db.rows(
+        visitLabSummaryOrderSchema,
+        `select o.id, o.registrasi_id as visit_id, o.no_order as number, o.status,
+                to_char(o.dipesan_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as ordered_at,
+                to_char(o.selesai_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as completed_at,
+                coalesce((
+                    select jsonb_agg(jsonb_build_object(
+                        'id', i.id, 'name', p.nama, 'code', p.kode_loinc, 'cancelled', i.status = 'batal',
+                        'results', coalesce((
+                            select jsonb_agg(jsonb_build_object(
+                                'id', h.id, 'code', h.kode_loinc, 'name', h.nama, 'type', h.tipe_hasil,
+                                'value', h.hasil, 'numeric_value', h.hasil_numerik,
+                                'unit', h.satuan, 'ucum', h.kode_ucum,
+                                'reference_text', h.nilai_rujukan,
+                                'interpretation', h.interpretasi,
+                                'measured_at', to_char(h.diperiksa_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                            ) order by h.urutan, h.id)
+                            from sim_tr_lab_hasil h
+                            where h.tenant_id = i.tenant_id and h.lab_order_id = i.lab_order_id
+                              and h.lab_order_item_id = i.id and not h.induk and h.deleted_at is null
+                        ), '[]'::jsonb)
+                    ) order by i.urutan, i.id)
+                    from sim_tr_lab_order_item i
+                    join sim_m_tindakan p on p.tenant_id = i.tenant_id and p.id = i.tindakan_id
+                    where i.tenant_id = o.tenant_id and i.lab_order_id = o.id and i.deleted_at is null
+                ), '[]'::jsonb) as items
+         from sim_tr_lab_order o
+         join sim_tr_registrasi r on r.tenant_id = o.tenant_id and r.id = o.registrasi_id and r.deleted_at is null
+         where ${clauses.join(' and ')}
+         order by o.dipesan_pada desc, o.id desc`,
+        bindings,
+    );
 }
 
 export const readSatusehatLab: ReadSatusehatLab = (db, scope, visitId) =>
