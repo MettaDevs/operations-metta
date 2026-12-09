@@ -199,13 +199,32 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT alergi pasien', () => {
                 path: '/fhir-r4/v1/AllergyIntolerance/allergy-remote-fixture',
                 payload: { clinicalStatus: { coding: [{ code: 'inactive' }] } },
             });
+            await pool`insert into sim_tr_pemeriksaan_domain_snomed
+                (tenant_id, pemeriksaan_id, domain, source_field, sort_order, source_span,
+                 term_id, assertion, status, snomed_code, snomed_display, method)
+                select tenant_id, id, 'allergy_reaction', 'allergy_reaction', 1,
+                       'Gatal', 'Gatal', 'present', 'matched', '418363000', 'Itching', 'manual_clinician'
+                from sim_tr_pemeriksaan where tenant_id = ${tenantId} and tujuan_id = ${first.destinationId} and deleted_at is null`;
+            expect(await publish()).toEqual(['allergy-remote-fixture']);
+            expect(writes[2]).toMatchObject({
+                method: 'PUT',
+                path: '/fhir-r4/v1/AllergyIntolerance/allergy-remote-fixture',
+                payload: {
+                    reaction: [
+                        {
+                            manifestation: [{ text: 'Itching' }],
+                            description: 'Gatal',
+                        },
+                    ],
+                },
+            });
             await pool`update gd_m_barang set kode_kfa = null
                 where tenant_id = ${tenantId} and id = ${drug.data.id}`;
             await expect(publish()).rejects.toMatchObject({
                 code: 'allergy_mapping_required',
                 field: 'AllergyIntolerance.code',
             });
-            expect(writes).toHaveLength(2);
+            expect(writes).toHaveLength(3);
         } finally {
             connection.release();
         }

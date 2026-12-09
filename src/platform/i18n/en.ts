@@ -684,6 +684,8 @@ export const coreEnCatalog = {
     'Tanggal kontrol ulang belum diisi': 'Follow-up date is missing',
     'Tujuan rujukan eksternal belum diisi':
         'External referral destination is missing',
+    'Penulis rencana perawatan belum terhubung ke data nakes':
+        'Care plan author is not linked to a practitioner record',
     'Hasil pemeriksaan lab belum lengkap': 'Laboratory results are incomplete',
     'Hasil lab belum terhubung ke spesimen':
         'Laboratory result is not linked to a specimen',
@@ -734,6 +736,8 @@ export const coreEnCatalog = {
     'ServiceRequest / Rujukan eksternal': 'ServiceRequest / External referral',
     'Procedure / Tindakan': 'Procedure / Procedure',
     'Procedure / Edukasi': 'Procedure / Education',
+    'CarePlan / Rencana rawat': 'CarePlan / Care plan',
+    'CarePlan / Instruksi keperawatan': 'CarePlan / Nursing instruction',
     'Composition / Resume medis': 'Composition / Medical summary',
     'MedicationRequest / Resep': 'MedicationRequest / Prescription',
     'MedicationDispense / Penyerahan obat':

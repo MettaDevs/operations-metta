@@ -132,7 +132,7 @@ function medication(
                 valueCodeableConcept: {
                     coding: [
                         {
-                            system: 'https://terminology.kemkes.go.id/CodeSystem/medication-type',
+                            system: 'http://terminology.kemkes.go.id/CodeSystem/medication-type',
                             code: 'NC',
                         },
                     ],

@@ -5,7 +5,6 @@ import { deliver, type ClinicalContext } from './satusehat.outpatient.ts';
 import type { Scope } from './satusehat.settings.ts';
 
 const kfa = 'http://sys-ids.kemkes.go.id/kfa';
-const snomed = 'http://snomed.info/sct';
 const clinical =
     'http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical';
 const status = {
@@ -108,15 +107,7 @@ export async function publishSatusehatAllergies(
                               reaction: [
                                   {
                                       manifestation: [
-                                          {
-                                              coding: [
-                                                  {
-                                                      system: snomed,
-                                                      code: reaction_code,
-                                                      display: reaction_display,
-                                                  },
-                                              ],
-                                          },
+                                          { text: reaction_display },
                                       ],
                                       description: reaction,
                                   },

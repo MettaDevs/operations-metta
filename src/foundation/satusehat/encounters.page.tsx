@@ -56,6 +56,8 @@ const issueLabel: Record<string, string> = {
         'Pemetaan SNOMED CT keadaan saat pulang belum tersedia',
     follow_up_date_required: 'Tanggal kontrol ulang belum diisi',
     referral_destination_required: 'Tujuan rujukan eksternal belum diisi',
+    care_plan_author_required:
+        'Penulis rencana perawatan belum terhubung ke data nakes',
     facility_mapping_required: 'Koneksi fasyankes belum tersedia',
     vital_performer_required:
         'Pemeriksa tanda vital belum terhubung ke data nakes',
@@ -136,6 +138,9 @@ function resourceLabel(key: string, t: TranslateFn): string {
         return t('ServiceRequest / Rujukan eksternal');
     if (key.startsWith('procedure-')) return t('Procedure / Tindakan');
     if (key.startsWith('education-')) return t('Procedure / Edukasi');
+    if (key.startsWith('care-plan-plan-')) return t('CarePlan / Rencana rawat');
+    if (key.startsWith('care-plan-nursing-'))
+        return t('CarePlan / Instruksi keperawatan');
     if (key === 'resume') return t('Composition / Resume medis');
     if (key === 'MedicationRequest' || key.startsWith('prescription-'))
         return t('MedicationRequest / Resep');
