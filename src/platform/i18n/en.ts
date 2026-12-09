@@ -715,6 +715,7 @@ export const coreEnCatalog = {
         'Prescription reviewer is not linked to a practitioner record',
     'Pengkajian resep belum terhubung ke resep SATUSEHAT':
         'Prescription review is not linked to a SATUSEHAT prescription',
+    'Periksa ID Medication di SATUSEHAT': 'Check Medication ID in SATUSEHAT',
     'Tekanan darah sistolik': 'Systolic blood pressure',
     'Tekanan darah diastolik': 'Diastolic blood pressure',
     'Tinggi badan': 'Height',

@@ -78,6 +78,7 @@ const issueLabel: Record<string, string> = {
     lab_result_required: 'Hasil pemeriksaan lab belum lengkap',
     lab_specimen_required: 'Hasil lab belum terhubung ke spesimen',
     medication_kfa_required: 'Kode KFA obat belum tersedia',
+    medication_reconciliation_required: 'Periksa ID Medication di SATUSEHAT',
     medication_quantity_mapping_required:
         'Jumlah atau satuan obat belum dapat dipetakan',
     medication_route_mapping_required: 'Rute pemberian obat belum dipetakan',

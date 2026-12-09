@@ -249,7 +249,13 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pharmacy delivery', () => {
                         string,
                         unknown
                     >;
-                    const saved = { ...body, id: 'mock-' + body.resourceType };
+                    const saved = {
+                        ...body,
+                        id:
+                            'mock-' +
+                            body.resourceType +
+                            (body.batch ? '-batched' : ''),
+                    };
                     if (init.method === 'PUT') {
                         expect(
                             url.pathname.endsWith(
@@ -295,28 +301,32 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pharmacy delivery', () => {
 
             await send();
             expect(writes.map((body) => body.resourceType)).toEqual([
+                'Medication',
                 'MedicationRequest',
             ]);
             expect(writes[0]).toMatchObject({
-                subject: { reference: 'Patient/patient-test' },
-                encounter: { reference: 'Encounter/encounter-test' },
-                contained: [
+                resourceType: 'Medication',
+                status: 'active',
+                code: { coding: [{ code: kfa }] },
+                extension: [
                     {
-                        code: { coding: [{ code: kfa }] },
-                        extension: [
-                            {
-                                valueCodeableConcept: {
-                                    coding: [
-                                        {
-                                            system: 'http://terminology.kemkes.go.id/CodeSystem/medication-type',
-                                            code: 'NC',
-                                        },
-                                    ],
+                        valueCodeableConcept: {
+                            coding: [
+                                {
+                                    system: 'http://terminology.kemkes.go.id/CodeSystem/medication-type',
+                                    code: 'NC',
                                 },
-                            },
-                        ],
+                            ],
+                        },
                     },
                 ],
+            });
+            expect(writes[1]).toMatchObject({
+                subject: { reference: 'Patient/patient-test' },
+                encounter: { reference: 'Encounter/encounter-test' },
+                medicationReference: {
+                    reference: 'Medication/mock-Medication',
+                },
                 dosageInstruction: [
                     {
                         doseAndRate: [
@@ -326,6 +336,7 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pharmacy delivery', () => {
                 ],
                 dispenseRequest: { quantity: { value: 4, code: 'TAB' } },
             });
+            expect('contained' in writes[1]!).toBe(false);
             await json(
                 await admin.post(path + '/hand-over', {
                     received_by_patient: true,
@@ -337,12 +348,21 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pharmacy delivery', () => {
                 where tenant_id = ${tenantId} and id = ${clinic.doctor}`;
             await expect(send()).rejects.toMatchObject({ uncertain: true });
             expect(writes.map((body) => body.resourceType)).toEqual([
+                'Medication',
                 'MedicationRequest',
+                'Medication',
                 'MedicationDispense',
             ]);
-            expect(writes[1]).toMatchObject({
+            expect(writes[2]).toMatchObject({
+                resourceType: 'Medication',
+                batch: { lotNumber: 'SAT-RX-01' },
+            });
+            expect(writes[3]).toMatchObject({
                 status: 'completed',
                 context: { reference: 'Encounter/encounter-test' },
+                medicationReference: {
+                    reference: 'Medication/mock-Medication-batched',
+                },
                 authorizingPrescription: [
                     { reference: 'MedicationRequest/mock-MedicationRequest' },
                 ],
@@ -351,15 +371,15 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pharmacy delivery', () => {
                 ],
                 receiver: [{ reference: 'Patient/patient-test' }],
                 quantity: { value: 4, code: 'TAB' },
-                contained: [{ batch: { lotNumber: 'SAT-RX-01' } }],
             });
+            expect('contained' in writes[3]!).toBe(false);
             await expect(send()).rejects.toMatchObject({
                 code: 'clinical_reconciliation_required',
             });
             recognizeDispense = true;
             await send();
             await send();
-            expect(writes).toHaveLength(2);
+            expect(writes).toHaveLength(4);
         } finally {
             connection.release();
         }
@@ -548,7 +568,13 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pharmacy delivery', () => {
                         string,
                         unknown
                     >;
-                    const saved = { ...body, id: 'mock-' + body.resourceType };
+                    const saved = {
+                        ...body,
+                        id:
+                            'mock-' +
+                            body.resourceType +
+                            (body.batch ? '-batched' : ''),
+                    };
                     if (init.method === 'PUT') {
                         expect(
                             url.pathname.endsWith(
@@ -598,10 +624,11 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pharmacy delivery', () => {
 
             await expect(send()).rejects.toMatchObject({ uncertain: true });
             expect(posts.map((body) => body.resourceType)).toEqual([
+                'Medication',
                 'MedicationRequest',
                 'QuestionnaireResponse',
             ]);
-            const postedQr = posts[1]!;
+            const postedQr = posts[2]!;
             expect('identifier' in postedQr).toBe(false);
             expect(postedQr).toMatchObject({
                 resourceType: 'QuestionnaireResponse',
@@ -685,7 +712,7 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pharmacy delivery', () => {
             ).toBe(true);
             expect(puts).toHaveLength(1);
             await send();
-            expect(posts).toHaveLength(2);
+            expect(posts).toHaveLength(3);
             expect(puts).toHaveLength(1);
 
             const thirdReview = await json<{ data: { version: number } }>(
@@ -751,6 +778,202 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pharmacy delivery', () => {
             await expect(send()).rejects.toMatchObject({
                 code: 'review_reviewer_required',
                 field: 'QuestionnaireResponse.author',
+            });
+        } finally {
+            connection.release();
+        }
+    }, 30_000);
+
+    test('standalone Medication is reused across visits in the same facility and guards uncertain creates', async () => {
+        const clinic = await createClinic(
+            pool,
+            browser,
+            'Klinik Uji Medication FHIR',
+        );
+        const { tenantId, legalEntityId } = clinic;
+        await entitle(pool, tenantId, 'pharmacy');
+        await recordInstallation(pool, tenantId, 'pharmacy');
+        const operator = await createMember(pool, tenantId, pharmacyDuties);
+        await grantAllOrganizations(pool, tenantId, operator.membershipId);
+        const admin = browser();
+        await admin.login(operator.email, operator.password);
+
+        const connection = await pool.reserve();
+        const db = new Database(connection, undefined, Bun.randomUUIDv7());
+        try {
+            await pool`update sim_m_nakes set user_id = ${operator.userId}
+                where tenant_id = ${tenantId} and id = ${clinic.doctor}`;
+            const unitSystem =
+                'http://terminology.hl7.org/CodeSystem/v3-orderableDrugForm';
+            await pool`update gd_m_satuan set kode_satusehat = 'TAB', sistem_kode_satusehat = ${unitSystem}
+                where tenant_id = ${tenantId} and id = ${clinic.unitTab}`;
+            const item = (
+                await json<{ data: { id: string } }>(
+                    await clinic.admin.post(healthcare + '/drugs', {
+                        code: 'OBAT-REUSE',
+                        name: 'Obat Reuse',
+                        base_unit_id: clinic.unitTab,
+                        dosage_form_id: null,
+                        is_prescribable: true,
+                    }),
+                    201,
+                )
+            ).data;
+            await pool`update gd_m_barang set kode_kfa = '93001019'
+                where tenant_id = ${tenantId} and id = ${item.id}`;
+
+            const metadata = await json<{
+                usage_instructions: { id: string }[];
+            }>(
+                await clinic.admin.get(
+                    healthcare + '/examination/medical-record/metadata',
+                ),
+                200,
+            );
+            const createVisitWithPrescription = async () => {
+                const { visitId, destinationId } = await clinic.visit();
+                await json(await clinic.start(destinationId), 200);
+                await json(await clinic.examineBy(destinationId), 200);
+                await json(
+                    await clinic.save(destinationId, {
+                        prescriptions: [
+                            {
+                                id: null,
+                                notes: null,
+                                lines: [
+                                    {
+                                        drug_id: item.id,
+                                        compound: null,
+                                        quantity: 2,
+                                        signa: '2x1',
+                                        usage_instruction_id:
+                                            metadata.usage_instructions[0]?.id,
+                                        ...clinic.dosage,
+                                        notes: null,
+                                    },
+                                ],
+                            },
+                        ],
+                    }),
+                    200,
+                );
+                const record = await clinic.show(destinationId);
+                await json(
+                    await clinic.admin.post(
+                        healthcare +
+                            '/examination/destinations/' +
+                            destinationId +
+                            '/prescriptions/send',
+                        {
+                            version: record.data.version,
+                            prescriptions: record.data.prescriptions,
+                            doctor_id: clinic.doctor,
+                        },
+                    ),
+                    200,
+                );
+                const visit = await readSatusehatVisit(
+                    db,
+                    { tenantId, legalEntityId },
+                    visitId,
+                );
+                if (!visit) throw new Error('Visit not found');
+                return visit;
+            };
+
+            const organizationId = 'org-test';
+            const visit1 = await createVisitWithPrescription();
+            const visit2 = await createVisitWithPrescription();
+            await pool`insert into satusehat_connections
+                (tenant_id, legal_entity_id, facility_id, organization_id, client_id, secret_ciphertext)
+                values (${tenantId}, ${legalEntityId}, ${legalEntityId}, ${organizationId}, 'simulated', 'simulated')`;
+            for (const visit of [visit1, visit2]) {
+                await pool`insert into satusehat_encounters
+                    (tenant_id, legal_entity_id, facility_id, visit_id, registration_number, correlation_id)
+                    values (${tenantId}, ${legalEntityId}, ${legalEntityId}, ${visit.id}, ${visit.number}, ${Bun.randomUUIDv7()})`;
+            }
+
+            const posts: Record<string, unknown>[] = [];
+            let failMedicationOnce = true;
+            const fetchFixture: typeof fetch = Object.assign(
+                async (
+                    input: Parameters<typeof fetch>[0],
+                    init?: Parameters<typeof fetch>[1],
+                ) => {
+                    const url = new URL(
+                        input instanceof Request ? input.url : input,
+                    );
+                    if (url.pathname.endsWith('/accesstoken'))
+                        return Response.json({
+                            access_token: 'simulated',
+                            expires_in: 60,
+                        });
+                    if (typeof init?.body !== 'string')
+                        throw new Error('Payload FHIR harus JSON.');
+                    const body = JSON.parse(init.body) as Record<
+                        string,
+                        unknown
+                    >;
+                    posts.push(body);
+                    if (
+                        body.resourceType === 'Medication' &&
+                        failMedicationOnce
+                    ) {
+                        failMedicationOnce = false;
+                        throw new Error('Koneksi putus saat buat Medication.');
+                    }
+                    return Response.json(
+                        { ...body, id: `mock-${body.resourceType}` },
+                        { status: 201 },
+                    );
+                },
+                { preconnect: fetch.preconnect },
+            );
+
+            const sendVisit = (visit: typeof visit1) =>
+                publishSatusehatPharmacy(
+                    {
+                        db,
+                        scope: { tenantId, legalEntityId },
+                        visit,
+                        organizationId,
+                        patientIhs: 'patient-test',
+                        encounterId: 'encounter-' + visit.id,
+                        client: new SatusehatClient(
+                            'simulated',
+                            'simulated',
+                            fetchFixture,
+                        ),
+                        practitioner: async () => 'practitioner-test',
+                    },
+                    readSatusehatPrescriptions,
+                    readSatusehatDispenses,
+                );
+
+            await expect(sendVisit(visit1)).rejects.toMatchObject({
+                uncertain: true,
+            });
+            await expect(sendVisit(visit1)).rejects.toMatchObject({
+                code: 'medication_reconciliation_required',
+                uncertain: false,
+            });
+            expect(posts).toHaveLength(1);
+
+            await pool`delete from satusehat_medications
+                where tenant_id = ${tenantId} and legal_entity_id = ${legalEntityId}`;
+            await sendVisit(visit1);
+            await sendVisit(visit2);
+            expect(posts.map((p) => p.resourceType)).toEqual([
+                'Medication',
+                'Medication',
+                'MedicationRequest',
+                'MedicationRequest',
+            ]);
+            expect(posts[3]).toMatchObject({
+                resourceType: 'MedicationRequest',
+                medicationReference: {
+                    reference: 'Medication/mock-Medication',
+                },
             });
         } finally {
             connection.release();

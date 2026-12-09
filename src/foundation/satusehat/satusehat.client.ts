@@ -315,6 +315,7 @@ export class SatusehatClient {
             | IdentityType
             | 'Organization'
             | 'Location'
+            | 'Medication'
             | ClinicalResourceType
             | 'Encounter',
         id: string,
@@ -340,7 +341,7 @@ export class SatusehatClient {
     }
 
     async write(
-        type: ClinicalResourceType | 'Encounter',
+        type: ClinicalResourceType | 'Encounter' | 'Medication',
         payload: object,
         id?: string,
     ) {
