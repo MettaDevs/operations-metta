@@ -52,6 +52,66 @@ function placeholders(start: number, count: number): string {
     ).join(',');
 }
 
+function entryListSelect(includePhone: boolean): string {
+    return `
+    select d.id, d.registrasi_id as visit_id, r.tanggal::text as date, d.section_id, s.kode as section_code,
+           s.nama as section_name, s.memakai_ruangan as uses_room,
+           d.no_antrean as queue_number, d.kode_antrean as queue_code,
+           coalesce(d.posisi_antrean, d.no_antrean) as queue_position, d.status, d.ruangan_id as room_id,
+           ru.nama as room_name, d.nakes_id as practitioner_id, np.name as practitioner_name,
+           r.no_reg as registration_number, d.no_bukti as examination_number,
+           to_char(r.didaftarkan_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as registered_at, r.status as visit_status,
+           r.jenis_kunjungan as visit_kind, r.pasien_id as patient_id, k.nrm as patient_nrm, p.name as patient_name,
+           nik.number as nik, ${includePhone ? 'phone.value' : 'null::text'} as phone, null::text as address,
+           p.gender, p.birth_date::text as birth_date, r.umur_tahun as age_years, r.umur_bulan as age_months,
+           r.umur_hari as age_days, r.tipe_pasien_id as patient_type_id, t.nama as patient_type_name,
+           r.penjamin_id as guarantor_id, gp.name as guarantor_name, r.no_kartu as card_number,
+           exists (select 1 from sim_m_tipe_pasien_perilaku b
+                   where b.tenant_id = t.tenant_id and b.tipe_pasien_id = t.id
+                     and b.perilaku = 'requires_card_number' and b.deleted_at is null) as requires_card_number,
+           exists (select 1 from sim_m_tipe_pasien_perilaku b
+                   where b.tenant_id = t.tenant_id and b.tipe_pasien_id = t.id
+                     and b.perilaku = 'requires_guarantor' and b.deleted_at is null) as requires_guarantor,
+           coalesce(g.label_nomor_kartu, t.label_nomor_kartu) as card_number_label,
+           case when g.logo is not null then '/api/modules/healthcare/v1/guarantors/' || g.id::text || '/logo?v=' || g.version::text
+                when t.logo is not null then '/api/modules/healthcare/v1/patient-types/' || t.id::text || '/logo?v=' || t.version::text
+                else null end as coverage_logo_url,
+           kl.kode as cluster_code, kl.nama as cluster_name, sh.nama as life_cycle_name,
+           sk.nama as screening_category_name, sk.warna as screening_category_color,
+           null::text as called_at, 0::int as call_count,
+           asal_s.nama as referrer_section_name,
+           to_char(d.mulai_periksa_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as started_at,
+           to_char(d.selesai_periksa_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as finished_at
+    from sim_tr_registrasi_tujuan d
+    join sim_tr_registrasi r on r.tenant_id = d.tenant_id and r.id = d.registrasi_id
+    join sim_m_section s on s.tenant_id = d.tenant_id and s.id = d.section_id
+    join sim_m_pasien k on k.tenant_id = r.tenant_id and k.id = r.pasien_id
+    join parties p on p.tenant_id = k.tenant_id and p.id = k.party_id
+    left join party_identifications nik on nik.tenant_id = k.tenant_id and nik.party_id = k.party_id
+        and nik.type_code = 'nik' and nik.deleted_at is null
+    ${
+        includePhone
+            ? `left join lateral (
+        select e.value from electronic_addresses e
+        join party_locations pl on pl.location_id = e.location_id and pl.party_id = k.party_id
+            and pl.deleted_at is null and not pl.is_private
+        where e.tenant_id = k.tenant_id and e.type = 'phone' and e.deleted_at is null
+        order by e.is_primary desc, e.created_at limit 1) phone on true`
+            : ''
+    }
+    join sim_m_tipe_pasien t on t.tenant_id = r.tenant_id and t.id = r.tipe_pasien_id
+    left join sim_m_penjamin g on g.tenant_id = r.tenant_id and g.id = r.penjamin_id
+    left join parties gp on gp.tenant_id = g.tenant_id and gp.id = g.party_id
+    left join sim_m_ruangan ru on ru.tenant_id = d.tenant_id and ru.id = d.ruangan_id
+    left join sim_m_nakes n on n.tenant_id = d.tenant_id and n.id = d.nakes_id
+    left join parties np on np.tenant_id = n.tenant_id and np.id = n.party_id
+    left join sim_m_klaster kl on kl.tenant_id = r.tenant_id and kl.id = r.klaster_id
+    left join sim_m_siklus_hidup sh on sh.tenant_id = r.tenant_id and sh.id = r.siklus_hidup_id
+    left join sim_m_skrining_kategori sk on sk.tenant_id = r.tenant_id and sk.id = r.kategori_skrining_id
+    left join sim_tr_registrasi_tujuan asal on asal.tenant_id = d.tenant_id and asal.id = d.asal_tujuan_id
+    left join sim_m_section asal_s on asal_s.tenant_id = asal.tenant_id and asal_s.id = asal.section_id`;
+}
+
 // Tujuan kunjungan `d` beserta kunjungan `r`, pasien, dan panggilan terakhirnya. Syarat ditambahkan pemanggil.
 const entrySelect = `
     select d.id, d.registrasi_id as visit_id, r.tanggal::text as date, d.section_id, s.kode as section_code,
@@ -255,6 +315,7 @@ export class ExaminationQueue {
         const statusFilter = isDestinationStatus(status)
             ? ` and d.status = ${bind(status)}`
             : '';
+        const hasSearch = Boolean((parameters.get('q') ?? '').trim());
         const [counts, current, batch] = await Promise.all([
             this.db.one(
                 z.object({
@@ -290,7 +351,7 @@ export class ExaminationQueue {
                   )
                 : Promise.resolve(undefined),
             incrementalList(this.db, {
-                query: `${entrySelect} where ${filters.join(' and ')}${statusFilter}`,
+                query: `${entryListSelect(hasSearch)} where ${filters.join(' and ')}${statusFilter}`,
                 bindings,
                 parameters,
                 columns: {
@@ -313,11 +374,92 @@ export class ExaminationQueue {
                 defaultDirection: 'asc',
             }),
         ]);
+        const destinationIds = batch.data.map((row) => String(row.id));
+        const patientIds = [
+            ...new Set(batch.data.map((row) => String(row.patient_id))),
+        ];
+        const [addresses, phones, calls] =
+            batch.data.length > 0
+                ? await Promise.all([
+                      this.db.rows(
+                          z.object({
+                              patient_id: z.string(),
+                              address: z.string(),
+                          }),
+                          `select k.id as patient_id, addr.formatted as address
+                           from sim_m_pasien k
+                           cross join lateral (
+                               select pa.formatted from party_locations pl
+                               join postal_addresses pa on pa.location_id = pl.location_id
+                               join party_location_purposes plp on plp.party_location_id = pl.id and plp.deleted_at is null
+                               where pl.tenant_id = k.tenant_id and pl.party_id = k.party_id and pl.deleted_at is null
+                                 and not pl.is_private and plp.purpose_code in ('identity_card', 'domicile')
+                               order by plp.purpose_code = 'domicile' desc limit 1
+                           ) addr
+                           where k.tenant_id = $1 and k.id in (${placeholders(2, patientIds.length)})`,
+                          [this.workspace.tenantId, ...patientIds],
+                      ),
+                      hasSearch
+                          ? Promise.resolve([])
+                          : this.db.rows(
+                                z.object({
+                                    patient_id: z.string(),
+                                    phone: z.string(),
+                                }),
+                                `select k.id as patient_id, ph.value as phone
+                                 from sim_m_pasien k
+                                 cross join lateral (
+                                     select e.value from electronic_addresses e
+                                     join party_locations pl on pl.location_id = e.location_id and pl.party_id = k.party_id
+                                         and pl.deleted_at is null and not pl.is_private
+                                     where e.tenant_id = k.tenant_id and e.type = 'phone' and e.deleted_at is null
+                                     order by e.is_primary desc, e.created_at limit 1
+                                 ) ph
+                                 where k.tenant_id = $1 and k.id in (${placeholders(2, patientIds.length)})`,
+                                [this.workspace.tenantId, ...patientIds],
+                            ),
+                      this.db.rows(
+                          z.object({
+                              id: z.string(),
+                              called_at: z.string().nullable(),
+                              call_count: z.number(),
+                          }),
+                          `select a.tujuan_id as id,
+                                  to_char(max(a.dilakukan_pada), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as called_at,
+                                  count(*)::int as call_count
+                           from sim_tr_antrean_panggilan a
+                           where a.tenant_id = $1 and a.tujuan_id in (${placeholders(2, destinationIds.length)})
+                             and a.aksi in ('panggil', 'panggil_ulang')
+                           group by a.tujuan_id`,
+                          [this.workspace.tenantId, ...destinationIds],
+                      ),
+                  ])
+                : [[], [], []];
+        const addressByPatient = new Map(
+            addresses.map((row) => [row.patient_id, row.address]),
+        );
+        const phoneByPatient = new Map(
+            phones.map((row) => [row.patient_id, row.phone]),
+        );
+        const callsByDestination = new Map(calls.map((row) => [row.id, row]));
         return {
             date,
             from,
             to,
-            data: batch.data.map((row) => queueEntrySchema.parse(row)),
+            data: batch.data.map((row) => {
+                const id = String(row.id);
+                const patientId = String(row.patient_id);
+                const call = callsByDestination.get(id);
+                return queueEntrySchema.parse({
+                    ...row,
+                    address: addressByPatient.get(patientId) ?? null,
+                    phone: hasSearch
+                        ? row.phone
+                        : (phoneByPatient.get(patientId) ?? null),
+                    called_at: call?.called_at ?? null,
+                    call_count: call?.call_count ?? 0,
+                });
+            }),
             next_cursor: batch.next_cursor,
             counts: counts ?? {
                 waiting: 0,
