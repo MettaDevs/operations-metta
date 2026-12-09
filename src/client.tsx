@@ -126,6 +126,9 @@ import {
     record as foundationPurchasingVendorPaymentVendorPaymentsRecord,
 } from './foundation/purchasing/vendor-payment/vendor-payments.page.tsx';
 import { page as foundationPurchasingVendorVendorsPage } from './foundation/purchasing/vendor/vendors.page.tsx';
+import { page as foundationSatusehatDashboardPage } from './foundation/satusehat/dashboard.page.tsx';
+import { page as foundationSatusehatEncountersPage } from './foundation/satusehat/encounters.page.tsx';
+import { page as foundationSatusehatSettingsPage } from './foundation/satusehat/settings.page.tsx';
 import { page as platformAccessAccessPage } from './platform/access/access.page.tsx';
 import { page as platformAccessRolesPage } from './platform/access/roles.page.tsx';
 import { page as platformAccessSecurityConfigurationPage } from './platform/access/security-configuration.page.tsx';
@@ -1472,6 +1475,38 @@ const foundationPurchasingVendorVendorsRoute = createRoute({
     },
 });
 
+const foundationSatusehatDashboardRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: foundationSatusehatDashboardPage.path,
+    component: foundationSatusehatDashboardPage.component,
+    staticData: {
+        title: foundationSatusehatDashboardPage.title,
+        usageCategory: foundationSatusehatDashboardPage.usageCategory,
+    },
+});
+
+const foundationSatusehatEncountersRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: foundationSatusehatEncountersPage.path,
+    component: foundationSatusehatEncountersPage.component,
+    validateSearch: foundationSatusehatEncountersPage.validateSearch,
+    staticData: {
+        title: foundationSatusehatEncountersPage.title,
+        usageCategory: foundationSatusehatEncountersPage.usageCategory,
+    },
+});
+
+const foundationSatusehatSettingsRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: foundationSatusehatSettingsPage.path,
+    component: foundationSatusehatSettingsPage.component,
+    validateSearch: foundationSatusehatSettingsPage.validateSearch,
+    staticData: {
+        title: foundationSatusehatSettingsPage.title,
+        usageCategory: foundationSatusehatSettingsPage.usageCategory,
+    },
+});
+
 const platformAccessAccessRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: platformAccessAccessPage.path,
@@ -1769,6 +1804,9 @@ const routeTree = rootRoute.addChildren([
         foundationPurchasingVendorLedgerVendorLedgerRoute,
         foundationPurchasingVendorPaymentVendorPaymentsRoute,
         foundationPurchasingVendorVendorsRoute,
+        foundationSatusehatDashboardRoute,
+        foundationSatusehatEncountersRoute,
+        foundationSatusehatSettingsRoute,
         platformAccessAccessRoute,
         platformAccessRolesRoute,
         platformAccessSecurityConfigurationRoute,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { publishVisitChanged } from '../../registration/visit/visit.events.ts';
 import type { Workspace } from '@core/platform/access/index.ts';
 import {
     nowSql,
@@ -1118,13 +1119,14 @@ export class MedicalRecords {
                     values[name] ?? {},
                     stamp,
                 );
-            if (allergies)
-                await this.allergies.write(
-                    destination.patient_id,
-                    recordId,
-                    allergies,
-                    stamp,
-                );
+            const allergyOrigins = allergies
+                ? await this.allergies.write(
+                      destination.patient_id,
+                      recordId,
+                      allergies,
+                      stamp,
+                  )
+                : [];
             if (findings) await this.writeFindings(recordId, findings, stamp);
             if (anatomy) await this.writeAnatomy(recordId, anatomy, stamp);
             if (diagnoses)
@@ -1165,6 +1167,15 @@ export class MedicalRecords {
                 );
             if (discharge)
                 await this.discharges.write(destination.id, discharge, stamp);
+            for (const visitId of [
+                destination.visit_id,
+                ...allergyOrigins,
+            ].sort())
+                await publishVisitChanged(
+                    this.db,
+                    this.workspace.tenantId,
+                    visitId,
+                );
         });
         return this.present(await this.destination(destinationId, false));
     }

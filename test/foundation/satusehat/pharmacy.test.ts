@@ -1,0 +1,350 @@
+import { afterAll, describe, expect, test } from 'bun:test';
+import { readSatusehatPrescriptions } from '../../../modules/healthcare/src/examination/medical-record/prescription.satusehat.ts';
+import { readSatusehatVisit } from '../../../modules/healthcare/src/registration/visit/visit.satusehat.ts';
+import {
+    api as healthcare,
+    createClinic,
+    json,
+} from '../../../modules/healthcare/test/support/examination-fixture.ts';
+import { readSatusehatDispenses } from '../../../modules/pharmacy/src/dispensing/dispensing/dispensing.satusehat.ts';
+import {
+    api as pharmacy,
+    inventoryApi,
+    pharmacyDuties,
+} from '../../../modules/pharmacy/test/support/pharmacy-fixture.ts';
+import { NumberSequences } from '../../../src/foundation/number-sequence/index.ts';
+import { SatusehatClient } from '../../../src/foundation/satusehat/satusehat.client.ts';
+import { publishSatusehatPharmacy } from '../../../src/foundation/satusehat/satusehat.pharmacy.ts';
+import { Database } from '../../../src/platform/database/index.ts';
+import { operationsTestApp } from '../../support/operations-app.ts';
+import {
+    createMember,
+    entitle,
+    grantAllOrganizations,
+    recordInstallation,
+} from '../../support/tenant-fixtures.ts';
+
+describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pharmacy delivery', () => {
+    if (!process.env.DB_HOST) return;
+    const { pool, browser, close } = operationsTestApp();
+    afterAll(close);
+
+    test('handover sends once with its real stock batch, even when the first response is lost', async () => {
+        const clinic = await createClinic(
+            pool,
+            browser,
+            'Klinik Uji Resep FHIR',
+        );
+        const { tenantId, legalEntityId } = clinic;
+        await entitle(pool, tenantId, 'pharmacy');
+        await recordInstallation(pool, tenantId, 'pharmacy');
+        const operator = await createMember(pool, tenantId, [
+            ...pharmacyDuties,
+            'core.vendor.manage',
+            'core.purchase-receipt.manage',
+            'pharmacy.dispensing.manage',
+        ]);
+        await grantAllOrganizations(pool, tenantId, operator.membershipId);
+        const admin = browser();
+        await admin.login(operator.email, operator.password);
+        const created = async (
+            path: string,
+            body: Record<string, unknown>,
+            session = admin,
+        ) =>
+            (
+                await json<{ data: { id: string; version: number } }>(
+                    await session.post(path, body),
+                    201,
+                )
+            ).data;
+
+        const connection = await pool.reserve();
+        const db = new Database(connection, undefined, Bun.randomUUIDv7());
+        try {
+            await new NumberSequences(
+                db,
+                tenantId,
+                operator.userId,
+            ).createUnitDefaults(clinic.unit);
+            await pool`update sim_m_nakes set user_id = ${operator.userId}
+                where tenant_id = ${tenantId} and id = ${clinic.doctor}`;
+            const unitSystem =
+                'http://terminology.hl7.org/CodeSystem/v3-orderableDrugForm';
+            await pool`update gd_m_satuan set kode_satusehat = 'TAB', sistem_kode_satusehat = ${unitSystem}
+                where tenant_id = ${tenantId} and id = ${clinic.unitTab}`;
+            const location = await created(inventoryApi + '/locations', {
+                code: 'FARMASI',
+                name: 'Farmasi Uji',
+                operating_unit_id: clinic.unit,
+            });
+            await created(pharmacy + '/service-locations', {
+                operating_unit_id: clinic.unit,
+                section_id: null,
+                location_id: location.id,
+            });
+            const tracking = await created(
+                inventoryApi + '/item-tracking-codes',
+                {
+                    code: 'OBAT',
+                    name: 'Obat berbatch',
+                    batch_required: true,
+                    expiry_required: true,
+                },
+            );
+            const item = await created(
+                healthcare + '/drugs',
+                {
+                    code: 'OBAT-UJI',
+                    name: 'Obat Uji',
+                    base_unit_id: clinic.unitTab,
+                    dosage_form_id: null,
+                    is_prescribable: true,
+                },
+                clinic.admin,
+            );
+            const kfa = '93000001';
+            await pool`update gd_m_barang set kode_kfa = ${kfa}, profil_pelacakan_id = ${tracking.id}
+                where tenant_id = ${tenantId} and id = ${item.id}`;
+            const vendor = await created('/api/v1/purchasing/vendors', {
+                name: 'PBF Uji',
+                tax_number: '01.234.567.8-901.000',
+            });
+            const receipt = await created('/api/v1/purchasing/receipts', {
+                vendor_id: vendor.id,
+                location_id: location.id,
+                posting_date: clinic.today,
+                lines: [
+                    {
+                        item_id: item.id,
+                        unit_id: clinic.unitTab,
+                        quantity: 10,
+                        unit_cost: 500,
+                        batch_number: 'SAT-RX-01',
+                        expiry_date: '2099-01-01',
+                    },
+                ],
+            });
+            await json(
+                await admin.post(
+                    '/api/v1/purchasing/receipts/' + receipt.id + '/post',
+                    { version: receipt.version },
+                ),
+                200,
+            );
+
+            const { visitId, destinationId } = await clinic.visit();
+            await json(await clinic.start(destinationId), 200);
+            await json(await clinic.examineBy(destinationId), 200);
+            const metadata = await json<{
+                usage_instructions: { id: string }[];
+            }>(
+                await clinic.admin.get(
+                    healthcare + '/examination/medical-record/metadata',
+                ),
+                200,
+            );
+            await json(
+                await clinic.save(destinationId, {
+                    prescriptions: [
+                        {
+                            id: null,
+                            notes: null,
+                            lines: [
+                                {
+                                    drug_id: item.id,
+                                    compound: null,
+                                    quantity: 4,
+                                    signa: '3x1',
+                                    usage_instruction_id:
+                                        metadata.usage_instructions[0]?.id,
+                                    ...clinic.dosage,
+                                    notes: null,
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                200,
+            );
+            const record = await clinic.show(destinationId);
+            await json(
+                await clinic.admin.post(
+                    healthcare +
+                        '/examination/destinations/' +
+                        destinationId +
+                        '/prescriptions/send',
+                    {
+                        version: record.data.version,
+                        prescriptions: record.data.prescriptions,
+                        doctor_id: clinic.doctor,
+                    },
+                ),
+                200,
+            );
+            const [queued] = await pool<
+                { id: string }[]
+            >`select id from far_tr_resep
+                where tenant_id = ${tenantId} and kunjungan_id = ${visitId}`;
+            expect(queued).toBeDefined();
+            if (!queued) throw new Error('Resep belum masuk antrean farmasi.');
+            const path =
+                pharmacy + '/prescriptions/' + queued.id + '/dispensing';
+            const prep = await json<{
+                data: { dispensing: { version: number } };
+            }>(await admin.post(path + '/prepare'), 200);
+
+            const scope = { tenantId, legalEntityId };
+            const visit = await readSatusehatVisit(db, scope, visitId);
+            expect(visit).toBeDefined();
+            if (!visit) throw new Error('Kunjungan uji tidak ditemukan.');
+            const organizationId = 'org-test';
+            await pool`insert into satusehat_connections
+                (tenant_id, legal_entity_id, facility_id, organization_id, client_id, secret_ciphertext)
+                values (${tenantId}, ${legalEntityId}, ${legalEntityId}, ${organizationId}, 'simulated', 'simulated')`;
+            await pool`insert into satusehat_encounters
+                (tenant_id, legal_entity_id, facility_id, visit_id, registration_number, correlation_id)
+                values (${tenantId}, ${legalEntityId}, ${legalEntityId}, ${visitId}, ${visit.number}, ${Bun.randomUUIDv7()})`;
+
+            const writes: Record<string, unknown>[] = [];
+            let storedDispense: Record<string, unknown> | undefined;
+            let recognizeDispense = false;
+            const fetchFixture: typeof fetch = Object.assign(
+                async (
+                    input: Parameters<typeof fetch>[0],
+                    init?: Parameters<typeof fetch>[1],
+                ) => {
+                    const url = new URL(
+                        input instanceof Request ? input.url : input,
+                    );
+                    if (url.pathname.endsWith('/accesstoken'))
+                        return Response.json({
+                            access_token: 'simulated',
+                            expires_in: 60,
+                        });
+                    if (init?.method === 'GET') {
+                        expect(
+                            url.pathname.endsWith('/MedicationDispense'),
+                        ).toBe(true);
+                        expect(url.searchParams.get('subject')).toBe(
+                            'patient-test',
+                        );
+                        expect(url.searchParams.get('context')).toBe(
+                            'encounter-test',
+                        );
+                        const resource = recognizeDispense
+                            ? storedDispense
+                            : undefined;
+                        return Response.json({
+                            resourceType: 'Bundle',
+                            type: 'searchset',
+                            total: resource ? 1 : 0,
+                            entry: resource ? [{ resource }] : [],
+                        });
+                    }
+                    if (typeof init?.body !== 'string')
+                        throw new Error('Payload FHIR harus JSON.');
+                    const body = JSON.parse(init.body) as Record<
+                        string,
+                        unknown
+                    >;
+                    const saved = { ...body, id: 'mock-' + body.resourceType };
+                    if (init.method === 'PUT') {
+                        expect(
+                            url.pathname.endsWith(
+                                '/MedicationDispense/' + saved.id,
+                            ),
+                        ).toBe(true);
+                        return Response.json(saved);
+                    }
+                    expect(init.method).toBe('POST');
+                    writes.push(body);
+                    if (body.resourceType === 'MedicationDispense') {
+                        storedDispense = saved;
+                        throw new Error(
+                            'Koneksi putus setelah server menyimpan penyerahan.',
+                        );
+                    }
+                    return Response.json(saved, { status: 201 });
+                },
+                { preconnect: fetch.preconnect },
+            );
+            const send = () =>
+                publishSatusehatPharmacy(
+                    {
+                        db,
+                        scope,
+                        visit,
+                        organizationId,
+                        patientIhs: 'patient-test',
+                        encounterId: 'encounter-test',
+                        client: new SatusehatClient(
+                            'simulated',
+                            'simulated',
+                            fetchFixture,
+                        ),
+                        practitioner: async (id) => {
+                            expect(id).toBe(clinic.doctor);
+                            return 'practitioner-test';
+                        },
+                    },
+                    readSatusehatPrescriptions,
+                    readSatusehatDispenses,
+                );
+
+            await send();
+            expect(writes.map((body) => body.resourceType)).toEqual([
+                'MedicationRequest',
+            ]);
+            expect(writes[0]).toMatchObject({
+                subject: { reference: 'Patient/patient-test' },
+                encounter: { reference: 'Encounter/encounter-test' },
+                contained: [{ code: { coding: [{ code: kfa }] } }],
+                dosageInstruction: [
+                    {
+                        doseAndRate: [
+                            { doseQuantity: { value: 1, code: 'TAB' } },
+                        ],
+                    },
+                ],
+                dispenseRequest: { quantity: { value: 4, code: 'TAB' } },
+            });
+            await json(
+                await admin.post(path + '/hand-over', {
+                    received_by_patient: true,
+                    version: prep.data.dispensing.version,
+                }),
+                200,
+            );
+            await pool`update sim_m_nakes set user_id = null
+                where tenant_id = ${tenantId} and id = ${clinic.doctor}`;
+            await expect(send()).rejects.toMatchObject({ uncertain: true });
+            expect(writes.map((body) => body.resourceType)).toEqual([
+                'MedicationRequest',
+                'MedicationDispense',
+            ]);
+            expect(writes[1]).toMatchObject({
+                status: 'completed',
+                context: { reference: 'Encounter/encounter-test' },
+                authorizingPrescription: [
+                    { reference: 'MedicationRequest/mock-MedicationRequest' },
+                ],
+                performer: [
+                    { actor: { reference: 'Practitioner/practitioner-test' } },
+                ],
+                receiver: [{ reference: 'Patient/patient-test' }],
+                quantity: { value: 4, code: 'TAB' },
+                contained: [{ batch: { lotNumber: 'SAT-RX-01' } }],
+            });
+            await expect(send()).rejects.toMatchObject({
+                code: 'clinical_reconciliation_required',
+            });
+            recognizeDispense = true;
+            await send();
+            await send();
+            expect(writes).toHaveLength(2);
+        } finally {
+            connection.release();
+        }
+    }, 30_000);
+});

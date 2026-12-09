@@ -52,7 +52,10 @@ import {
     refusedTransition,
 } from './visit.statuses.ts';
 import { LabOrders } from '../../laboratory/order/lab-order.service.ts';
-import { publishVisitCancelled } from './visit.events.ts';
+import {
+    publishVisitCancelled,
+    publishVisitRegistered,
+} from './visit.events.ts';
 import { lockChargeForChange } from '@core/foundation/billing/index.ts';
 
 export const visitNumberReference = `${moduleId}.visit-number`;
@@ -1066,6 +1069,15 @@ export class Visits {
                     updated_at: stamp,
                 });
             await this.copyPayerToPatient(patient.id, payer, stamp);
+            await publishVisitRegistered(
+                this.db,
+                this.workspace.tenantId,
+                legalEntityId,
+                section.operating_unit_id,
+                id,
+                registrationNumber,
+                section.kind,
+            );
         });
         return {
             status: 201,

@@ -571,4 +571,32 @@ export const healthcareEnCatalog = {
     'Satuan…': 'Unit…',
     '{years} Tahun, {months} Bulan, {days} Hari':
         '{years} Years, {months} Months, {days} Days',
+
+    // SATUSEHAT patient lookup
+    'Pencarian pasien gagal.': 'Patient search failed.',
+    'IHS SATUSEHAT berhasil ditautkan.': 'SATUSEHAT IHS linked successfully.',
+    'IHS belum dapat ditautkan.': 'Could not link SATUSEHAT IHS.',
+    'Cari Pasien SATUSEHAT': 'Search SATUSEHAT Patient',
+    'Masukkan NIK atau nama, tanggal lahir, dan jenis kelamin.':
+        'Enter NIK or name, date of birth, and gender.',
+    NIK: 'NIK',
+    'Nama pasien': 'Patient name',
+    'Tanggal lahir': 'Date of birth',
+    'Jenis kelamin': 'Gender',
+    'Laki-laki': 'Male',
+    Perempuan: 'Female',
+    'Cari pasien': 'Search patient',
+    'Kandidat pasien SATUSEHAT': 'SATUSEHAT patient candidates',
+    'Pasien tidak ditemukan.': 'No patient found.',
+    '{count} kandidat ditemukan.': '{count} candidates found.',
+    'Persempit pencarian untuk melihat hasil yang lebih tepat.':
+        'Narrow your search for more accurate results.',
+    'Nama tidak tersedia': 'Name unavailable',
+    'IHS {ihs}': 'IHS {ihs}',
+    'NIK {nik}': 'NIK {nik}',
+    'Tautkan IHS {ihs} ke {name}': 'Link IHS {ihs} to {name}',
+    'Tautkan ke pasien lokal': 'Link to local patient',
+    'Isi form pasien baru dari IHS {ihs}':
+        'Fill new patient form from IHS {ihs}',
+    'Isi form pasien baru': 'Fill new patient form',
 } as const satisfies Catalog;

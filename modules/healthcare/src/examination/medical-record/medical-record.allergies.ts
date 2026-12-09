@@ -385,7 +385,7 @@ export class PatientAllergies {
         recordId: string,
         list: AllergyList,
         stamp: string,
-    ): Promise<void> {
+    ): Promise<string[]> {
         for (const [id, version] of list.removed)
             await this.update(id, version, {
                 deleted_at: stamp,
@@ -422,6 +422,35 @@ export class PatientAllergies {
                 created_at: stamp,
                 updated_at: stamp,
             });
+        if (!list.changed.size || !this.workspace.legalEntityId) return [];
+        const origins = await this.db.rows(
+            z.object({
+                id: z.uuid(),
+                legal_entity_id: z.uuid(),
+                operating_unit_id: z.uuid().nullable(),
+            }),
+            `select distinct v.id, v.legal_entity_id, v.operating_unit_id
+             from sim_m_pasien_alergi a
+             join sim_tr_pemeriksaan e on e.tenant_id = a.tenant_id and e.id = a.pemeriksaan_id and e.deleted_at is null
+             join sim_tr_registrasi v on v.tenant_id = e.tenant_id and v.id = e.registrasi_id and v.deleted_at is null
+             join sim_tr_pemeriksaan current_exam on current_exam.tenant_id = a.tenant_id and current_exam.id = $4
+             where a.tenant_id = $1 and a.pasien_id = $2 and a.id = any($3::uuid[])
+               and a.deleted_at is null and v.pasien_id = $2
+               and a.kategori = 'obat' and a.obat_id is not null
+               and v.legal_entity_id = $5 and v.id <> current_exam.registrasi_id and v.status <> 'batal'`,
+            [
+                this.tenantId,
+                patientId,
+                `{${[...list.changed.keys()].join(',')}}`,
+                recordId,
+                this.workspace.legalEntityId,
+            ],
+        );
+        return origins.flatMap((row) =>
+            this.workspace.allows(row.legal_entity_id, row.operating_unit_id)
+                ? [row.id]
+                : [],
+        );
     }
 
     // Versi yang dimuat layar sudah diperiksa saat membaca kiriman. Pemeriksaan lain yang menyimpan di antara baca dan

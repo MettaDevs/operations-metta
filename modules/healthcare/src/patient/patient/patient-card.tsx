@@ -17,7 +17,7 @@ import { Textarea } from '@operations-metta/ui/textarea';
 import { useConfirmation } from '@operations-metta/ui/use-confirmation';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { ClipboardList } from 'lucide-react';
+import { ClipboardList, Search } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { toast } from 'sonner';
@@ -32,6 +32,11 @@ import {
     type AddressRegionValue,
     type ApiBody,
 } from '@core/platform/shell/index.ts';
+
+import {
+    SatusehatPatientSearch,
+    type SatusehatPatientCandidate,
+} from './patient-satusehat-search.tsx';
 
 export type PatientMetadata = ApiBody<'healthcarePatientMetadata'>;
 export type PatientRow = ApiBody<'healthcarePatientList'>['data'][number];
@@ -265,6 +270,20 @@ function addressBody(address: Address) {
 
 // Kiriman simpan. Nomor yang tampil tersamar hanya dikirim bila diketik ulang, supaya nomor tersamar tidak pernah
 // tertulis balik.
+function withSatusehatCandidate(
+    form: Form,
+    candidate: SatusehatPatientCandidate | null,
+): Form {
+    if (!candidate) return form;
+    return {
+        ...form,
+        name: candidate.name ?? form.name,
+        birth_date: candidate.birth_date ?? form.birth_date,
+        gender: candidate.gender ?? form.gender,
+        nik: candidate.nik ? { value: candidate.nik, masked: null } : form.nik,
+    };
+}
+
 function patientBody(form: Form) {
     const domestic = form.nationality_country_code === INDONESIA;
     const number = (field: Masked) =>
@@ -547,6 +566,8 @@ function OccupationLookup({
  */
 export function PatientCard({
     patientId,
+    satusehatCandidate,
+    satusehatUnitId,
     metadata,
     portalContainer,
     onCreated,
@@ -557,6 +578,8 @@ export function PatientCard({
     onDirtyChange,
 }: {
     patientId: string | null;
+    satusehatCandidate?: SatusehatPatientCandidate;
+    satusehatUnitId?: string;
     metadata: PatientMetadata;
     portalContainer: RefObject<HTMLElement | null>;
     onCreated: (patient: Patient) => void;
@@ -608,6 +631,8 @@ export function PatientCard({
         <PatientCardBody
             key={patient ? `${patient.id}:${patient.version}` : 'new'}
             patient={patient}
+            satusehatCandidate={creating ? satusehatCandidate : undefined}
+            satusehatUnitId={satusehatUnitId}
             metadata={metadata}
             portalContainer={portalContainer}
             onCreated={onCreated}
@@ -625,6 +650,8 @@ export function PatientCard({
 
 function PatientCardBody({
     patient,
+    satusehatCandidate,
+    satusehatUnitId,
     metadata,
     portalContainer,
     onCreated,
@@ -635,6 +662,8 @@ function PatientCardBody({
     onDirtyChange,
 }: {
     patient: Patient | null;
+    satusehatCandidate?: SatusehatPatientCandidate;
+    satusehatUnitId?: string;
     metadata: PatientMetadata;
     portalContainer: RefObject<HTMLElement | null>;
     onCreated: (patient: Patient) => void;
@@ -649,7 +678,15 @@ function PatientCardBody({
     // Pasien tersimpan langsung terbuka untuk diubah bila pengguna berhak mengubahnya.
     const editing = patient === null || permissions.update;
     const fallback = metadata.default_payment_method;
-    const [form, setForm] = useState(() => formOf(patient, fallback));
+    const [candidate, setCandidate] = useState(satusehatCandidate ?? null);
+    const [findingSatusehat, setFindingSatusehat] = useState(false);
+    const [linkedIhs, setLinkedIhs] = useState<string | null>(null);
+    const [form, setForm] = useState(() =>
+        withSatusehatCandidate(
+            formOf(patient, fallback),
+            satusehatCandidate ?? null,
+        ),
+    );
     const [busy, setBusy] = useState(false);
     const [errors, setErrors] = useState<Errors>({});
     const [message, setMessage] = useState<string | null>(null);
@@ -657,7 +694,8 @@ function PatientCardBody({
     const domestic = form.nationality_country_code === INDONESIA;
     const dirty =
         editing &&
-        JSON.stringify(form) !== JSON.stringify(formOf(patient, fallback));
+        (Boolean(candidate) ||
+            JSON.stringify(form) !== JSON.stringify(formOf(patient, fallback)));
     useEffect(() => {
         onDirtyChange(dirty);
     }, [dirty, onDirtyChange]);
@@ -715,13 +753,22 @@ function PatientCardBody({
         try {
             if (patient === null) {
                 const { body } = await api.healthcarePatientCreate({
-                    body: patientBody(form),
+                    body: {
+                        ...patientBody(form),
+                        ...(candidate?.token
+                            ? { satusehat_candidate: candidate.token }
+                            : {}),
+                    },
                 });
                 toast.success(
                     body.party_reused
                         ? `Peran pasien ditambahkan dengan NRM ${body.data.nrm}.`
                         : `Pasien didaftarkan dengan NRM ${body.data.nrm}.`,
                 );
+                if (candidate?.token)
+                    toast.success(
+                        `IHS ${candidate.ihs} tertaut ke pasien baru.`,
+                    );
                 onCreated(body.data);
             } else {
                 await api.healthcarePatientUpdate({
@@ -1067,6 +1114,17 @@ function PatientCardBody({
                             />
                         </>
                     )}
+                    {(patient ? permissions.update : permissions.create) && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="command"
+                            disabled={busy || (patient !== null && dirty)}
+                            onClick={() => setFindingSatusehat(true)}
+                        >
+                            <Search aria-hidden="true" /> Cari Pasien SATUSEHAT
+                        </Button>
+                    )}
                     {patient && permissions.delete && (
                         <ActionButton
                             action="archive"
@@ -1085,6 +1143,38 @@ function PatientCardBody({
                     }
                 />
                 <PageDialogBody className="space-y-3 py-3">
+                    {(candidate !== null || linkedIhs !== null) && (
+                        <div
+                            role="status"
+                            className="flex flex-wrap items-center gap-2 text-sm"
+                        >
+                            {linkedIhs ? (
+                                <span>IHS SATUSEHAT tertaut: {linkedIhs}</span>
+                            ) : (
+                                candidate && (
+                                    <>
+                                        <span>
+                                            {candidate.token
+                                                ? `IHS ${candidate.ihs} akan ditautkan saat disimpan.`
+                                                : 'Biodata diisi dari hasil pencarian. IHS belum ditautkan.'}
+                                        </span>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            disabled={busy}
+                                            onClick={() => {
+                                                setCandidate(null);
+                                                setErrors({});
+                                                setMessage(null);
+                                            }}
+                                        >
+                                            Lepas pilihan SATUSEHAT
+                                        </Button>
+                                    </>
+                                )
+                            )}
+                        </div>
+                    )}
                     {patient === null && metadata.registering_unit === null && (
                         <Alert variant="destructive">
                             <AlertDescription>
@@ -1399,6 +1489,31 @@ function PatientCardBody({
                 </PageDialogBody>
             </form>
             {confirmation}
+            {findingSatusehat && (
+                <SatusehatPatientSearch
+                    unitId={satusehatUnitId}
+                    onClose={() => setFindingSatusehat(false)}
+                    localPatient={
+                        patient
+                            ? { id: patient.id, name: patient.name }
+                            : undefined
+                    }
+                    onLinked={patient ? setLinkedIhs : undefined}
+                    onNew={
+                        !patient
+                            ? (selected) => {
+                                  setForm((current) =>
+                                      withSatusehatCandidate(current, selected),
+                                  );
+                                  setCandidate(selected);
+                                  setErrors({});
+                                  setMessage(null);
+                                  setFindingSatusehat(false);
+                              }
+                            : undefined
+                    }
+                />
+            )}
         </div>
     );
 }

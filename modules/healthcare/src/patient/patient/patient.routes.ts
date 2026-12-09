@@ -7,16 +7,30 @@ import {
     recordInput,
     typedBody,
     typedQuery,
+    validation,
     type Context,
 } from '@core/platform/http/index.ts';
+import {
+    patientCandidateTokenSchema,
+    type patientSearchInputSchema,
+} from '@core/foundation/satusehat/index.ts';
 import { moduleId, moduleWorkspace } from '../../module.ts';
 import type {
     patientInputSchema,
     patientListQuerySchema,
 } from './patient.schema.ts';
 import { Patients } from './patient.service.ts';
+import {
+    findPatientsInSatusehat,
+    patientCandidateLink,
+} from './patient.satusehat.ts';
 
 type Input = z.input<typeof patientInputSchema>;
+const candidateInput = z.object({
+    satusehat_candidate: patientCandidateTokenSchema,
+});
+const createCandidateInput = candidateInput.partial();
+type CreateInput = Input & z.input<typeof createCandidateInput>;
 
 async function openPatients(context: Context, body?: unknown) {
     const workspace = await moduleWorkspace(context, body);
@@ -120,16 +134,72 @@ export function patientRoutes() {
                     ),
                 });
             }),
-        healthcarePatientCreate: route('POST')
-            .input(typedBody<Input>())
+        healthcarePatientSatusehatSearch: route('POST', '/satusehat/search')
+            .input(typedBody<z.input<typeof patientSearchInputSchema>>())
+            .handler(async ({ context, input }) => {
+                const workspace = await moduleWorkspace(context, input.body);
+                return ok(
+                    await findPatientsInSatusehat(
+                        context,
+                        workspace,
+                        input.body,
+                    ),
+                );
+            }),
+        healthcarePatientSatusehatLink: route('POST', '/{id}/satusehat')
+            .input(
+                z
+                    .object({ params: z.object({ id: z.string() }) })
+                    .extend(typedBody<z.input<typeof candidateInput>>().shape),
+            )
             .handler(async ({ context, input }) => {
                 const { workspace, service } = await openPatients(
                     context,
                     input.body,
                 );
+                workspace.guard('patient', 'update');
+                const checked = candidateInput.safeParse(input.body);
+                if (!checked.success)
+                    validation({
+                        satusehat_candidate:
+                            'Cari dan pilih pasien SATUSEHAT kembali.',
+                    });
+                return ok(
+                    await service.linkSatusehat(
+                        resolvePatientId(
+                            context,
+                            workspace.tenantId,
+                            input.params.id,
+                        ),
+                        patientCandidateLink(
+                            context,
+                            workspace,
+                            checked.data.satusehat_candidate,
+                        ),
+                    ),
+                );
+            }),
+        healthcarePatientCreate: route('POST')
+            .input(typedBody<CreateInput>())
+            .handler(async ({ context, input }) => {
+                const { workspace, service } = await openPatients(
+                    context,
+                    input.body,
+                );
+                workspace.guard('patient', 'create');
+                const checked = createCandidateInput.safeParse(input.body);
+                if (!checked.success)
+                    validation({
+                        satusehat_candidate:
+                            'Cari dan pilih pasien SATUSEHAT kembali.',
+                    });
+                const token = checked.data.satusehat_candidate;
                 const created = await service.create(
                     context.request,
                     input.body,
+                    token
+                        ? patientCandidateLink(context, workspace, token)
+                        : undefined,
                 );
                 return {
                     ...created,

@@ -167,6 +167,7 @@ export async function buildServer(outdir: string): Promise<void> {
         entrypoints: [
             join(root, 'src', 'main.ts'),
             join(root, 'src', 'worker.ts'),
+            join(root, 'src', 'satusehat-worker.ts'),
             join(root, 'src', 'migrate.ts'),
         ],
         outdir,

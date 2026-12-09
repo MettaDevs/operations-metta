@@ -5,6 +5,7 @@ import {
     coreAreas,
     entitledCoreApps,
     purchasingArea,
+    satusehatArea,
     sharedMasterPaths,
     sysAdminArea,
     visibleNavigation,
@@ -230,6 +231,30 @@ test('every menu entry opens a page that exists, under the area prefix or as a s
                         sharedMasterPaths.has(path),
                 ).toBe(true);
             }
+});
+
+test('SATUSEHAT has its own launcher entry and requires SATUSEHAT read access', () => {
+    expect(
+        visibleNavigation([satusehatArea], new Set(['core.organization.read'])),
+    ).toEqual([]);
+    const [area] = visibleNavigation(
+        [satusehatArea],
+        new Set(['core.satusehat.read']),
+    );
+    expect(area?.href).toBe('/satusehat/dashboard');
+    expect(
+        area?.groups.flatMap((group) => group.items.map((item) => item.href)),
+    ).toEqual(['/satusehat/dashboard', '/satusehat/encounters']);
+});
+
+test('SATUSEHAT settings are shown only to managers', () => {
+    const [area] = visibleNavigation(
+        [satusehatArea],
+        new Set(['core.satusehat.read', 'core.satusehat.update']),
+    );
+    expect(
+        area?.groups.flatMap((group) => group.items.map((item) => item.href)),
+    ).toContain('/satusehat/settings');
 });
 
 test('every entitled Core app page lives in its foundation capability or is a shared master', () => {

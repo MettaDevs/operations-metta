@@ -345,7 +345,7 @@ Kolom waktu di tujuan dan kunjungan ditambahkan `0038_visit_times.sql`; CHECK di
 
 **Daftar.** Penghitung `counts` (`waiting` terdaftar, `in_examination` diperiksa, `done` selesai, `cancelled` batal, dan `total`) mengikuti saringan tanggal, section, nakes, dan tipe pasien, tetapi tidak saringan status dan pencarian, supaya angka setiap status tetap terlihat saat satu status dipilih.
 
-**Event.** `healthcare.visit.registered.v1` belum diterbitkan: repo ini belum punya penerbit event maupun kontrak event. Tabel `outbox_events` dari baseline CoreERP ada, tetapi tidak ada kode yang menulis atau mengirimnya.
+**Event.** `healthcare.visit.registered.v1` dan `healthcare.visit.changed.v1` mencatat fakta untuk antrean Encounter SATUSEHAT dalam transaksi yang sama. Pengiriman ke Sandbox dilakukan worker setelah transaksi tersimpan. Lihat [operasional pengirim SATUSEHAT](../../docs/dev/satusehat/operasional/pengiriman-fhir.md#menjalankan-pengirim-sandbox).
 
 ## Antrean poli
 

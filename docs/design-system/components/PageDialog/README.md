@@ -5,10 +5,10 @@ Kartu record yang dibuka sebagai halaman bertumpuk di atas daftar yang tetap ter
 ## Anatomi
 
 1. **Bar atas** (tinggi minimum `page-dialog-header`), grid empat kolom:
-   - **Kembali**: tombol bulat `arrow-left` berlatar `accent` 60%, keterangan "Kembali (Esc)".
-   - **Nama fitur**: gaya `card-feature` (12px `muted-foreground`). Bila fiturnya punya bantuan, nama itu sendiri menjadi pemicunya.
-   - **Aksi record** (ikon `primary`): Ubah (`pencil`, tampil tertekan bergaris `primary` saat sedang mengubah), Bagikan (`share`, menyalin tautan record), Baru (`plus`), Delete (`trash-2`).
-   - **Aksi jendela** (kanan): jumlah halaman terbuka (Badge outline, hanya bila lebih dari satu lapis), aksi tambahan, bantuan halaman, Buka di tab baru (`external-link`), data sebelumnya/berikutnya, Perbesar (`maximize-2`/`minimize-2`), Tutup (`x`).
+    - **Kembali**: tombol bulat `arrow-left` berlatar `accent` 60%, keterangan "Kembali (Esc)".
+    - **Nama fitur**: gaya `card-feature` (12px `muted-foreground`). Bila fiturnya punya bantuan, nama itu sendiri menjadi pemicunya.
+    - **Aksi record** (ikon `primary`): Ubah (`pencil`, tampil tertekan bergaris `primary` saat sedang mengubah), Bagikan (`share`, menyalin tautan record), Baru (`plus`), Delete (`trash-2`).
+    - **Aksi jendela** (kanan): jumlah halaman terbuka (Badge outline, hanya bila lebih dari satu lapis), aksi tambahan, bantuan halaman, Buka di tab baru (`external-link`), data sebelumnya/berikutnya, Perbesar (`maximize-2`/`minimize-2`), Tutup (`x`).
 2. **Identitas record**: kode/nomor dan nama dalam `record-title`, inset `space-10`. Nama fitur dan identitas record adalah dua hal berbeda dan tidak digabung.
 3. **Navigasi utama**: bagian kartu; bawaannya **Beranda** (aktif bergaris bawah `primary`) yang kembali ke awal isi. Bantuan halaman duduk di ujung kanan baris ini.
 4. **Navigasi sekunder**: aksi milik bagian kartu.
@@ -28,10 +28,10 @@ Kartu record yang dibuka sebagai halaman bertumpuk di atas daftar yang tetap ter
 
 Setiap pengguna memilih salah satu dari dua tampilan di Setelan (menu profil). Pilihannya disimpan per akun dan sampai ke peramban sebagai atribut `data-dialog-layout` pada `<html>`. Komponen tidak menerima prop untuk ini; yang membedakan hanya CSS.
 
-| | Compact (bawaan) | Full |
-| --- | --- | --- |
-| Jarak atas dan bawah | 40px dari area konten. Pada viewport dengan lebar di bawah 1280px atau tinggi di bawah 768px, kartu memenuhi tinggi area tanpa jarak | Tidak ada; kartu setinggi area konten |
-| Tombol data sebelumnya/berikutnya | Di luar sisi kiri dan kanan kartu, dengan celah 4px dari kartu | Di tepi kiri dan kanan kartu, menumpang 14px di luar tepinya |
+|                                   | Compact (bawaan)                                                                                                                     | Full                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| Jarak atas dan bawah              | 40px dari area konten. Pada viewport dengan lebar di bawah 1280px atau tinggi di bawah 768px, kartu memenuhi tinggi area tanpa jarak | Tidak ada; kartu setinggi area konten                        |
+| Tombol data sebelumnya/berikutnya | Di luar sisi kiri dan kanan kartu, dengan celah 4px dari kartu                                                                       | Di tepi kiri dan kanan kartu, menumpang 14px di luar tepinya |
 
 Full adalah tampilan sebelum jarak vertikal dan tombol di luar kartu ditambahkan.
 

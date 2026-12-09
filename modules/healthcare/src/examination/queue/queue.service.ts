@@ -40,7 +40,10 @@ import {
     refusedMessage,
     type QueueAction,
 } from './queue.statuses.ts';
-import { publishVisitCompleted } from '../../registration/visit/visit.events.ts';
+import {
+    publishVisitChanged,
+    publishVisitCompleted,
+} from '../../registration/visit/visit.events.ts';
 
 export const nobodyWaitingMessage =
     'Belum ada pasien yang menunggu di poli ini.';
@@ -909,6 +912,12 @@ export class ExaminationQueue {
                 ],
             );
             await this.log(current.id, roomId, action, stamp);
+            if (action === 'mulai_periksa' || action === 'selesai_periksa')
+                await publishVisitChanged(
+                    this.db,
+                    this.workspace.tenantId,
+                    current.visit_id,
+                );
             if (action === 'selesai_periksa') {
                 const open = await this.db.one(
                     z.object({ id: z.string() }),

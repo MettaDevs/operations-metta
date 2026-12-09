@@ -4,11 +4,17 @@ import { Elysia } from 'elysia';
 import type { z } from 'zod';
 import { assetManagementRoutes } from '../modules/asset-management/src/index.ts';
 import {
+    authorizeSatusehatIdentity,
+    authorizeSatusehatLocation,
     cpptEntryReport,
     cpptHistoryReport,
     healthcareMcpTools,
     healthcareRoutes,
+    mapSatusehatDischarge,
+    readSatusehatIdentity,
+    readSatusehatVisit,
     registerHealthcareEventHandlers,
+    satusehatHealthcareWorkspace,
 } from '../modules/healthcare/src/index.ts';
 import { healthcareEnCatalog } from '../modules/healthcare/src/locale/en.ts';
 import {
@@ -85,6 +91,10 @@ import {
     receiptReport,
     vendorPaymentReport,
 } from './foundation/purchasing/index.ts';
+import {
+    registerSatusehatEvents,
+    satusehatRoutes,
+} from './foundation/satusehat/index.ts';
 import { addressBookRoutes } from './platform/address-book/index.ts';
 import { dataSharingRoutes } from './platform/data-sharing/index.ts';
 import {
@@ -118,6 +128,7 @@ registerOrganizationDefaults();
 registerPharmacyEventHandlers();
 registerHealthcareEventHandlers();
 registerBillingEventHandlers();
+registerSatusehatEvents();
 
 // Satu klien Valkey per proses Bun; ia tidak menyimpan apa pun milik request.
 function valkeySessions(config: Config): ValkeySessions | null {
@@ -224,6 +235,14 @@ export const router = {
     ...purchasingRoutes(),
     ...pricingRoutes(),
     ...billingRoutes(),
+    ...satusehatRoutes({
+        readVisit: readSatusehatVisit,
+        readIdentity: readSatusehatIdentity,
+        authorizeIdentity: authorizeSatusehatIdentity,
+        authorizeLocation: authorizeSatusehatLocation,
+        mapDischarge: mapSatusehatDischarge,
+        healthcareWorkspace: satusehatHealthcareWorkspace,
+    }),
     ...currencyRoutes(),
     ...bankAccountRoutes(),
     ...exchangeRateRoutes(),
@@ -696,6 +715,7 @@ export function createApplication(config: Config) {
                             urlToken: createUrlTokenCodec(config.key),
                             realtime: realtimeFor(environment),
                             request,
+                            appKey: config.key,
                             errorHeaders: {},
                         };
                         const ssoResponse =

@@ -41,6 +41,7 @@ import {
     type labVisitOrderRowSchema,
     labSpecimenRowSchema,
 } from './lab-order.schema.ts';
+import { publishLabChanged } from './lab-order.satusehat.ts';
 import {
     canTransitionLabOrder,
     isLabOrderEditableClinically,
@@ -102,6 +103,18 @@ export class LabOrders {
         private readonly db: Database,
         private readonly workspace: Workspace,
     ) {}
+
+    private async publishChange(visitId: string, operatingUnitId: string) {
+        const { tenantId, legalEntityId } = this.workspace;
+        if (legalEntityId)
+            await publishLabChanged(
+                this.db,
+                tenantId,
+                legalEntityId,
+                operatingUnitId,
+                visitId,
+            );
+    }
 
     private guardReadOrOrder() {
         const has = (perm: string) => this.workspace.permissions.has(perm);
@@ -1411,6 +1424,10 @@ export class LabOrders {
                     );
                 }
             }
+            await this.publishChange(
+                current.visit_id,
+                current.operating_unit_id,
+            );
             return count;
         });
 
@@ -1599,6 +1616,10 @@ export class LabOrders {
                     current.id,
                 );
             }
+            await this.publishChange(
+                current.visit_id,
+                current.operating_unit_id,
+            );
             return count;
         });
         if (!updated) coded(409, 'stale_version', staleMessage);
@@ -1645,6 +1666,10 @@ export class LabOrders {
                     current.id,
                 );
             }
+            await this.publishChange(
+                current.visit_id,
+                current.operating_unit_id,
+            );
             return count;
         });
         if (!updated) coded(409, 'stale_version', staleMessage);
@@ -1732,6 +1757,10 @@ export class LabOrders {
                 created_at: stamp,
                 updated_at: stamp,
             });
+            await this.publishChange(
+                current.visit_id,
+                current.operating_unit_id,
+            );
         });
 
         return {
@@ -1758,8 +1787,9 @@ export class LabOrders {
         const { qty, fastingHours } = parseSpecimenMetrics(data);
 
         const stamp = nowSql();
-        const updated = await this.db.execute(
-            `update sim_tr_lab_sampel
+        const updated = await this.db.transaction(async () => {
+            const count = await this.db.execute(
+                `update sim_tr_lab_sampel
              set status = $1,
                  nomor_spesimen_nasional = $2,
                  jumlah = $3,
@@ -1782,34 +1812,43 @@ export class LabOrders {
                  catatan = $20,
                  updated_at = $21
              where tenant_id = $22 and lab_order_id = $23 and id = $24 and version = $25 and deleted_at is null`,
-            [
-                data.status ?? target.status,
-                data.national_specimen_number?.trim() || null,
-                qty ?? null,
-                data.quantity_unit?.trim() || null,
-                data.ucum_code?.trim() || data.quantity_unit?.trim() || null,
-                data.collected_at || null,
-                data.collector_practitioner_id ?? null,
-                data.collection_method?.trim() || null,
-                data.collection_method_snomed?.trim() || null,
-                data.body_site?.trim() || null,
-                data.body_site_snomed?.trim() || null,
-                data.fasting_status ?? null,
-                fastingHours ?? null,
-                data.transported_at || null,
-                data.received_at || null,
-                data.receiver_practitioner_id ?? null,
-                data.specimen_condition?.trim() || null,
-                data.expires_at || null,
-                data.responsible_practitioner_id ?? null,
-                data.note?.trim() || null,
-                stamp,
-                this.workspace.tenantId,
-                current.id,
-                target.id,
-                expectedVersion(request, body),
-            ],
-        );
+                [
+                    data.status ?? target.status,
+                    data.national_specimen_number?.trim() || null,
+                    qty ?? null,
+                    data.quantity_unit?.trim() || null,
+                    data.ucum_code?.trim() ||
+                        data.quantity_unit?.trim() ||
+                        null,
+                    data.collected_at || null,
+                    data.collector_practitioner_id ?? null,
+                    data.collection_method?.trim() || null,
+                    data.collection_method_snomed?.trim() || null,
+                    data.body_site?.trim() || null,
+                    data.body_site_snomed?.trim() || null,
+                    data.fasting_status ?? null,
+                    fastingHours ?? null,
+                    data.transported_at || null,
+                    data.received_at || null,
+                    data.receiver_practitioner_id ?? null,
+                    data.specimen_condition?.trim() || null,
+                    data.expires_at || null,
+                    data.responsible_practitioner_id ?? null,
+                    data.note?.trim() || null,
+                    stamp,
+                    this.workspace.tenantId,
+                    current.id,
+                    target.id,
+                    expectedVersion(request, body),
+                ],
+            );
+            if (count)
+                await this.publishChange(
+                    current.visit_id,
+                    current.operating_unit_id,
+                );
+            return count;
+        });
         if (!updated) coded(409, 'stale_version', staleMessage);
         return this.show(orderId);
     }
@@ -1842,6 +1881,10 @@ export class LabOrders {
                     `update sim_tr_lab_hasil set lab_sampel_id = null, updated_at = $1
                      where tenant_id = $2 and lab_order_id = $3 and lab_sampel_id = $4 and deleted_at is null`,
                     [stamp, this.workspace.tenantId, current.id, target.id],
+                );
+                await this.publishChange(
+                    current.visit_id,
+                    current.operating_unit_id,
                 );
             }
             return count;
