@@ -299,7 +299,23 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pharmacy delivery', () => {
             expect(writes[0]).toMatchObject({
                 subject: { reference: 'Patient/patient-test' },
                 encounter: { reference: 'Encounter/encounter-test' },
-                contained: [{ code: { coding: [{ code: kfa }] } }],
+                contained: [
+                    {
+                        code: { coding: [{ code: kfa }] },
+                        extension: [
+                            {
+                                valueCodeableConcept: {
+                                    coding: [
+                                        {
+                                            system: 'http://terminology.kemkes.go.id/CodeSystem/medication-type',
+                                            code: 'NC',
+                                        },
+                                    ],
+                                },
+                            },
+                        ],
+                    },
+                ],
                 dosageInstruction: [
                     {
                         doseAndRate: [
