@@ -340,22 +340,19 @@ export class OtcSales {
     // alamat Core, jadi layar perlu tahu apakah pengguna boleh membacanya.
     async options(cashier: Workspace) {
         this.workspace.guard('otc-sale', 'read');
+        const [locations, payment] = await Promise.all([
+            saleLocations(this.db, this.scope, undefined, this.workspace),
+            paymentOptions(this.db, cashier),
+        ]);
         return {
             data: {
-                locations: (
-                    await saleLocations(
-                        this.db,
-                        this.scope,
-                        undefined,
-                        this.workspace,
-                    )
-                ).map((location) => ({
+                locations: locations.map((location) => ({
                     id: location.id,
                     code: location.code,
                     name: location.name,
                     price_group: location.price_group,
                 })),
-                ...(await paymentOptions(this.db, cashier)),
+                ...payment,
                 can_search_buyers: cashier.permissions.has(
                     'core.organization.read',
                 ),
@@ -394,11 +391,13 @@ export class OtcSales {
         });
         const rows = batch.data.map((row) => itemRowSchema.parse(row));
         const ids = rows.map((row) => row.id);
-        const units = await itemUnits(this.db, scope, ids);
         const locationId = lookupId(parameters.get('location_id') ?? '');
-        const [location] = locationId
-            ? await saleLocations(this.db, scope, locationId)
-            : [];
+        const [units, [location]] = await Promise.all([
+            itemUnits(this.db, scope, ids),
+            locationId
+                ? saleLocations(this.db, scope, locationId)
+                : Promise.resolve([]),
+        ]);
         const stock = new Map<string, bigint>();
         if (location)
             for (const entry of await openStock(
