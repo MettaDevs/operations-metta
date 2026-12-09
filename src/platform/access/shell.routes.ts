@@ -5,6 +5,7 @@ import {
     coreAreas,
     entitledCoreApps,
     navigationGroupSchema,
+    satusehatArea,
     visibleNavigation,
 } from './navigation.ts';
 import { Workspace } from './workspace.ts';
@@ -105,7 +106,11 @@ export function shellRoutes() {
                 const t = coreTranslator(locale.language);
                 const navigation = visibleNavigation(
                     [
-                        ...coreAreas,
+                        ...coreAreas.filter(
+                            (area) =>
+                                area !== satusehatArea ||
+                                usable.has('healthcare'),
+                        ),
                         ...entitledCoreApps
                             .map((app) => app.area)
                             .filter((area) => usable.has(area.id)),

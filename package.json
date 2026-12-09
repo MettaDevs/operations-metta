@@ -15,6 +15,7 @@
         "build": "bun scripts/generate-client.ts && bun scripts/build.ts",
         "dev": "bun scripts/dev.ts",
         "start": "bun src/main.ts",
+        "satusehat:worker": "bun src/satusehat-worker.ts",
         "check:generated": "bun scripts/generate-client.ts --check",
         "format": "prettier --write src modules packages scripts test .github package.json tsconfig.json .oxlintrc.json",
         "format:check": "prettier --check src modules packages scripts test .github package.json tsconfig.json .oxlintrc.json",

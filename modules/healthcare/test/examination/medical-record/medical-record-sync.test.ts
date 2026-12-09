@@ -178,7 +178,11 @@ describe.skipIf(!process.env.DB_HOST)(
             ): Promise<T> => {
                 const conn = await pool.reserve();
                 try {
-                    const reqDb = new Database(conn, 'test-mr-sync', '');
+                    const reqDb = new Database(
+                        conn,
+                        'test-mr-sync',
+                        Bun.randomUUIDv7(),
+                    );
                     return await fn(
                         reqDb,
                         new MedicalRecords(reqDb, workspace, reqDb),

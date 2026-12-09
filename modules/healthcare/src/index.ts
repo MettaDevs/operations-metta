@@ -3,6 +3,14 @@ import {
     onPaymentHolds,
 } from '@core/foundation/billing/index.ts';
 import { onEvent } from '@core/platform/events/index.ts';
+export {
+    authorizeSatusehatIdentity,
+    authorizeSatusehatLocation,
+    mapSatusehatDischarge,
+    readSatusehatIdentity,
+    readSatusehatVisit,
+    satusehatHealthcareWorkspace,
+} from './registration/visit/visit.satusehat.ts';
 import { clusterRoutes } from './clinical/cluster/cluster.routes.ts';
 import { diagnosisReferenceRoutes } from './clinical/diagnosis-reference/diagnosis-reference.routes.ts';
 import { drugRoutes } from './clinical/drug/drug.routes.ts';

@@ -661,7 +661,11 @@ export class Patients {
         return data;
     }
 
-    async create(request: Request, body: unknown) {
+    async create(
+        request: Request,
+        body: unknown,
+        linkSatusehat?: (id: string) => Promise<{ ihs: string }>,
+    ) {
         this.workspace.guard('patient', 'create');
         const input = this.parse(body);
         const unitId = this.workspace.orgUnitId;
@@ -799,6 +803,7 @@ export class Patients {
                 legalEntityId,
                 owningAppId: moduleId,
             });
+            if (linkSatusehat) await linkSatusehat(id);
         });
         return {
             status: 201,
@@ -1033,6 +1038,23 @@ export class Patients {
                 created_at: stamp,
                 updated_at: stamp,
             });
+    }
+
+    async linkSatusehat(
+        id: string,
+        attach: (id: string) => Promise<{ ihs: string }>,
+    ) {
+        this.workspace.guard('patient', 'update');
+        const found = await this.require(id);
+        return this.db.transaction(async () => {
+            const locked = await this.db.one(
+                z.object({ id: z.uuid() }),
+                'select id from sim_m_pasien where tenant_id = $1 and id = $2 and deleted_at is null for update',
+                [this.workspace.tenantId, found.id],
+            );
+            if (!locked) abort(404, 'Pasien tidak ditemukan.');
+            return { data: await attach(locked.id) };
+        });
     }
 
     async update(request: Request, id: string, body: unknown) {

@@ -430,7 +430,10 @@ export const coreEnCatalog = {
     Jenis: 'Type',
     'Cari jenis': 'Search types',
     'Jenis tidak ditemukan.': 'Type not found.',
-    Keterangan: 'Label',
+    Keterangan: {
+        default: 'Label',
+        note: 'Notes',
+    },
     'Contoh: Pribadi': 'Example: Personal',
     'Kontak menempel pada satu alamat. Tanpa pilihan, kontak dicatat pada alamat utama.':
         'Contacts attach to an address. If left empty, it attaches to the primary address.',
@@ -591,4 +594,132 @@ export const coreEnCatalog = {
         'Enter a unit code for Business unit or Department.',
     'Kode unit hanya boleh huruf besar, angka, dan tanda hubung, tanpa spasi.':
         'Unit code may only contain uppercase letters, digits, and hyphens without spaces.',
+
+    // SATUSEHAT navigation & screens
+    SATUSEHAT: 'SATUSEHAT',
+    Pengiriman: 'Transmissions',
+    'Dashboard SATUSEHAT': 'SATUSEHAT Dashboard',
+    'Pengiriman Encounter': 'Encounter Transmissions',
+    'Pengaturan koneksi': 'Connection settings',
+    'Pengaturan koneksi disimpan.': 'Connection settings saved.',
+    'Pengaturan koneksi gagal disimpan.':
+        'Connection settings could not be saved.',
+    'Koneksi Sandbox berhasil untuk {name}.':
+        'Sandbox connection succeeded for {name}.',
+    'Koneksi Sandbox berhasil.': 'Sandbox connection succeeded.',
+    'Koneksi Sandbox gagal diperiksa.': 'Sandbox connection test failed.',
+    'Menguji koneksi…': 'Testing connection…',
+    'Tes koneksi': 'Test connection',
+    'SATUSEHAT Sandbox': 'SATUSEHAT Sandbox',
+    'Organization ID': 'Organization ID',
+    'Client ID': 'Client ID',
+    'Isi hanya jika ingin memperbarui Client Secret.':
+        'Fill in only when updating the Client Secret.',
+    'Client Secret': 'Client Secret',
+    'Aktifkan pengiriman ke Sandbox': 'Enable transmission to Sandbox',
+    Fasyankes: 'Healthcare facility',
+    'Koneksi legal entity': 'Legal entity connection',
+    'Cari fasyankes…': 'Search healthcare facility…',
+    'Fasyankes tidak ditemukan.': 'Healthcare facility not found.',
+    'Dalam antrean': 'Queued',
+    'Sedang dikirim': 'Sending',
+    'Menunggu percobaan ulang': 'Waiting for retry',
+    'Perlu diperiksa': 'Needs attention',
+    'Perlu rekonsiliasi': 'Needs reconciliation',
+    Terkirim: 'Sent',
+    Dibatalkan: 'Cancelled',
+    'Kunjungan dibatalkan sebelum dikirim': 'Visit cancelled before sending',
+    'Data pasien belum ditemukan': 'Patient record not found',
+    'Periksa identitas pasien': 'Verify patient identity details',
+    'IHS pasien belum ditemukan': 'Patient IHS number not found',
+    'IHS pasien perlu diverifikasi': 'Patient IHS number requires verification',
+    'Data nakes belum ditemukan': 'Practitioner record not found',
+    'Periksa identitas nakes': 'Verify practitioner identity details',
+    'IHS nakes belum ditemukan': 'Practitioner IHS number not found',
+    'IHS nakes perlu diverifikasi':
+        'Practitioner IHS number requires verification',
+    'Lokasi belum dipetakan ke SATUSEHAT':
+        'Location has not been mapped to SATUSEHAT',
+    'Kode cara pulang belum dipetakan':
+        'Discharge disposition code has not been mapped',
+    'Pemetaan SNOMED CT diagnosis belum tersedia':
+        'Diagnosis SNOMED CT mapping is missing',
+    'Pemetaan SNOMED CT keluhan belum tersedia':
+        'Complaint SNOMED CT mapping is missing',
+    'Pemetaan SNOMED CT kesadaran belum tersedia':
+        'Consciousness SNOMED CT mapping is missing',
+    'Koneksi fasyankes belum tersedia': 'Facility connection is not configured',
+    'Pemeriksa tanda vital belum terhubung ke data nakes':
+        'Vital signs performer is not linked to a practitioner record',
+    'Periksa hasil kirim data klinis di SATUSEHAT':
+        'Review clinical resource transmission status in SATUSEHAT',
+    'Pengiriman Sandbox belum aktif': 'Sandbox transmission is not enabled',
+    'Periksa ID Encounter di SATUSEHAT': 'Verify Encounter ID in SATUSEHAT',
+    'SATUSEHAT sedang tidak dapat dihubungi':
+        'SATUSEHAT is currently unreachable',
+    'SATUSEHAT menolak data pada percobaan terakhir':
+        'SATUSEHAT rejected the payload on the last attempt',
+    'Bagian data yang diwajibkan SATUSEHAT belum terisi':
+        'Required SATUSEHAT fields are missing',
+    'Nilai atau kode data tidak diterima SATUSEHAT':
+        'Field value or terminology code was rejected by SATUSEHAT',
+    'Data rujukan tidak ditemukan di SATUSEHAT':
+        'Referenced resource was not found in SATUSEHAT',
+    'Koneksi fasyankes ditolak oleh SATUSEHAT':
+        'Facility credentials were rejected by SATUSEHAT',
+    'SATUSEHAT membatasi jumlah permintaan':
+        'SATUSEHAT rate-limited the request',
+    'Data bertentangan dengan catatan SATUSEHAT':
+        'Payload conflicts with existing SATUSEHAT record',
+    'Tekanan darah sistolik': 'Systolic blood pressure',
+    'Tekanan darah diastolik': 'Diastolic blood pressure',
+    'Tinggi badan': 'Height',
+    'Berat badan': 'Weight',
+    'Lingkar perut': 'Waist circumference',
+    'Denyut nadi': 'Pulse rate',
+    'Frekuensi napas': 'Respiratory rate',
+    'Saturasi oksigen': 'Oxygen saturation',
+    'Suhu tubuh': 'Body temperature',
+    'Tingkat kesadaran': 'Consciousness level',
+    'Tanda vital': 'Vital signs',
+    'Condition / Diagnosis': 'Condition / Diagnosis',
+    'Condition / Keluhan utama': 'Condition / Chief complaint',
+    'Condition / Keluhan tambahan': 'Condition / Additional complaint',
+    'Composition / Resume medis': 'Composition / Medical summary',
+    'Memuat rincian pengiriman…': 'Loading transmission details…',
+    'Rincian pengiriman gagal dimuat.':
+        'Transmission details could not be loaded.',
+    'Periksa rincian pengiriman': 'Review transmission details',
+    NoReg: 'Reg. No.',
+    'Status pengiriman': 'Transmission status',
+    'Keterangan terakhir': 'Latest note',
+    'Data bermasalah': 'Affected resource',
+    'Bagian data': 'Data path',
+    'Respons SATUSEHAT': 'SATUSEHAT response',
+    'HTTP {status}': 'HTTP {status}',
+    'Aturan SATUSEHAT': 'SATUSEHAT rule',
+    'Rincian data pengiriman': 'Transmitted resources breakdown',
+    'Ditolak pada percobaan terakhir': 'Rejected on last attempt',
+    'Hasil belum dikonfirmasi': 'Unconfirmed result',
+    Diterima: 'Accepted',
+    'Belum diterima': 'Not yet accepted',
+    'Pengiriman masuk antrean lagi.': 'Transmission re-queued.',
+    'Pengiriman belum dapat dijadwalkan ulang.':
+        'Transmission could not be re-queued.',
+    'Cari nomor registrasi': 'Search registration number',
+    'Cari NoReg…': 'Search Reg. No.…',
+    'Muat ulang': 'Reload',
+    '{shown} dari {total} pengiriman · Sandbox':
+        '{shown} of {total} transmissions · Sandbox',
+    'Lihat rincian': 'View details',
+    'Tidak ada pengiriman yang cocok dengan NoReg ini.':
+        'No transmissions match this registration number.',
+    'Belum ada pengiriman Encounter.': 'No Encounter transmissions yet.',
+    Status: 'Status',
+    'Pembaruan terakhir': 'Last updated',
+    Percobaan: 'Attempts',
+    'Periksa pengiriman ini': 'Review this transmission',
+    'aturan {rule}': 'rule {rule}',
+    'ID Encounter': 'Encounter ID',
+    'Rincian pengiriman SATUSEHAT': 'SATUSEHAT transmission details',
 } as const satisfies Catalog;

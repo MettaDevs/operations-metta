@@ -28,6 +28,7 @@ export type Context = {
     urlToken: UrlTokenCodec;
     realtime: RealtimeHub;
     request: Request;
+    appKey?: Uint8Array;
     errorHeaders: Record<string, string>;
 };
 export const bodyInput = z.object({ body: z.unknown() });
