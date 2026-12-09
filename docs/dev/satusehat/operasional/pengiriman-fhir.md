@@ -22,13 +22,23 @@ Pada Pengaturan koneksi, pilih unit kerja yang mewakili fasyankes. Untuk pemangg
 | `PUT /locations` | `section_id`, `room_id` (boleh `null`), `location_id`. Petakan poli untuk registrasi dan pasangan poli–ruang untuk pemeriksaan. Location harus aktif dan dikelola Organization pada koneksi. |
 | `PUT /discharge-statuses/{id}` | `{ "code": "home" }` atau kode lain yang didukung. `null` mengosongkan pemetaan. ID berasal dari master status pulang Healthcare dan izin ubah daftar klinis diperlukan. |
 | `POST /patients/{id}/ihs`, `POST /practitioners/{id}/ihs` | `{}` untuk cek otomatis, atau `{ "ihs": "..." }` untuk verifikasi ID. `confirm_fixture: true` tersedia bagi admin untuk memasangkan record sintetis ke dummy resmi di Sandbox. Status `verified`, `not_found`, `invalid_identity`, atau `needs_verification`; gangguan jaringan menjadi HTTP 503. |
-| `GET /encounters`, `GET /encounters/{id}` | Daftar job paling baru atau detail berdasarkan ID kunjungan lokal. Status mencakup `queued`, `processing`, `retry`, `blocked`, `uncertain`, dan `sent`. |
+| `GET /encounters`, `GET /encounters/{id}` | Daftar job atau detail berdasarkan ID kunjungan lokal. Daftar menerima `q` untuk NoReg, `status` untuk status tertentu atau `pending`, serta `cursor` dan `per_page` untuk batch lanjutan. |
+| `GET /encounter-summary` | Jumlah pengiriman per status dalam cakupan unit Healthcare pengguna. |
 | `POST /encounters/{id}/retry` | `{}`. Menjadwalkan kembali job yang tertahan. Jika hasil POST sebelumnya belum pasti, worker melakukan pencarian Encounter sebelum pembaruan. |
 | `POST /encounters/{id}/reconcile` | `{ "remote_id": "..." }`. Untuk hasil POST yang belum pasti. Cocokkan ID dengan Organization, NoReg dan Patient yang sama, lalu jadwalkan pembaruan. |
 | `PUT /encounters/{id}/condition` | `diagnosis_id` lokal dan `condition_id` Sandbox yang sudah ada. Periksa Encounter, Patient dan kode ICD-10 sebelum menjadwalkan finalisasi kembali. |
 | `PUT /outpatient-codes` | `facility_id`, `source_kind` (`diagnosis`, `complaint`, atau `consciousness`), `source_value`, `snomed_code`, dan `snomed_display`. Gunakan ICD-10 untuk jenis diagnosis atau teks klinis sumber untuk keluhan dan kesadaran. |
 
 Worker memakai satu identifier NoReg dan satu ID Encounter. Setelah kunjungan selesai, worker mengirim Condition diagnosis dan keluhan serta Observation tanda vital yang tercatat. Pemetaan SNOMED CT atau identitas pengukur yang belum tersedia menahan job. Worker memakai ID balikan tersebut untuk finalisasi Encounter dan referensi Composition. Detail job memuat daftar resource dan ID yang sudah diterima. Kode cara pulang berasal dari master `sim_m_status_pulang.kode_satusehat`. Lihat [matriks rawat jalan](../payload/matriks-rawat-jalan.md#encounter) untuk elemen kondisional.
+
+Penerbitan resep, penyerahan obat, dan perubahan pemeriksaan lab menjadwalkan kunjungan yang sama dalam transaksi lokal. Permintaan HTTP berjalan di worker setelah transaksi lokal selesai. Putus jaringan tidak membatalkan simpan klinis atau serah obat.
+
+- Resep nonracikan mengirim `MedicationRequest` dengan `Medication` di `contained`. Penyerahan nyata mengirim `MedicationDispense` dengan rujukan ke ID resep dari SATUSEHAT. Siapkan kode KFA, satuan, dosis, identitas peresep dan apoteker, serta data batch bila berlaku. Cakupan pengiriman ini mendukung satu batch per baris. Racikan, penggantian obat, beberapa batch pada satu baris, dan koreksi resep setelah terbit masih memerlukan alur tersendiri. [Panduan peresepan dan pengeluaran obat](https://satusehat.kemkes.go.id/platform/docs/id/interoperability/rme-rawat-jalan/)
+- Pemeriksaan lab mengirim `ServiceRequest` untuk item order, `Specimen` untuk sampel tercatat, dan `Observation` serta `DiagnosticReport` setelah hasil selesai. Laporan merujuk ID hasil, order dan spesimen yang diterima. Siapkan LOINC, SNOMED CT spesimen, UCUM untuk hasil numerik, dan identitas petugas. [Panduan pemeriksaan penunjang](https://satusehat.kemkes.go.id/platform/docs/id/interoperability/rme-rawat-jalan/)
+
+Beranda SATUSEHAT menampilkan jumlah pengiriman tertunda menurut status. Buka daftar dengan filter status dan pencarian NoReg. Daftar mengambil batch lanjutan saat digulir. Pilih **Lihat rincian** untuk melihat resource yang sudah diterima dan penyebab pengiriman tertahan.
+
+Worker menjadwalkan ulang gangguan sementara. Jika hasil `POST` belum pasti, worker mencari resource berdasarkan referensi dan identifier yang tersimpan. Selama hasil pencarian kosong atau ambigu, status tetap **Hasil belum dikonfirmasi** dan worker mengulangi rekonsiliasi tanpa membuat resource baru.
 
 ## Mekanisme pengiriman yang diusulkan
 

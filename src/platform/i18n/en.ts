@@ -626,6 +626,8 @@ export const coreEnCatalog = {
     'Menunggu percobaan ulang': 'Waiting for retry',
     'Perlu diperiksa': 'Needs attention',
     'Perlu rekonsiliasi': 'Needs reconciliation',
+    'Belum terkirim': 'Not sent yet',
+    'Semua status': 'All statuses',
     Terkirim: 'Sent',
     Dibatalkan: 'Cancelled',
     'Kunjungan dibatalkan sebelum dikirim': 'Visit cancelled before sending',
@@ -671,6 +673,42 @@ export const coreEnCatalog = {
         'SATUSEHAT rate-limited the request',
     'Data bertentangan dengan catatan SATUSEHAT':
         'Payload conflicts with existing SATUSEHAT record',
+    'Pemetaan kode atau petugas lab belum lengkap':
+        'Laboratory code or practitioner mapping is incomplete',
+    'Pemetaan obat penyebab alergi atau pencatat belum lengkap':
+        'Allergy medication or recorder mapping is incomplete',
+    'Pemetaan SNOMED CT prognosis belum tersedia':
+        'SNOMED CT prognosis mapping is missing',
+    'Pemetaan SNOMED CT keadaan saat pulang belum tersedia':
+        'SNOMED CT discharge condition mapping is missing',
+    'Tanggal kontrol ulang belum diisi': 'Follow-up date is missing',
+    'Tujuan rujukan eksternal belum diisi':
+        'External referral destination is missing',
+    'Hasil pemeriksaan lab belum lengkap': 'Laboratory results are incomplete',
+    'Hasil lab belum terhubung ke spesimen':
+        'Laboratory result is not linked to a specimen',
+    'Kode KFA obat belum tersedia': 'The medication has no KFA code',
+    'Jumlah atau satuan obat belum dapat dipetakan':
+        'Medication quantity or unit could not be mapped',
+    'Rute pemberian obat belum dipetakan':
+        'Medication route has not been mapped',
+    'Aturan waktu pemberian obat belum lengkap':
+        'Medication timing instructions are incomplete',
+    'Dokter yang meresepkan belum tersedia': 'Prescriber is missing',
+    'Petugas penyerahan obat belum terhubung ke data nakes':
+        'Medication dispenser is not linked to a practitioner record',
+    'Waktu penyiapan atau penyerahan obat belum lengkap':
+        'Medication preparation or handover time is missing',
+    'Penyerahan obat belum terhubung ke resep SATUSEHAT':
+        'Medication dispense is not linked to a SATUSEHAT prescription',
+    'Pengeluaran stok untuk penyerahan obat belum tercatat':
+        'Medication stock issue is not recorded',
+    'Pengiriman obat racikan belum didukung':
+        'Transmission of compounded medication is not supported',
+    'Pengiriman obat pengganti belum didukung':
+        'Transmission of substituted medication is not supported',
+    'Pengiriman obat dari beberapa batch belum didukung':
+        'Transmission of medication from multiple batches is not supported',
     'Tekanan darah sistolik': 'Systolic blood pressure',
     'Tekanan darah diastolik': 'Diastolic blood pressure',
     'Tinggi badan': 'Height',
@@ -685,7 +723,29 @@ export const coreEnCatalog = {
     'Condition / Diagnosis': 'Condition / Diagnosis',
     'Condition / Keluhan utama': 'Condition / Chief complaint',
     'Condition / Keluhan tambahan': 'Condition / Additional complaint',
+    'AllergyIntolerance / Alergi obat':
+        'AllergyIntolerance / Medication allergy',
+    'Condition / Riwayat penyakit dahulu': 'Condition / Past medical history',
+    'Condition / Riwayat penyakit sekarang':
+        'Condition / Present illness history',
+    'ClinicalImpression / Prognosis': 'ClinicalImpression / Prognosis',
+    'Condition / Keadaan saat pulang': 'Condition / Discharge condition',
+    'ServiceRequest / Kontrol ulang': 'ServiceRequest / Follow-up',
+    'ServiceRequest / Rujukan eksternal': 'ServiceRequest / External referral',
+    'Procedure / Tindakan': 'Procedure / Procedure',
+    'Procedure / Edukasi': 'Procedure / Education',
     'Composition / Resume medis': 'Composition / Medical summary',
+    'MedicationRequest / Resep': 'MedicationRequest / Prescription',
+    'MedicationDispense / Penyerahan obat':
+        'MedicationDispense / Medication handover',
+    'ServiceRequest / Permintaan lab': 'ServiceRequest / Laboratory order',
+    'Specimen / Spesimen lab': 'Specimen / Laboratory specimen',
+    'Observation / Hasil lab': 'Observation / Laboratory result',
+    'DiagnosticReport / Laporan lab': 'DiagnosticReport / Laboratory report',
+    'Memuat ringkasan pengiriman…': 'Loading transmission summary…',
+    'Ringkasan pengiriman gagal dimuat.':
+        'Transmission summary could not be loaded.',
+    '{status} ({count})': '{status} ({count})',
     'Memuat rincian pengiriman…': 'Loading transmission details…',
     'Rincian pengiriman gagal dimuat.':
         'Transmission details could not be loaded.',
@@ -709,9 +769,11 @@ export const coreEnCatalog = {
     'Cari nomor registrasi': 'Search registration number',
     'Cari NoReg…': 'Search Reg. No.…',
     'Muat ulang': 'Reload',
-    '{shown} dari {total} pengiriman · Sandbox':
-        '{shown} of {total} transmissions · Sandbox',
+    '{count} pengiriman dimuat di Sandbox':
+        '{count} Sandbox transmissions loaded',
     'Lihat rincian': 'View details',
+    'Tidak ada pengiriman dengan status ini.':
+        'No transmissions have this status.',
     'Tidak ada pengiriman yang cocok dengan NoReg ini.':
         'No transmissions match this registration number.',
     'Belum ada pengiriman Encounter.': 'No Encounter transmissions yet.',

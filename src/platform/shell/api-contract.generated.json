@@ -3824,6 +3824,18 @@
             }
         }
     },
+    "satusehatEncounterSummary": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "GET",
+                "path": "/api/v1/satusehat/encounter-summary",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
     "satusehatEncounterStatus": {
         "~orpc": {
             "errorMap": {},

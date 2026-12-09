@@ -1489,6 +1489,7 @@ const foundationSatusehatEncountersRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: foundationSatusehatEncountersPage.path,
     component: foundationSatusehatEncountersPage.component,
+    validateSearch: foundationSatusehatEncountersPage.validateSearch,
     staticData: {
         title: foundationSatusehatEncountersPage.title,
         usageCategory: foundationSatusehatEncountersPage.usageCategory,

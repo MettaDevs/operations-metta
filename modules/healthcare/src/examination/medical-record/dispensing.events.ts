@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { publishVisitChanged } from '../../registration/visit/visit.events.ts';
 import { nowSql, type Database } from '@core/platform/database/index.ts';
 import {
     alreadyProcessed,
@@ -95,10 +96,17 @@ export async function receiveDispensing(
     }
     const data = parsed.data;
     const prescription = await db.one(
-        z.object({ id: z.string() }),
-        `select id from sim_tr_resep
-         where tenant_id = $1 and id = $2 and status = 'dikirim' and deleted_at is null`,
-        [envelope.tenant_id, data.prescription_id],
+        z.object({ id: z.string(), registrasi_id: z.uuid() }),
+        `select r.id, p.registrasi_id from sim_tr_resep r
+         join sim_tr_pemeriksaan p on p.tenant_id = r.tenant_id and p.id = r.pemeriksaan_id
+         join sim_tr_registrasi v on v.tenant_id = p.tenant_id and v.id = p.registrasi_id
+         where r.tenant_id = $1 and r.id = $2 and v.legal_entity_id = $3
+           and r.status = 'dikirim' and r.deleted_at is null`,
+        [
+            envelope.tenant_id,
+            data.prescription_id,
+            envelope.legal_entity_id ?? null,
+        ],
     );
     if (!prescription) {
         skip(envelope, 'unknown-prescription');
@@ -138,6 +146,11 @@ export async function receiveDispensing(
                 line.substitution?.reason ?? null,
             ],
         );
+    await publishVisitChanged(
+        db,
+        envelope.tenant_id,
+        prescription.registrasi_id,
+    );
 }
 
 // Yang dipegang pasien adalah jumlah_diserahkan - jumlah_diretur, seperti "Obat Direalisasi" di CPPT sistem lama

@@ -30,6 +30,8 @@ export function outpatientCodeKey(kind: string, value: string) {
 }
 
 type Coding = { system: string; code: string; display?: string };
+type Identifier = { system: string; value: string };
+type SubjectReference = { reference: string };
 const coding = (system: string, code: string, display?: string): Coding => ({
     system,
     code,
@@ -40,12 +42,49 @@ const reference = (type: string, id: string) => ({
     reference: type + '/' + id,
 });
 
-type ClinicalPayload = {
-    resourceType: ClinicalResourceType;
-    subject: { reference: string };
-    encounter: { reference: string };
+type SubjectPayload = { subject: SubjectReference } & (
+    | { resourceType: 'Specimen'; encounter?: never; context?: never }
+    | {
+          resourceType: 'MedicationDispense';
+          encounter?: never;
+          context: SubjectReference;
+      }
+    | {
+          resourceType: Exclude<
+              ClinicalResourceType,
+              'Specimen' | 'MedicationDispense' | 'AllergyIntolerance'
+          >;
+          encounter: SubjectReference;
+          context?: never;
+      }
+);
+type ClinicalPayload =
+    | SubjectPayload
+    | {
+          resourceType: 'AllergyIntolerance';
+          patient: SubjectReference;
+          encounter: SubjectReference;
+          context?: never;
+      };
+
+export type SummaryReference = {
+    section:
+        | 'allergies'
+        | 'pastIllness'
+        | 'presentIllness'
+        | 'laboratory'
+        | 'procedure'
+        | 'education'
+        | 'pharmacy'
+        | 'prognosis'
+        | 'discharge'
+        | 'followUp';
+    reference: string;
 };
-type ClinicalContext = {
+export type PublishClinical = (
+    context: ClinicalContext,
+) => Promise<readonly SummaryReference[] | void>;
+export type ClinicalContext = {
     db: Database;
     scope: Scope;
     visit: VisitSource;
@@ -56,13 +95,19 @@ type ClinicalContext = {
     practitioner: (id: string) => Promise<string>;
 };
 
-async function deliver(
+export async function deliver(
     context: ClinicalContext,
     resourceKey: string,
     facts: ClinicalPayload & Record<string, unknown>,
+    identifiers?: readonly [Identifier, ...Identifier[]],
 ) {
     try {
-        return await writeClinicalResource(context, resourceKey, facts);
+        return await writeClinicalResource(
+            context,
+            resourceKey,
+            facts,
+            identifiers,
+        );
     } catch (error) {
         if (error instanceof SatusehatFailure) error.resourceKey = resourceKey;
         throw error;
@@ -73,6 +118,7 @@ async function writeClinicalResource(
     context: ClinicalContext,
     resourceKey: string,
     facts: ClinicalPayload & Record<string, unknown>,
+    identifiers?: readonly [Identifier, ...Identifier[]],
 ) {
     const {
         db,
@@ -85,13 +131,14 @@ async function writeClinicalResource(
     } = context;
     const type = facts.resourceType;
     const storageKey = [...scopeArgs(scope), visit.id, resourceKey];
-    const identifier = {
+    const identifier = identifiers?.[0] ?? {
         system: `http://sys-ids.kemkes.go.id/${type.toLowerCase()}/${organizationId}`,
         value: `${visit.number}:${resourceKey}`,
     };
     const payload = {
         ...facts,
-        identifier: type === 'Composition' ? identifier : [identifier],
+        identifier:
+            type === 'Composition' ? identifier : (identifiers ?? [identifier]),
     };
     const hash = createHash('sha256')
         .update(JSON.stringify(payload))
@@ -110,18 +157,33 @@ async function writeClinicalResource(
     if (id && existing?.payload_hash === hash) return id;
 
     const matches = (resource: FhirResource) =>
-        resource.subject?.reference === facts.subject.reference &&
-        resource.encounter?.reference === facts.encounter.reference &&
+        (facts.resourceType === 'AllergyIntolerance'
+            ? resource.patient?.reference === facts.patient.reference
+            : resource.subject?.reference === facts.subject.reference) &&
+        (type === 'Specimen' ||
+            (type === 'MedicationDispense'
+                ? resource.context?.reference === facts.context?.reference
+                : resource.encounter?.reference ===
+                  facts.encounter?.reference)) &&
         resource.identifier?.some(
             (item) =>
                 item.system === identifier.system &&
                 item.value === identifier.value,
         ) === true;
     if (existing?.create_pending) {
-        const found = await client.search(type, {
-            subject: patientIhs,
-            encounter: encounterId,
-        });
+        const found = await client.search(
+            type,
+            type === 'AllergyIntolerance'
+                ? { patient: patientIhs }
+                : {
+                      subject: patientIhs,
+                      ...(type === 'Specimen'
+                          ? {}
+                          : type === 'MedicationDispense'
+                            ? { context: encounterId }
+                            : { encounter: encounterId }),
+                  },
+        );
         const [match, duplicate] = found.resources.filter(matches);
         if (found.incomplete || !match || duplicate)
             throw new SatusehatFailure(
@@ -283,9 +345,26 @@ export async function outpatientFacts(
         );
     }
     for (const exam of visit.examinations) {
-        for (const [kind, complaint, collected] of [
-            ['chief', exam.chief_complaint, primaryComplaints],
-            ['additional', exam.additional_complaint, additionalComplaints],
+        const duration = exam.illness_duration;
+        const onset = [
+            [duration?.years, 'tahun'],
+            [duration?.months, 'bulan'],
+            [duration?.days, 'hari'],
+        ]
+            .flatMap(([value, unit]) =>
+                typeof value === 'number' && value > 0
+                    ? [`${value} ${unit}`]
+                    : [],
+            )
+            .join(' ');
+        for (const [kind, complaint, sourceCode, collected] of [
+            ['chief', exam.chief_complaint, exam.chief_code, primaryComplaints],
+            [
+                'additional',
+                exam.additional_complaint,
+                exam.additional_code,
+                additionalComplaints,
+            ],
         ] as const) {
             if (!complaint?.trim()) continue;
             collected.push(
@@ -312,9 +391,20 @@ export async function outpatientFacts(
                               ),
                     ],
                     code: {
-                        ...concept(mapped('complaint', complaint)),
+                        ...concept(
+                            sourceCode
+                                ? coding(
+                                      snomed,
+                                      sourceCode.code,
+                                      sourceCode.display,
+                                  )
+                                : mapped('complaint', complaint),
+                        ),
                         text: complaint,
                     },
+                    ...(kind === 'chief' && onset
+                        ? { onsetString: onset }
+                        : {}),
                     subject,
                     encounter,
                 }),
@@ -350,7 +440,7 @@ export async function outpatientFacts(
         if (vital.consciousness?.trim())
             values.push({
                 code: '67775-7',
-                display: 'Level of consciousness',
+                display: 'Level of responsiveness',
                 result: {
                     valueCodeableConcept: concept(
                         mapped('consciousness', vital.consciousness),
@@ -376,8 +466,8 @@ export async function outpatientFacts(
                         concept(
                             coding(
                                 hl7 + 'observation-category',
-                                'vital-signs',
-                                'Vital Signs',
+                                code === '67775-7' ? 'exam' : 'vital-signs',
+                                code === '67775-7' ? 'Exam' : 'Vital Signs',
                             ),
                         ),
                     ],
@@ -405,81 +495,100 @@ export async function outpatientFacts(
 export async function publishOutpatientSummary(
     context: ClinicalContext,
     facts: Awaited<ReturnType<typeof outpatientFacts>>,
+    published: readonly SummaryReference[] = [],
 ) {
+    const confirmed = (...groups: SummaryReference['section'][]) =>
+        [
+            ...new Set(
+                published
+                    .filter((item) => groups.includes(item.section))
+                    .map((item) => item.reference),
+            ),
+        ]
+            .sort()
+            .map((value) => ({ reference: value }));
     const subsection = (
-        code: string,
         title: string,
-        type: ClinicalResourceType,
-        ids: string[],
-    ) => ({
-        title,
-        code: concept(coding(loinc, code)),
-        entry: ids.map((id) => reference(type, id)),
-    });
+        code: string,
+        entry: SubjectReference[],
+        system = loinc,
+    ) =>
+        entry.length
+            ? [{ title, code: concept(coding(system, code)), entry }]
+            : [];
+    const section = (
+        title: string,
+        code: string,
+        parts: ReturnType<typeof subsection>,
+    ) =>
+        parts.length
+            ? [{ title, code: concept(coding(kemkes, code)), section: parts }]
+            : [];
     const anamnesis = [
-        ...(facts.primaryComplaints.length
-            ? [
-                  subsection(
-                      '10154-3',
-                      'Keluhan Utama',
-                      'Condition',
-                      facts.primaryComplaints,
-                  ),
-              ]
-            : []),
-        ...(facts.additionalComplaints.length
-            ? [
-                  subsection(
-                      '11450-4',
-                      'Keluhan Penyerta',
-                      'Condition',
-                      facts.additionalComplaints,
-                  ),
-              ]
-            : []),
+        ...subsection(
+            'Keluhan Utama',
+            '10154-3',
+            facts.primaryComplaints.map((id) => reference('Condition', id)),
+        ),
+        ...subsection(
+            'Keluhan Penyerta',
+            '11450-4',
+            facts.additionalComplaints.map((id) => reference('Condition', id)),
+        ),
+        ...subsection('Riwayat Alergi', '48765-2', confirmed('allergies')),
+        ...subsection(
+            'Riwayat Penyakit Pribadi Terdahulu',
+            '11348-0',
+            confirmed('pastIllness'),
+        ),
+        ...subsection(
+            'Riwayat Penyakit Pribadi Sekarang',
+            '10164-2',
+            confirmed('presentIllness'),
+        ),
     ];
     const sections = [
-        ...(anamnesis.length
-            ? [
-                  {
-                      title: 'Anamnesis',
-                      code: concept(coding(kemkes, 'TK000003')),
-                      section: anamnesis,
-                  },
-              ]
-            : []),
-        ...(facts.observations.length
-            ? [
-                  {
-                      title: 'Pemeriksaan Fisik',
-                      code: concept(coding(kemkes, 'TK000007')),
-                      section: [
-                          subsection(
-                              '8716-3',
-                              'Tanda Vital',
-                              'Observation',
-                              facts.observations,
-                          ),
-                      ],
-                  },
-              ]
-            : []),
-        ...(facts.diagnoses.length
-            ? [
-                  {
-                      title: 'Diagnosis',
-                      code: concept(coding(kemkes, 'TK000004')),
-                      section: [
-                          subsection(
-                              '78375-3',
-                              'Diagnosis Akhir',
-                              'Condition',
-                              facts.diagnoses,
-                          ),
-                      ],
-                  },
-              ]
-            : []),
+        ...section('Anamnesis', 'TK000003', anamnesis),
+        ...section(
+            'Pemeriksaan Fisik',
+            'TK000007',
+            subsection(
+                'Tanda Vital',
+                '8716-3',
+                facts.observations.map((id) => reference('Observation', id)),
+            ),
+        ),
+        ...section(
+            'Pemeriksaan Penunjang',
+            'TK000009',
+            subsection(
+                'Hasil Pemeriksaan Laboratorium',
+                '11502-2',
+                confirmed('laboratory'),
+            ),
+        ),
+        ...section(
+            'Diagnosis',
+            'TK000004',
+            subsection(
+                'Diagnosis Akhir',
+                '78375-3',
+                facts.diagnoses.map((id) => reference('Condition', id)),
+            ),
+        ),
+        ...subsection('Tindakan', 'TK000005', confirmed('procedure'), kemkes),
+        ...subsection('Edukasi', '34895-3', confirmed('education')),
+        ...section(
+            'Farmasi',
+            'TK000013',
+            subsection('Obat Saat Kunjungan', '42346-7', confirmed('pharmacy')),
+        ),
+        ...subsection(
+            'Kondisi Saat Meninggalkan Rumah Sakit',
+            '10184-0',
+            confirmed('prognosis', 'discharge'),
+        ),
+        ...subsection('Rencana Tindak Lanjut', '8653-8', confirmed('followUp')),
     ];
     if (!sections.length)
         throw new SatusehatFailure(

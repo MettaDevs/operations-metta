@@ -39,6 +39,25 @@ export const visitSourceSchema = z.object({
             id: z.uuid(),
             chief_complaint: z.string().nullable(),
             additional_complaint: z.string().nullable(),
+            chief_code: z
+                .object({
+                    code: z.string().regex(/^\d{6,18}$/),
+                    display: z.string().min(1),
+                })
+                .nullish(),
+            additional_code: z
+                .object({
+                    code: z.string().regex(/^\d{6,18}$/),
+                    display: z.string().min(1),
+                })
+                .nullish(),
+            illness_duration: z
+                .object({
+                    years: z.number().int().nonnegative().nullable(),
+                    months: z.number().int().nonnegative().nullable(),
+                    days: z.number().int().nonnegative().nullable(),
+                })
+                .optional(),
             doctor_id: z.uuid().nullable(),
             vital: z
                 .object({

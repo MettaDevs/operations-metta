@@ -89,6 +89,8 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pasien di pendaftaran', () => {
                         id: 'org-lookup-fixture',
                         active: true,
                     });
+                if (url.pathname.endsWith('/Patient/' + official.id))
+                    return Response.json(official);
                 if (!url.pathname.endsWith('/Patient'))
                     throw new Error('Panggilan SATUSEHAT tidak terduga.');
                 const query = url.searchParams;
@@ -275,6 +277,31 @@ describe.skipIf(!process.env.DB_HOST)('SATUSEHAT pasien di pendaftaran', () => {
             const [count] =
                 await pool`select count(*)::int as count from sim_m_pasien where tenant_id = ${clinic.tenantId}`;
             expect(count?.count).toBe(2);
+            const second = await json<{ data: { id: string } }>(
+                await operator.post(path, {
+                    ...draft,
+                    name: 'Pasien Lokal Tanpa IHS',
+                    passport_number: 'PMPI123457',
+                    satusehat_candidate: undefined,
+                }),
+                201,
+            );
+            const duplicate = await json<{ data: { status: string } }>(
+                await admin.post(
+                    '/api/v1/satusehat/patients/' + second.data.id + '/ihs',
+                    {
+                        facility_id: clinic.unit,
+                        ihs: official.id,
+                        confirm_fixture: true,
+                    },
+                ),
+                200,
+            );
+            expect(duplicate.data.status).toBe('needs_verification');
+            const [bindings] = await pool`select count(*)::int as count
+                from satusehat_identities where tenant_id = ${clinic.tenantId}
+                  and facility_id = ${clinic.unit} and ihs = ${official.id}`;
+            expect(bindings?.count).toBe(1);
         } finally {
             globalThis.fetch = originalFetch;
         }

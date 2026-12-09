@@ -1,9 +1,22 @@
 import { z } from 'zod';
 import {
+    readSatusehatAllergies,
+    readSatusehatClinicalHistory,
     readSatusehatIdentity,
+    readSatusehatLab,
+    readSatusehatPrescriptions,
+    readSatusehatProcedures,
     readSatusehatVisit,
 } from '../modules/healthcare/src/index.ts';
-import { processSatusehatEncounter } from './foundation/satusehat/index.ts';
+import { readSatusehatDispenses } from '../modules/pharmacy/src/index.ts';
+import {
+    processSatusehatEncounter,
+    publishSatusehatAllergies,
+    publishSatusehatClinicalHistory,
+    publishSatusehatLab,
+    publishSatusehatPharmacy,
+    publishSatusehatProcedures,
+} from './foundation/satusehat/index.ts';
 import { loadConfig } from './platform/config/index.ts';
 import {
     createPool,
@@ -78,6 +91,40 @@ try {
                                     config.key,
                                     readSatusehatVisit,
                                     readSatusehatIdentity,
+                                    [
+                                        async (context) =>
+                                            (
+                                                await publishSatusehatAllergies(
+                                                    context,
+                                                    readSatusehatAllergies,
+                                                )
+                                            ).map((id) => ({
+                                                section: 'allergies',
+                                                reference:
+                                                    'AllergyIntolerance/' + id,
+                                            })),
+                                        (context) =>
+                                            publishSatusehatClinicalHistory(
+                                                context,
+                                                readSatusehatClinicalHistory,
+                                            ),
+                                        (context) =>
+                                            publishSatusehatProcedures(
+                                                context,
+                                                readSatusehatProcedures,
+                                            ),
+                                        (context) =>
+                                            publishSatusehatPharmacy(
+                                                context,
+                                                readSatusehatPrescriptions,
+                                                readSatusehatDispenses,
+                                            ),
+                                        (context) =>
+                                            publishSatusehatLab(
+                                                context,
+                                                readSatusehatLab,
+                                            ),
+                                    ],
                                 )) || worked;
                     } finally {
                         reserved.release();
