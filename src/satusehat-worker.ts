@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
     readSatusehatAllergies,
+    readSatusehatCarePlans,
     readSatusehatClinicalHistory,
     readSatusehatIdentity,
     readSatusehatLab,
@@ -12,6 +13,7 @@ import { readSatusehatDispenses } from '../modules/pharmacy/src/index.ts';
 import {
     processSatusehatEncounter,
     publishSatusehatAllergies,
+    publishSatusehatCarePlans,
     publishSatusehatClinicalHistory,
     publishSatusehatLab,
     publishSatusehatPharmacy,
@@ -112,6 +114,11 @@ try {
                                             publishSatusehatProcedures(
                                                 context,
                                                 readSatusehatProcedures,
+                                            ),
+                                        (context) =>
+                                            publishSatusehatCarePlans(
+                                                context,
+                                                readSatusehatCarePlans,
                                             ),
                                         (context) =>
                                             publishSatusehatPharmacy(

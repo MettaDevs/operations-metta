@@ -72,6 +72,7 @@ export type SummaryReference = {
         | 'allergies'
         | 'pastIllness'
         | 'presentIllness'
+        | 'carePlan'
         | 'laboratory'
         | 'procedure'
         | 'education'
@@ -578,6 +579,11 @@ export async function publishOutpatientSummary(
         ),
         ...subsection('Tindakan', 'TK000005', confirmed('procedure'), kemkes),
         ...subsection('Edukasi', '34895-3', confirmed('education')),
+        ...subsection(
+            'Perencanaan Perawatan',
+            '18776-5',
+            confirmed('carePlan'),
+        ),
         ...section(
             'Farmasi',
             'TK000013',

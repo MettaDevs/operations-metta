@@ -10,6 +10,12 @@ export {
     type ReadSatusehatClinicalHistory,
 } from './satusehat.clinical-history.ts';
 export {
+    carePlanSourceSchema,
+    publishSatusehatCarePlans,
+    type CarePlanSanitizer,
+    type ReadSatusehatCarePlans,
+} from './satusehat.care-plan.ts';
+export {
     educationProcedureSourceSchema,
     performedProcedureSourceSchema,
     publishSatusehatProcedures,

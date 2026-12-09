@@ -86,6 +86,7 @@ export type FhirResource = z.infer<typeof resource>;
 export type IdentityType = 'Patient' | 'Practitioner';
 export type ClinicalResourceType =
     | 'AllergyIntolerance'
+    | 'CarePlan'
     | 'ClinicalImpression'
     | 'Condition'
     | 'Observation'
@@ -183,7 +184,7 @@ export class SatusehatClient {
         // Simpan path FHIR dan nomor aturan saja. Pesan remote dapat mengandung NIK atau isi rekam medis.
         const field =
             expression &&
-            /^(Encounter|Patient|Practitioner|Location|Organization|AllergyIntolerance|ClinicalImpression|Condition|Observation|Composition|Procedure|Medication|MedicationRequest|MedicationDispense|ServiceRequest|Specimen|DiagnosticReport)(?:\.[A-Za-z][A-Za-z0-9]*(?:\[\d{1,3}\])?){1,12}$/.test(
+            /^(Encounter|Patient|Practitioner|Location|Organization|AllergyIntolerance|CarePlan|ClinicalImpression|Condition|Observation|Composition|Procedure|Medication|MedicationRequest|MedicationDispense|ServiceRequest|Specimen|DiagnosticReport)(?:\.[A-Za-z][A-Za-z0-9]*(?:\[\d{1,3}\])?){1,12}$/.test(
                 expression,
             )
                 ? expression
