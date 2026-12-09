@@ -1081,6 +1081,7 @@ export class LabOrders {
             }
         }
 
+        await this.publishChange(visit.id, section.operating_unit_id);
         return orderId;
     }
 
