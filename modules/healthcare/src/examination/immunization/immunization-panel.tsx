@@ -1593,6 +1593,7 @@ function ImmunizationRowCard({
                         type="button"
                         variant="ghost"
                         size="icon-xs"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                         aria-label={t('Hapus baris')}
                         onClick={onRemove}
                     >
