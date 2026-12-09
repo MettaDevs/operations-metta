@@ -1,6 +1,10 @@
 import type { Database } from '../../platform/database/index.ts';
 import { SatusehatFailure } from './satusehat.client.ts';
-import { deliver, type ClinicalContext } from './satusehat.outpatient.ts';
+import {
+    deliver,
+    type ClinicalContext,
+    type SummaryReference,
+} from './satusehat.outpatient.ts';
 import type { Scope } from './satusehat.settings.ts';
 
 type Medication = {
@@ -219,6 +223,7 @@ export async function publishSatusehatPharmacy(
     // committed during this run can never appear without its pharmacist snapshot.
     const dispenses = await readDispenses(db, scope, visit.id);
     const prescriptions = await readPrescriptions(db, scope, visit.id);
+    const published: SummaryReference[] = [];
     const requests = new Map<
         string,
         {
@@ -302,6 +307,10 @@ export async function publishSatusehatPharmacy(
             pharmacistId: line.pharmacistId,
             identifiers,
         });
+        published.push({
+            section: 'pharmacy',
+            reference: 'MedicationRequest/' + id,
+        });
     }
 
     for (const dispense of dispenses) {
@@ -356,7 +365,7 @@ export async function publishSatusehatPharmacy(
                 'dispense',
                 line.batch,
             );
-            await deliver(
+            const id = await deliver(
                 context,
                 lineKey,
                 {
@@ -386,6 +395,11 @@ export async function publishSatusehatPharmacy(
                 },
                 request.identifiers,
             );
+            published.push({
+                section: 'pharmacy',
+                reference: 'MedicationDispense/' + id,
+            });
         }
     }
+    return published;
 }

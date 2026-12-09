@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import type { Database } from '../../platform/database/index.ts';
 import { SatusehatFailure } from './satusehat.client.ts';
-import { deliver, type ClinicalContext } from './satusehat.outpatient.ts';
+import {
+    deliver,
+    type ClinicalContext,
+    type SummaryReference,
+} from './satusehat.outpatient.ts';
 import { scopeArgs, type Scope } from './satusehat.settings.ts';
 
 const text = z.string().nullable();
@@ -471,6 +475,7 @@ async function publishOrder(
     context: ClinicalContext,
     order: LabOrder,
     sent: ReadonlySet<string>,
+    published: SummaryReference[],
 ) {
     const { facilityId, legalEntityId } = context.scope;
     if (
@@ -495,11 +500,14 @@ async function publishOrder(
     const requestIds = new Map<string, string>();
     for (const item of order.items) {
         const cancelled = item.cancelled || order.status === 'batal';
-        if (!cancelled || sent.has('lab-request-' + item.id))
-            requestIds.set(
-                item.id,
-                await sendRequest(context, order, item, cancelled),
-            );
+        if (cancelled && !sent.has('lab-request-' + item.id)) continue;
+        const id = await sendRequest(context, order, item, cancelled);
+        requestIds.set(item.id, id);
+        if (!cancelled)
+            published.push({
+                section: 'laboratory',
+                reference: 'ServiceRequest/' + id,
+            });
     }
     const specimenIds = new Map<string, string>();
     for (const specimen of order.specimens) {
@@ -516,13 +524,22 @@ async function publishOrder(
             return request ? [request] : [];
         });
         if (
-            sent.has('lab-specimen-' + specimen.id) ||
-            (!specimen.deleted && requests.length)
+            !sent.has('lab-specimen-' + specimen.id) &&
+            (specimen.deleted || !requests.length)
         )
-            specimenIds.set(
-                specimen.id,
-                await sendSpecimen(context, specimen, requests),
-            );
+            continue;
+        const id = await sendSpecimen(context, specimen, requests);
+        specimenIds.set(specimen.id, id);
+        if (
+            !specimen.deleted &&
+            specimen.status !== 'entered-in-error' &&
+            order.status !== 'batal' &&
+            items.some((item) => !item.cancelled && requestIds.has(item.id))
+        )
+            published.push({
+                section: 'laboratory',
+                reference: 'Specimen/' + id,
+            });
     }
     for (const item of order.items) {
         const requestId = requestIds.get(item.id);
@@ -536,20 +553,24 @@ async function publishOrder(
             const specimenId = result.specimen_id
                 ? specimenIds.get(result.specimen_id)
                 : undefined;
-            results.push(
-                await sendResult(
-                    context,
-                    order,
-                    result,
-                    requestId,
-                    specimenId,
-                    cancelled,
-                ),
+            const id = await sendResult(
+                context,
+                order,
+                result,
+                requestId,
+                specimenId,
+                cancelled,
             );
+            results.push(id);
+            if (!cancelled)
+                published.push({
+                    section: 'laboratory',
+                    reference: 'Observation/' + id,
+                });
             if (specimenId) specimens.add(specimenId);
         }
-        if (!cancelled || sent.has('lab-report-' + item.id))
-            await sendReport(
+        if (!cancelled || sent.has('lab-report-' + item.id)) {
+            const id = await sendReport(
                 context,
                 order,
                 item,
@@ -558,21 +579,30 @@ async function publishOrder(
                 [...specimens],
                 cancelled,
             );
+            if (!cancelled)
+                published.push({
+                    section: 'laboratory',
+                    reference: 'DiagnosticReport/' + id,
+                });
+        }
     }
 }
 
 export async function publishSatusehatLab(
     context: ClinicalContext,
     read: ReadSatusehatLab,
-): Promise<void> {
+): Promise<SummaryReference[]> {
     const { db, scope, visit } = context;
     const orders = await read(db, scope, visit.id);
-    if (!orders.length) return;
+    if (!orders.length) return [];
     const submitted = await db.rows(
         z.object({ resource_key: z.string() }),
         "select resource_key from satusehat_clinical_resources where tenant_id = $1 and legal_entity_id = $2 and visit_id = $3 and resource_key like 'lab-%' and (remote_id is not null or create_pending)",
         [...scopeArgs(scope), visit.id],
     );
     const sent = new Set(submitted.map((entry) => entry.resource_key));
-    for (const order of orders) await publishOrder(context, order, sent);
+    const published: SummaryReference[] = [];
+    for (const order of orders)
+        await publishOrder(context, order, sent, published);
+    return published;
 }

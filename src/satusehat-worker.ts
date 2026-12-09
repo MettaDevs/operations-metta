@@ -1,15 +1,21 @@
 import { z } from 'zod';
 import {
+    readSatusehatAllergies,
+    readSatusehatClinicalHistory,
     readSatusehatIdentity,
     readSatusehatLab,
     readSatusehatPrescriptions,
+    readSatusehatProcedures,
     readSatusehatVisit,
 } from '../modules/healthcare/src/index.ts';
 import { readSatusehatDispenses } from '../modules/pharmacy/src/index.ts';
 import {
     processSatusehatEncounter,
+    publishSatusehatAllergies,
+    publishSatusehatClinicalHistory,
     publishSatusehatLab,
     publishSatusehatPharmacy,
+    publishSatusehatProcedures,
 } from './foundation/satusehat/index.ts';
 import { loadConfig } from './platform/config/index.ts';
 import {
@@ -86,6 +92,27 @@ try {
                                     readSatusehatVisit,
                                     readSatusehatIdentity,
                                     [
+                                        async (context) =>
+                                            (
+                                                await publishSatusehatAllergies(
+                                                    context,
+                                                    readSatusehatAllergies,
+                                                )
+                                            ).map((id) => ({
+                                                section: 'allergies',
+                                                reference:
+                                                    'AllergyIntolerance/' + id,
+                                            })),
+                                        (context) =>
+                                            publishSatusehatClinicalHistory(
+                                                context,
+                                                readSatusehatClinicalHistory,
+                                            ),
+                                        (context) =>
+                                            publishSatusehatProcedures(
+                                                context,
+                                                readSatusehatProcedures,
+                                            ),
                                         (context) =>
                                             publishSatusehatPharmacy(
                                                 context,

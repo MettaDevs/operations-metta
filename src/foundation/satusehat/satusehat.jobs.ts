@@ -17,7 +17,8 @@ import { checkIdentity, type IdentitySource } from './satusehat.identity.ts';
 import {
     outpatientFacts,
     publishOutpatientSummary,
-    type ClinicalContext,
+    type PublishClinical,
+    type SummaryReference,
 } from './satusehat.outpatient.ts';
 import {
     connection,
@@ -308,7 +309,7 @@ async function sync(
     key: Uint8Array,
     readVisit: ReadVisit,
     readIdentity: ReadIdentity,
-    publishClinical: readonly ((context: ClinicalContext) => Promise<void>)[],
+    publishClinical: readonly PublishClinical[],
 ): Promise<boolean> {
     const scope: Scope = {
         tenantId: job.tenant_id,
@@ -452,42 +453,51 @@ async function sync(
         practitioner: (id: string) =>
             identity(db, scope, key, client, readIdentity, 'Practitioner', id),
     };
-    const deliveries = visit.status === 'batal' ? [] : [...publishClinical];
-    if (job.remote_id || visit.status !== 'terdaftar') {
+    let facts: Awaited<ReturnType<typeof outpatientFacts>> | undefined;
+    const deliveries: PublishClinical[] = [];
+    const published: SummaryReference[] = [];
+    const failures: SatusehatFailure[] = [];
+    if (visit.status === 'selesai') {
         deliveries.push(async () => {
-            const facts =
-                visit.status === 'selesai'
-                    ? await outpatientFacts(clinical, (diagnosis) =>
-                          linkedCondition(
-                              db,
-                              scope,
-                              visit.id,
-                              client,
-                              clinical.encounterId,
-                              patientIhs,
-                              diagnosis,
-                          ),
-                      )
-                    : undefined;
-            await updateEncounter(
-                client,
-                current,
-                await body(
+            facts = await outpatientFacts(clinical, (diagnosis) =>
+                linkedCondition(
+                    db,
+                    scope,
+                    visit.id,
+                    client,
                     clinical.encounterId,
-                    facts?.diagnoses,
-                    facts?.primaryComplaints,
+                    patientIhs,
+                    diagnosis,
                 ),
-                settings.organization_id,
-                visit.number,
-                patientIhs,
             );
-            if (facts) await publishOutpatientSummary(clinical, facts);
         });
     }
-    const failures: SatusehatFailure[] = [];
+    if (visit.status !== 'batal') {
+        for (const publish of publishClinical) deliveries.push(publish);
+    }
+    if (job.remote_id || visit.status !== 'terdaftar') {
+        deliveries.push(async () => {
+            if (visit.status !== 'selesai' || facts)
+                await updateEncounter(
+                    client,
+                    current,
+                    await body(
+                        clinical.encounterId,
+                        facts?.diagnoses,
+                        facts?.primaryComplaints,
+                    ),
+                    settings.organization_id,
+                    visit.number,
+                    patientIhs,
+                );
+            if (facts && !failures.length)
+                await publishOutpatientSummary(clinical, facts, published);
+        });
+    }
     for (const publish of deliveries) {
         try {
-            await publish(clinical);
+            const references = await publish(clinical);
+            if (references) published.push(...references);
         } catch (error) {
             if (!(error instanceof SatusehatFailure)) throw error;
             failures.push(error);
@@ -596,9 +606,7 @@ export async function processSatusehatEncounter(
     key: Uint8Array,
     readVisit: ReadVisit,
     readIdentity: ReadIdentity,
-    publishClinical: readonly ((
-        context: ClinicalContext,
-    ) => Promise<void>)[] = [],
+    publishClinical: readonly PublishClinical[] = [],
 ) {
     const job = await claim(db);
     if (!job) return false;

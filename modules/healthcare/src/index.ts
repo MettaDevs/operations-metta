@@ -12,6 +12,9 @@ export {
     satusehatHealthcareWorkspace,
 } from './registration/visit/visit.satusehat.ts';
 export { readSatusehatPrescriptions } from './examination/medical-record/prescription.satusehat.ts';
+export { readSatusehatAllergies } from './examination/medical-record/medical-record.allergies.satusehat.ts';
+export { readSatusehatProcedures } from './examination/medical-record/medical-record.procedures.satusehat.ts';
+export { readSatusehatClinicalHistory } from './registration/visit/visit.clinical-history.satusehat.ts';
 export { readSatusehatLab } from './laboratory/order/lab-order.satusehat.ts';
 import { clusterRoutes } from './clinical/cluster/cluster.routes.ts';
 import { diagnosisReferenceRoutes } from './clinical/diagnosis-reference/diagnosis-reference.routes.ts';

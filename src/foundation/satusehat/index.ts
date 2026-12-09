@@ -1,5 +1,22 @@
 export { satusehatRoutes } from './satusehat.routes.ts';
 export {
+    publishSatusehatAllergies,
+    satusehatAllergySchema,
+    type ReadSatusehatAllergies,
+} from './satusehat.allergy.ts';
+export {
+    clinicalHistorySourceSchema,
+    publishSatusehatClinicalHistory,
+    type ReadSatusehatClinicalHistory,
+} from './satusehat.clinical-history.ts';
+export {
+    educationProcedureSourceSchema,
+    performedProcedureSourceSchema,
+    publishSatusehatProcedures,
+    satusehatProcedureSourceSchema,
+    type ReadSatusehatProcedures,
+} from './satusehat.procedure.ts';
+export {
     registerSatusehatEvents,
     processSatusehatEncounter,
 } from './satusehat.jobs.ts';

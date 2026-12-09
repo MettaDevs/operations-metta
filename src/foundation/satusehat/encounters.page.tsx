@@ -49,6 +49,13 @@ const issueLabel: Record<string, string> = {
     complaint_mapping_required: 'Pemetaan SNOMED CT keluhan belum tersedia',
     consciousness_mapping_required:
         'Pemetaan SNOMED CT kesadaran belum tersedia',
+    allergy_mapping_required:
+        'Pemetaan obat penyebab alergi atau pencatat belum lengkap',
+    prognosis_mapping_required: 'Pemetaan SNOMED CT prognosis belum tersedia',
+    discharge_condition_mapping_required:
+        'Pemetaan SNOMED CT keadaan saat pulang belum tersedia',
+    follow_up_date_required: 'Tanggal kontrol ulang belum diisi',
+    referral_destination_required: 'Tujuan rujukan eksternal belum diisi',
     facility_mapping_required: 'Koneksi fasyankes belum tersedia',
     vital_performer_required:
         'Pemeriksa tanda vital belum terhubung ke data nakes',
@@ -113,6 +120,22 @@ function resourceLabel(key: string, t: TranslateFn): string {
     if (key.startsWith('diagnosis-')) return t('Condition / Diagnosis');
     if (key.startsWith('chief-')) return t('Condition / Keluhan utama');
     if (key.startsWith('additional-')) return t('Condition / Keluhan tambahan');
+    if (key.startsWith('allergy-'))
+        return t('AllergyIntolerance / Alergi obat');
+    if (key.startsWith('past-illness-'))
+        return t('Condition / Riwayat penyakit dahulu');
+    if (key.startsWith('present-illness-'))
+        return t('Condition / Riwayat penyakit sekarang');
+    if (key.startsWith('prognosis-'))
+        return t('ClinicalImpression / Prognosis');
+    if (key.startsWith('discharge-condition-'))
+        return t('Condition / Keadaan saat pulang');
+    if (key.startsWith('follow-up-'))
+        return t('ServiceRequest / Kontrol ulang');
+    if (key.startsWith('referral-'))
+        return t('ServiceRequest / Rujukan eksternal');
+    if (key.startsWith('procedure-')) return t('Procedure / Tindakan');
+    if (key.startsWith('education-')) return t('Procedure / Edukasi');
     if (key === 'resume') return t('Composition / Resume medis');
     if (key === 'MedicationRequest' || key.startsWith('prescription-'))
         return t('MedicationRequest / Resep');

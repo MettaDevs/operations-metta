@@ -675,6 +675,15 @@ export const coreEnCatalog = {
         'Payload conflicts with existing SATUSEHAT record',
     'Pemetaan kode atau petugas lab belum lengkap':
         'Laboratory code or practitioner mapping is incomplete',
+    'Pemetaan obat penyebab alergi atau pencatat belum lengkap':
+        'Allergy medication or recorder mapping is incomplete',
+    'Pemetaan SNOMED CT prognosis belum tersedia':
+        'SNOMED CT prognosis mapping is missing',
+    'Pemetaan SNOMED CT keadaan saat pulang belum tersedia':
+        'SNOMED CT discharge condition mapping is missing',
+    'Tanggal kontrol ulang belum diisi': 'Follow-up date is missing',
+    'Tujuan rujukan eksternal belum diisi':
+        'External referral destination is missing',
     'Hasil pemeriksaan lab belum lengkap': 'Laboratory results are incomplete',
     'Hasil lab belum terhubung ke spesimen':
         'Laboratory result is not linked to a specimen',
@@ -714,6 +723,17 @@ export const coreEnCatalog = {
     'Condition / Diagnosis': 'Condition / Diagnosis',
     'Condition / Keluhan utama': 'Condition / Chief complaint',
     'Condition / Keluhan tambahan': 'Condition / Additional complaint',
+    'AllergyIntolerance / Alergi obat':
+        'AllergyIntolerance / Medication allergy',
+    'Condition / Riwayat penyakit dahulu': 'Condition / Past medical history',
+    'Condition / Riwayat penyakit sekarang':
+        'Condition / Present illness history',
+    'ClinicalImpression / Prognosis': 'ClinicalImpression / Prognosis',
+    'Condition / Keadaan saat pulang': 'Condition / Discharge condition',
+    'ServiceRequest / Kontrol ulang': 'ServiceRequest / Follow-up',
+    'ServiceRequest / Rujukan eksternal': 'ServiceRequest / External referral',
+    'Procedure / Tindakan': 'Procedure / Procedure',
+    'Procedure / Edukasi': 'Procedure / Education',
     'Composition / Resume medis': 'Composition / Medical summary',
     'MedicationRequest / Resep': 'MedicationRequest / Prescription',
     'MedicationDispense / Penyerahan obat':

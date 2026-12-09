@@ -71,6 +71,9 @@ export async function readSatusehatVisit(
             where g.tenant_id = r.tenant_id and e.registrasi_id = r.id and g.deleted_at is null), '[]'::json) as diagnoses,
             coalesce((select json_agg(json_build_object(
                 'id', e.id, 'chief_complaint', e.keluhan_utama, 'additional_complaint', e.keluhan_tambahan, 'doctor_id', e.dokter_id,
+                'chief_code', complaint.codes->'chief_complaint', 'additional_code', complaint.codes->'additional_complaint',
+                'illness_duration', json_build_object('years', e.lama_sakit_tahun,
+                    'months', e.lama_sakit_bulan, 'days', e.lama_sakit_hari),
                 'vital', case when p.id is null then null else json_build_object(
                     'measured_at', to_char(p.diukur_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
                     'performer_id', p.diukur_oleh_nakes_id, 'consciousness', p.kesadaran,
@@ -82,6 +85,22 @@ export async function readSatusehatVisit(
             from sim_tr_pemeriksaan e
             join sim_tr_registrasi_tujuan d on d.tenant_id = e.tenant_id and d.id = e.tujuan_id and d.deleted_at is null
             left join sim_tr_pemeriksaan_fisik p on p.tenant_id = e.tenant_id and p.pemeriksaan_id = e.id and p.deleted_at is null
+            left join lateral (
+                select jsonb_object_agg(m.source_field, m.code) as codes from (
+                    select s.source_field, jsonb_build_object(
+                        'code', min(s.snomed_code), 'display', min(s.snomed_display)
+                    ) as code
+                    from sim_tr_pemeriksaan_keluhan_snomed s
+                    where s.tenant_id = e.tenant_id and s.pemeriksaan_id = e.id
+                      and s.status = 'matched' and s.assertion = 'present'
+                      and s.method in ('manual_clinician', 'exact_term_gate')
+                      and s.snomed_code ~ '^[0-9]{6,18}$' and btrim(s.snomed_display) <> ''
+                      and lower(btrim(s.source_span)) = lower(btrim(case s.source_field
+                          when 'chief_complaint' then e.keluhan_utama else e.keluhan_tambahan end))
+                    group by s.source_field
+                    having count(distinct s.snomed_code) = 1
+                ) m
+            ) complaint on true
             where e.tenant_id = r.tenant_id and e.registrasi_id = r.id and e.deleted_at is null), '[]'::json) as examinations
          from sim_tr_registrasi r
          where r.tenant_id = $1 and r.legal_entity_id = $2 and r.id = $3 and r.deleted_at is null`,
