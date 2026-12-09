@@ -46,6 +46,7 @@ import {
     activeDrugIdsOf,
     PatientAllergies,
 } from './medical-record.allergies.ts';
+import { readVisitLabSummaries } from '../../laboratory/order/lab-order.satusehat.ts';
 import {
     ExaminationOrders,
     type DiagnosisChoices,
@@ -1387,6 +1388,7 @@ export class MedicalRecords {
             prescriptionList,
             dischargeData,
             measurement,
+            labOrders,
         ] = await Promise.all([
             Promise.all(
                 activePanels.map(async (name) => ({
@@ -1474,6 +1476,12 @@ export class MedicalRecords {
                       [tenantId, header.id],
                   )
                 : Promise.resolve(undefined),
+            readVisitLabSummaries(
+                this.db,
+                tenantId,
+                destination.legal_entity_id,
+                { visitId: destination.visit_id },
+            ),
         ]);
         const panelValues: Partial<Record<PanelName, Values>> = {};
         for (const { name, row } of panelEntries) {
@@ -1578,6 +1586,7 @@ export class MedicalRecords {
                     measurement?.measured_by_name ?? null,
                 status: destination.status,
                 panels: active,
+                lab_orders: labOrders,
                 editable:
                     recordLockedMessage(destination.status) === null &&
                     this.workspace.permissions.has(

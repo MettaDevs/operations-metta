@@ -21,6 +21,7 @@ export {
     readSatusehatImmunizations,
     type ReadSatusehatImmunizations,
 } from './examination/immunization/immunization.satusehat.ts';
+export { readSatusehatKia } from './examination/kia/kia.satusehat.ts';
 import { clusterRoutes } from './clinical/cluster/cluster.routes.ts';
 import { diagnosisReferenceRoutes } from './clinical/diagnosis-reference/diagnosis-reference.routes.ts';
 import { drugRoutes } from './clinical/drug/drug.routes.ts';
@@ -33,6 +34,7 @@ import { snomedRoutes } from './clinical/snomed/snomed.routes.ts';
 import { vaccineRoutes } from './clinical/vaccine/vaccine.routes.ts';
 import { cpptRoutes } from './examination/cppt/cppt.routes.ts';
 import { immunizationRoutes } from './examination/immunization/immunization.routes.ts';
+import { kiaRoutes } from './examination/kia/kia.routes.ts';
 import { sidebarRoutes } from './examination/sidebar/sidebar.routes.ts';
 import { dischargeRoutes } from './examination/discharge/discharge.routes.ts';
 import {
@@ -95,6 +97,7 @@ export function healthcareRoutes() {
         ...examinationQueueRoutes(),
         ...medicalRecordRoutes(),
         ...immunizationRoutes(),
+        ...kiaRoutes(),
         ...dischargeRoutes(),
         ...cpptRoutes(),
         ...sidebarRoutes(),

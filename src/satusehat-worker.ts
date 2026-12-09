@@ -5,6 +5,7 @@ import {
     readSatusehatClinicalHistory,
     readSatusehatIdentity,
     readSatusehatImmunizations,
+    readSatusehatKia,
     readSatusehatLab,
     readSatusehatPrescriptions,
     readSatusehatProcedures,
@@ -20,6 +21,7 @@ import {
     publishSatusehatCarePlans,
     publishSatusehatClinicalHistory,
     publishSatusehatImmunizations,
+    publishSatusehatKia,
     publishSatusehatLab,
     publishSatusehatPharmacy,
     publishSatusehatProcedures,
@@ -143,6 +145,13 @@ try {
                                                 readSatusehatImmunizations,
                                             );
                                         },
+                                        async (context) =>
+                                            (
+                                                await publishSatusehatKia(
+                                                    context,
+                                                    readSatusehatKia,
+                                                )
+                                            ).references,
                                     ],
                                 )) || worked;
                     } finally {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Database } from '../../platform/database/index.ts';
-import { SatusehatFailure } from './satusehat.client.ts';
+import { SatusehatFailure, type SatusehatClient } from './satusehat.client.ts';
 import { deliver, type ClinicalContext } from './satusehat.outpatient.ts';
 import type { Scope } from './satusehat.settings.ts';
 
@@ -30,6 +30,39 @@ export type ReadSatusehatAllergies = (
     scope: Scope,
     visitId: string,
 ) => Promise<RecordedAllergy[]>;
+
+export const remoteSatusehatAllergySchema = z.object({
+    id: z.string(),
+    status: z.string().nullable(),
+    code: z.string().nullable(),
+    system: z.string().nullable(),
+    encounter_reference: z.string().nullable(),
+});
+export type RemoteSatusehatAllergy = z.infer<
+    typeof remoteSatusehatAllergySchema
+>;
+
+export async function fetchRemoteSatusehatAllergies(
+    client: SatusehatClient,
+    patientIhs: string,
+): Promise<{ items: RemoteSatusehatAllergy[]; incomplete: boolean }> {
+    const result = await client.search('AllergyIntolerance', {
+        patient: patientIhs,
+    });
+    return {
+        items: result.resources.map((item) => {
+            const firstCoding = item.code?.coding?.[0];
+            return {
+                id: item.id,
+                status: item.status ?? null,
+                code: firstCoding?.code ?? null,
+                system: firstCoding?.system ?? null,
+                encounter_reference: item.encounter?.reference ?? null,
+            };
+        }),
+        incomplete: result.incomplete,
+    };
+}
 
 function mappingRequired(allergy: RecordedAllergy, field: string) {
     const error = new SatusehatFailure('allergy_mapping_required', field);

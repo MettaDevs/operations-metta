@@ -4,7 +4,6 @@ export type LmsTuple = readonly [number, number, number];
 // Official WHO Child Growth Standards (Permenkes RI No. 2 Tahun 2020) LMS tables.
 // Source: WorldHealthOrganization/anthro growth standards (weianthro, lenanthro, bmianthro, wflanthro, wfhanthro).
 
-// Weight-for-Age (BB/U), months 0..60 (61 rows per sex)
 export const WHO_BB_U: Record<GrowthSex, readonly LmsTuple[]> = {
     M: [
         [0.3487, 3.3464, 0.14602],
@@ -134,7 +133,6 @@ export const WHO_BB_U: Record<GrowthSex, readonly LmsTuple[]> = {
     ],
 };
 
-// Length-for-Age (PB/U, recumbent), months 0..24 (25 rows per sex)
 export const WHO_PB_U: Record<GrowthSex, readonly LmsTuple[]> = {
     M: [
         [1, 49.8842, 0.03795],
@@ -274,7 +272,6 @@ export const WHO_TB_U: Record<GrowthSex, readonly LmsTuple[]> = {
     ],
 };
 
-// BMI-for-Age (IMT/U), months 0..60 (61 rows per sex)
 export const WHO_IMT_U: Record<GrowthSex, readonly LmsTuple[]> = {
     M: [
         [-0.3053, 13.4069, 0.0956],
@@ -404,7 +401,6 @@ export const WHO_IMT_U: Record<GrowthSex, readonly LmsTuple[]> = {
     ],
 };
 
-// Weight-for-Length (BB/PB, recumbent), 45.0..110.0 cm in 0.5 cm steps (131 rows per sex)
 export const WHO_BB_PB: Record<GrowthSex, readonly LmsTuple[]> = {
     M: [
         [-0.3521, 2.441, 0.09182],
@@ -674,7 +670,6 @@ export const WHO_BB_PB: Record<GrowthSex, readonly LmsTuple[]> = {
     ],
 };
 
-// Weight-for-Height (BB/TB, standing), 65.0..120.0 cm in 0.5 cm steps (111 rows per sex)
 export const WHO_BB_TB: Record<GrowthSex, readonly LmsTuple[]> = {
     M: [
         [-0.3521, 7.4327, 0.08217],

@@ -14,6 +14,7 @@ import {
     type VisitSource,
 } from './satusehat.encounter.ts';
 import { checkIdentity, type IdentitySource } from './satusehat.identity.ts';
+import { readVisitEpisodeOfCareIds } from './satusehat.kia.ts';
 import {
     outpatientFacts,
     publishOutpatientSummary,
@@ -383,6 +384,9 @@ async function sync(
                     participants.set(ihs, role);
             }
         }
+        const episodeOfCareIds = forUpdate
+            ? await readVisitEpisodeOfCareIds(db, scope, visit.id)
+            : [];
         return encounterPayload({
             visit,
             organizationId: settings.organization_id,
@@ -394,6 +398,7 @@ async function sync(
             })),
             conditionIds,
             complaintIds,
+            episodeOfCareIds,
             remoteId: forUpdate,
         });
     };

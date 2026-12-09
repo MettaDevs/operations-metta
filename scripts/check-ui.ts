@@ -121,8 +121,6 @@ const tableStyle =
 const unsavedHint =
     'Kartu yang bisa diubah melaporkan isian yang belum disimpan lewat `dirty` (usePageDialogRecord, atau PageDialog bila pemanggil memegang isiannya), supaya Escape, Kembali, dan Tutup bertanya sebelum membuangnya.';
 
-// Dropdown pilihan tunggal wajib inline (InlineLookup), kecuali pilihan banyak (MultiSelect). Berkas lama yang
-// belum dimigrasikan sementara ada di scripts/check-ui-inline-dropdown-allowlist.json.
 const inlineDropdownAllowlistPath = join(
     root,
     'scripts/check-ui-inline-dropdown-allowlist.json',

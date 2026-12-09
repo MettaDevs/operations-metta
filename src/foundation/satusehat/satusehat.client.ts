@@ -104,6 +104,7 @@ export type ClinicalResourceType =
     | 'CarePlan'
     | 'ClinicalImpression'
     | 'Condition'
+    | 'EpisodeOfCare'
     | 'Immunization'
     | 'Observation'
     | 'Composition'
@@ -201,7 +202,7 @@ export class SatusehatClient {
         // Simpan path FHIR dan nomor aturan saja. Pesan remote dapat mengandung NIK atau isi rekam medis.
         const field =
             expression &&
-            /^(Encounter|Patient|Practitioner|Location|Organization|AllergyIntolerance|CarePlan|ClinicalImpression|Condition|Immunization|Observation|Composition|Procedure|Medication|MedicationRequest|MedicationDispense|QuestionnaireResponse|ServiceRequest|Specimen|DiagnosticReport)(?:\.[A-Za-z][A-Za-z0-9]*(?:\[\d{1,3}\])?){1,12}$/.test(
+            /^(Encounter|Patient|Practitioner|Location|Organization|AllergyIntolerance|CarePlan|ClinicalImpression|Condition|EpisodeOfCare|Immunization|Observation|Composition|Procedure|Medication|MedicationRequest|MedicationDispense|QuestionnaireResponse|ServiceRequest|Specimen|DiagnosticReport)(?:\.[A-Za-z][A-Za-z0-9]*(?:\[\d{1,3}\])?){1,12}$/.test(
                 expression,
             )
                 ? expression
@@ -254,9 +255,9 @@ export class SatusehatClient {
 
     private async fhir(
         path: string,
-        method: 'GET' | 'POST' | 'PUT',
+        method: 'GET' | 'POST' | 'PUT' | 'PATCH',
         query?: Record<string, string>,
-        payload?: object,
+        payload?: object | unknown[],
     ) {
         const url = new URL('/fhir-r4/v1/' + path, host);
         if (query) url.search = new URLSearchParams(query).toString();
@@ -269,7 +270,12 @@ export class SatusehatClient {
                         Authorization: 'Bearer ' + (await this.accessToken()),
                         Accept: 'application/json',
                         ...(payload
-                            ? { 'Content-Type': 'application/json' }
+                            ? {
+                                  'Content-Type':
+                                      method === 'PATCH'
+                                          ? 'application/json-patch+json'
+                                          : 'application/json',
+                              }
                             : {}),
                     },
                     ...(payload ? { body: JSON.stringify(payload) } : {}),
@@ -357,6 +363,30 @@ export class SatusehatClient {
             !id,
         );
         if (id && result.id !== id)
+            throw new SatusehatFailure('invalid_fhir_response');
+        return result;
+    }
+
+    async patch(
+        type: ClinicalResourceType | 'Encounter',
+        id: string,
+        operations: {
+            op: 'add' | 'replace' | 'remove';
+            path: string;
+            value?: unknown;
+        }[],
+    ) {
+        const result = this.parseResource(
+            type,
+            await this.fhir(
+                type + '/' + fhirId.parse(id),
+                'PATCH',
+                undefined,
+                operations,
+            ),
+            false,
+        );
+        if (result.id !== id)
             throw new SatusehatFailure('invalid_fhir_response');
         return result;
     }

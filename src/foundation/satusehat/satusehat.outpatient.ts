@@ -46,6 +46,7 @@ type QuestionnaireAnswer = {
     valueReference?: SubjectReference;
     valueCoding?: Coding;
     valueBoolean?: boolean;
+    valueString?: string;
 };
 type QuestionnaireItem = {
     linkId: string;

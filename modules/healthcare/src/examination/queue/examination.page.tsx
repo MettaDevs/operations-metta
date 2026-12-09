@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import {
+    Baby,
     CheckCircle2,
     FlaskConical,
     History,
@@ -43,6 +44,7 @@ import {
     ImmunizationPanel,
     useVisitImmunizationCount,
 } from '../immunization/immunization-panel.tsx';
+import { KiaPanel, useVisitKiaSummary } from '../kia/kia-panel.tsx';
 import {
     LabOrderPanel,
     useVisitLabOrderCount,
@@ -218,6 +220,7 @@ function ExaminationRecord({
     const [cpptOpen, setCpptOpen] = useState(false);
     const [labOpen, setLabOpen] = useState(false);
     const [immunizationOpen, setImmunizationOpen] = useState(false);
+    const [kiaOpen, setKiaOpen] = useState(false);
     const [draft, setDraft] = useState<MedicalRecordDraft>(
         carried ?? shown.data,
     );
@@ -623,6 +626,7 @@ function ExaminationRecord({
             : 'Anda dapat melihat pemeriksaan ini, tetapi belum diberi izin mengisinya.');
     const labCount = useVisitLabOrderCount(entry.visit_id);
     const immunizationCount = useVisitImmunizationCount(entry.id);
+    const kiaSummary = useVisitKiaSummary(entry.id);
 
     return (
         <div className="flex h-full min-h-0 flex-col">
@@ -686,6 +690,18 @@ function ExaminationRecord({
                                         : t('Imunisasi & KMS'),
                                 icon: <Syringe aria-hidden="true" />,
                                 onSelect: () => setImmunizationOpen(true),
+                            },
+                            {
+                                id: 'kia',
+                                label: kiaSummary.activeEpisode
+                                    ? t('Buku Pink KIA (H{ke} · {count} ANC)', {
+                                          ke: kiaSummary.activeEpisode
+                                              .kehamilan_ke,
+                                          count: kiaSummary.ancCount,
+                                      })
+                                    : t('Buku Pink KIA'),
+                                icon: <Baby aria-hidden="true" />,
+                                onSelect: () => setKiaOpen(true),
                             },
                         ],
                     },
@@ -820,6 +836,7 @@ function ExaminationRecord({
                             onRefer={editable ? refer : null}
                             cpptOpen={cpptOpen}
                             onCpptOpenChange={setCpptOpen}
+                            onOpenKia={() => setKiaOpen(true)}
                         />
                         <div
                             role="separator"
@@ -902,6 +919,17 @@ function ExaminationRecord({
                                 editable={editable && !busy}
                                 open={immunizationOpen}
                                 onOpenChange={setImmunizationOpen}
+                            />
+                            <KiaPanel
+                                destinationId={entry.id}
+                                defaultPractitionerId={
+                                    draft.anamnesis?.doctor_id ??
+                                    entry.practitioner_id ??
+                                    null
+                                }
+                                editable={editable && !busy}
+                                open={kiaOpen}
+                                onOpenChange={setKiaOpen}
                             />
                             {editable && (
                                 <Button
