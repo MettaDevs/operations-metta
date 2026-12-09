@@ -220,20 +220,24 @@ export class Dispensings {
 
     async show(prescriptionId: string) {
         this.workspace.guard('prescription', 'read');
-        const { data: prescription } = await new Prescriptions(
-            this.db,
-            this.workspace,
-        ).show(prescriptionId);
-        const active = await this.active(prescription.id);
-        const cancelled = await this.db.rows(
-            z.object({ number: z.string(), cancelled_at: z.string() }),
-            `select nomor as number, ${isoSql('dibatalkan_pada')} as cancelled_at from bill_farmasi
-             where tenant_id = $1 and resep_id = $2 and status = 'dibatalkan' and deleted_at is null
-             order by dibatalkan_pada`,
-            [this.scope.tenantId, prescription.id],
-        );
+        const id = lookupId(prescriptionId);
+        if (!id) abort(404, 'Not Found');
+        const [{ data: prescription }, active, cancelled] = await Promise.all([
+            new Prescriptions(this.db, this.workspace).show(id),
+            this.active(id),
+            this.db.rows(
+                z.object({ number: z.string(), cancelled_at: z.string() }),
+                `select nomor as number, ${isoSql('dibatalkan_pada')} as cancelled_at from bill_farmasi
+                 where tenant_id = $1 and resep_id = $2 and status = 'dibatalkan' and deleted_at is null
+                 order by dibatalkan_pada`,
+                [this.scope.tenantId, id],
+            ),
+        ]);
         const location = active?.location ?? prescription.location;
-        const lines = await this.lines(prescription.id, active);
+        const [lines, fees] = await Promise.all([
+            this.lines(prescription.id, active),
+            active ? this.fees(active.id) : Promise.resolve([]),
+        ]);
         const itemIds = [
             ...new Set(
                 lines.flatMap((line) => [
@@ -259,7 +263,7 @@ export class Dispensings {
                 prescription,
                 dispensing: active ? this.withoutPrescription(active) : null,
                 lines,
-                fees: active ? await this.fees(active.id) : [],
+                fees,
                 cancelled,
                 stock: itemIds.map((itemId) => ({
                     item_id: itemId,
