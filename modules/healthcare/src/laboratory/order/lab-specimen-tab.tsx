@@ -1,3 +1,4 @@
+import { ActionButton } from '@operations-metta/ui/action-button';
 import { Badge } from '@operations-metta/ui/badge';
 import { Button } from '@operations-metta/ui/button';
 import {
@@ -7,12 +8,17 @@ import {
 import { DateTimePicker } from '@operations-metta/ui/date-time-picker';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
 import { useT } from '@operations-metta/ui/i18n';
+import { InlineLookup } from '@operations-metta/ui/inline-lookup';
 import { Input } from '@operations-metta/ui/input';
+import {
+    PageDialogBody,
+    PageDialogToolbar,
+} from '@operations-metta/ui/page-dialog';
 import { Select } from '@operations-metta/ui/select';
 import { Textarea } from '@operations-metta/ui/textarea';
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { toast } from 'sonner';
 import { api, errorText, type ApiBody } from '@core/platform/shell/index.ts';
 import {
@@ -30,14 +36,19 @@ export function LabSpecimenTab({
     metadata,
     editable,
     onUpdated,
+    portalContainer,
+    inDialog = false,
 }: {
     order: OrderDetail;
     metadata: LabMeta;
     editable: boolean;
     onUpdated: () => void;
+    portalContainer?: RefObject<HTMLDivElement | null>;
+    inDialog?: boolean;
 }): ReactNode {
     const t = useT();
     const [busy, setBusy] = useState(false);
+    const [showExtra, setShowExtra] = useState(false);
 
     const specimenStatusItems: { value: LabSpecimenStatus; label: string }[] = [
         { value: 'available', label: t('Tersedia (available)') },
@@ -95,20 +106,69 @@ export function LabSpecimenTab({
         note: '',
     });
 
-    const practitionerItems = [
-        { value: '__none__', label: t('Belum dipilih') },
-        ...metadata.practitioners.map((p) => ({
-            value: p.id,
-            label: p.profession_name
-                ? `${p.name} · ${p.profession_name}`
-                : p.name,
-        })),
+    const selectedSpecimenType =
+        metadata.specimen_types.find((st) => st.id === form.specimen_type_id) ??
+        null;
+    const selectedUnit =
+        metadata.units.find(
+            (u) =>
+                u.name.toLowerCase() === form.quantity_unit.toLowerCase() ||
+                u.code.toLowerCase() === form.quantity_unit.toLowerCase(),
+        ) ?? null;
+    const selectedCollector =
+        metadata.practitioners.find(
+            (p) => p.id === form.collector_practitioner_id,
+        ) ?? null;
+    const selectedReceiver =
+        metadata.practitioners.find(
+            (p) => p.id === form.receiver_practitioner_id,
+        ) ?? null;
+
+    const specimenTypeColumns = [
+        {
+            id: 'name',
+            header: t('Jenis Spesimen'),
+            width: 240,
+            cell: (item: LabMeta['specimen_types'][number]) => item.name,
+        },
+        {
+            id: 'snomed',
+            header: t('Kode SNOMED'),
+            width: 130,
+            cell: (item: LabMeta['specimen_types'][number]) => item.snomed_code,
+        },
     ];
 
-    const specimenTypeItems = metadata.specimen_types.map((st) => ({
-        value: st.id,
-        label: `${st.name} (SNOMED ${st.snomed_code})`,
-    }));
+    const unitColumns = [
+        {
+            id: 'code',
+            header: t('Kode'),
+            width: 110,
+            cell: (item: LabMeta['units'][number]) => item.code,
+        },
+        {
+            id: 'name',
+            header: t('Nama'),
+            width: 180,
+            cell: (item: LabMeta['units'][number]) => item.name,
+        },
+    ];
+
+    const practitionerColumns = [
+        {
+            id: 'name',
+            header: t('Nama Petugas'),
+            width: 220,
+            cell: (item: LabMeta['practitioners'][number]) => item.name,
+        },
+        {
+            id: 'profession',
+            header: t('Profesi'),
+            width: 160,
+            cell: (item: LabMeta['practitioners'][number]) =>
+                item.profession_name ?? '-',
+        },
+    ];
 
     const addSpecimen = async () => {
         setBusy(true);
@@ -148,9 +208,7 @@ export function LabSpecimenTab({
                     specimen_condition: form.specimen_condition || null,
                     expires_at: form.expires_at || null,
                     responsible_practitioner_id:
-                        form.responsible_practitioner_id === '__none__'
-                            ? null
-                            : form.responsible_practitioner_id,
+                        order.responsible_practitioner_id ?? null,
                     note: form.note || null,
                 },
             });
@@ -287,43 +345,46 @@ export function LabSpecimenTab({
         });
     }
 
-    return (
+    const content = (
         <div className="space-y-6">
             {editable && (
-                <div className="space-y-4 rounded-md border p-4">
+                <div className="space-y-4 rounded-lg border bg-card p-4">
                     <div className="flex items-center justify-between">
-                        <div>
-                            <h3 className="text-sm font-semibold">
-                                {t('Catat Pengambilan & Penerimaan Spesimen')}
-                            </h3>
-                            <p className="text-xs text-muted-foreground">
-                                {t(
-                                    'Mengikuti profil Specimen SATUSEHAT FHIR R4 (SNOMED CT, UCUM, fastingStatus, receivedTime, dan TransportedTime).',
-                                )}
-                            </p>
-                        </div>
-                        <Button
-                            type="button"
-                            size="sm"
-                            disabled={busy}
-                            onClick={() => void addSpecimen()}
-                        >
-                            <Plus className="mr-1.5 size-4" />
-                            {t('Tambah Spesimen')}
-                        </Button>
+                        <h3 className="text-sm font-semibold">
+                            {t('Catat Pengambilan & Penerimaan Spesimen')}
+                        </h3>
+                        {!inDialog && (
+                            <ActionButton
+                                action="save"
+                                type="button"
+                                pending={busy}
+                                onClick={() => void addSpecimen()}
+                            />
+                        )}
                     </div>
                     <FormGrid>
                         <FormControl>
-                            <Select
-                                label={t('Jenis Spesimen (SNOMED CT)')}
-                                items={specimenTypeItems}
-                                value={form.specimen_type_id}
-                                onValueChange={(v) =>
+                            <InlineLookup
+                                label={t('Jenis Spesimen')}
+                                items={metadata.specimen_types}
+                                value={selectedSpecimenType}
+                                displayValue={selectedSpecimenType?.name ?? ''}
+                                onValueChange={(item) =>
                                     setForm({
                                         ...form,
-                                        specimen_type_id: v ?? '',
+                                        specimen_type_id: item.id,
                                     })
                                 }
+                                getItemValue={(item) => item.id}
+                                getItemLabel={(item) => item.name}
+                                getSearchText={(item) =>
+                                    `${item.name} ${item.snomed_code} ${item.code}`
+                                }
+                                placeholder={t('Cari jenis spesimen…')}
+                                showDetails={false}
+                                showFullList={false}
+                                portalContainer={portalContainer}
+                                columns={specimenTypeColumns}
                             />
                         </FormControl>
                         <FormControl>
@@ -356,16 +417,29 @@ export function LabSpecimenTab({
                             />
                         </FormControl>
                         <FormControl>
-                            <Input
-                                label={t('Satuan (UCUM)')}
-                                placeholder={t('mL')}
-                                value={form.quantity_unit}
-                                onChange={(e) =>
+                            <InlineLookup
+                                label={t('Satuan')}
+                                items={metadata.units}
+                                value={selectedUnit}
+                                displayValue={
+                                    selectedUnit?.name ?? form.quantity_unit
+                                }
+                                onValueChange={(item) =>
                                     setForm({
                                         ...form,
-                                        quantity_unit: e.target.value,
+                                        quantity_unit: item.name,
                                     })
                                 }
+                                getItemValue={(item) => item.id}
+                                getItemLabel={(item) => item.name}
+                                getSearchText={(item) =>
+                                    `${item.code} ${item.name}`
+                                }
+                                placeholder={t('Pilih satuan…')}
+                                showDetails={false}
+                                showFullList={false}
+                                portalContainer={portalContainer}
+                                columns={unitColumns}
                             />
                         </FormControl>
                         <FormControl>
@@ -381,87 +455,32 @@ export function LabSpecimenTab({
                             />
                         </FormControl>
                         <FormControl>
-                            <Select
+                            <InlineLookup
                                 label={t('Petugas Pengambil')}
-                                items={practitionerItems}
-                                value={form.collector_practitioner_id}
-                                onValueChange={(v) =>
+                                items={metadata.practitioners}
+                                value={selectedCollector}
+                                displayValue={selectedCollector?.name ?? ''}
+                                onValueChange={(item) =>
                                     setForm({
                                         ...form,
-                                        collector_practitioner_id:
-                                            v ?? '__none__',
+                                        collector_practitioner_id: item.id,
                                     })
                                 }
-                            />
-                        </FormControl>
-                        <FormControl>
-                            <Input
-                                label={t('Metode Pengambilan')}
-                                placeholder={t('Venipuncture')}
-                                value={form.collection_method}
-                                onChange={(e) =>
-                                    setForm({
-                                        ...form,
-                                        collection_method: e.target.value,
-                                    })
+                                getItemValue={(item) => item.id}
+                                getItemLabel={(item) => item.name}
+                                getSearchText={(item) =>
+                                    `${item.name} ${item.profession_name ?? ''}`
                                 }
-                            />
-                        </FormControl>
-                        <FormControl>
-                            <Input
-                                label={t('Lokasi Tubuh (Body Site)')}
-                                placeholder={t('Vena cubiti kanan')}
-                                value={form.body_site}
-                                onChange={(e) =>
-                                    setForm({
-                                        ...form,
-                                        body_site: e.target.value,
-                                    })
-                                }
-                            />
-                        </FormControl>
-                        <FormControl>
-                            <Select
-                                label={t('Status Puasa (HL7 v2-0916)')}
-                                items={fastingItems}
-                                value={form.fasting_status}
-                                onValueChange={(v) =>
-                                    setForm({
-                                        ...form,
-                                        fasting_status: v ?? '__none__',
-                                    })
-                                }
-                            />
-                        </FormControl>
-                        <FormControl>
-                            <Input
-                                label={t('Durasi Puasa (Jam)')}
-                                inputMode="decimal"
-                                placeholder={t('8')}
-                                value={form.fasting_duration_hours}
-                                onChange={(e) =>
-                                    setForm({
-                                        ...form,
-                                        fasting_duration_hours: e.target.value,
-                                    })
-                                }
+                                placeholder={t('Belum dipilih')}
+                                showDetails={false}
+                                showFullList={false}
+                                portalContainer={portalContainer}
+                                columns={practitionerColumns}
                             />
                         </FormControl>
                         <FormControl>
                             <DateTimePicker
-                                label={t('Waktu Pengiriman (TransportedTime)')}
-                                value={form.transported_at}
-                                onValueChange={(value) =>
-                                    setForm({
-                                        ...form,
-                                        transported_at: value,
-                                    })
-                                }
-                            />
-                        </FormControl>
-                        <FormControl>
-                            <DateTimePicker
-                                label={t('Waktu Diterima Lab (receivedTime)')}
+                                label={t('Waktu Diterima Lab')}
                                 value={form.received_at}
                                 onValueChange={(value) =>
                                     setForm({
@@ -472,87 +491,180 @@ export function LabSpecimenTab({
                             />
                         </FormControl>
                         <FormControl>
-                            <Select
+                            <InlineLookup
                                 label={t('Petugas Penerima Lab')}
-                                items={practitionerItems}
-                                value={form.receiver_practitioner_id}
-                                onValueChange={(v) =>
+                                items={metadata.practitioners}
+                                value={selectedReceiver}
+                                displayValue={selectedReceiver?.name ?? ''}
+                                onValueChange={(item) =>
                                     setForm({
                                         ...form,
-                                        receiver_practitioner_id:
-                                            v ?? '__none__',
+                                        receiver_practitioner_id: item.id,
                                     })
                                 }
-                            />
-                        </FormControl>
-                        <FormControl>
-                            <Input
-                                label={t('Kondisi Spesimen')}
-                                placeholder={t('Baik / Layak')}
-                                value={form.specimen_condition}
-                                onChange={(e) =>
-                                    setForm({
-                                        ...form,
-                                        specimen_condition: e.target.value,
-                                    })
+                                getItemValue={(item) => item.id}
+                                getItemLabel={(item) => item.name}
+                                getSearchText={(item) =>
+                                    `${item.name} ${item.profession_name ?? ''}`
                                 }
-                            />
-                        </FormControl>
-                        <FormControl>
-                            <DateTimePicker
-                                label={t('Batas Waktu Stabilitas')}
-                                value={form.expires_at}
-                                onValueChange={(value) =>
-                                    setForm({
-                                        ...form,
-                                        expires_at: value,
-                                    })
-                                }
-                            />
-                        </FormControl>
-                        <FormControl>
-                            <Select
-                                label={t('Penanggung Jawab Lab')}
-                                items={practitionerItems}
-                                value={form.responsible_practitioner_id}
-                                onValueChange={(v) =>
-                                    setForm({
-                                        ...form,
-                                        responsible_practitioner_id:
-                                            v ?? '__none__',
-                                    })
-                                }
-                            />
-                        </FormControl>
-                        <FormControl>
-                            <Input
-                                label={t('Nomor Spesimen Nasional / ACSN')}
-                                placeholder={t('Opsional untuk rujukan')}
-                                value={form.national_specimen_number}
-                                onChange={(e) =>
-                                    setForm({
-                                        ...form,
-                                        national_specimen_number:
-                                            e.target.value,
-                                    })
-                                }
+                                placeholder={t('Belum dipilih')}
+                                showDetails={false}
+                                showFullList={false}
+                                portalContainer={portalContainer}
+                                columns={practitionerColumns}
                             />
                         </FormControl>
                     </FormGrid>
-                    <FormControl>
-                        <Textarea
-                            label={t('Catatan Spesimen')}
-                            rows={2}
-                            value={form.note}
-                            onChange={(e) =>
-                                setForm({ ...form, note: e.target.value })
-                            }
-                        />
-                    </FormControl>
+
+                    <div className="border-t pt-3">
+                        <button
+                            type="button"
+                            className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                            onClick={() => setShowExtra((prev) => !prev)}
+                        >
+                            {showExtra ? (
+                                <ChevronUp className="size-3.5" />
+                            ) : (
+                                <ChevronDown className="size-3.5" />
+                            )}
+                            {t('Detail Tambahan (Opsional)')}
+                        </button>
+                    </div>
+
+                    {showExtra && (
+                        <div className="space-y-4">
+                            <FormGrid>
+                                <FormControl>
+                                    <Input
+                                        label={t('Metode Pengambilan')}
+                                        placeholder={t('Venipuncture')}
+                                        value={form.collection_method}
+                                        onChange={(e) =>
+                                            setForm({
+                                                ...form,
+                                                collection_method:
+                                                    e.target.value,
+                                            })
+                                        }
+                                    />
+                                </FormControl>
+                                <FormControl>
+                                    <Input
+                                        label={t('Lokasi Tubuh (Body Site)')}
+                                        placeholder={t('Vena cubiti kanan')}
+                                        value={form.body_site}
+                                        onChange={(e) =>
+                                            setForm({
+                                                ...form,
+                                                body_site: e.target.value,
+                                            })
+                                        }
+                                    />
+                                </FormControl>
+                                <FormControl>
+                                    <Select
+                                        label={t('Status Puasa')}
+                                        items={fastingItems}
+                                        value={form.fasting_status}
+                                        onValueChange={(v) =>
+                                            setForm({
+                                                ...form,
+                                                fasting_status: v ?? '__none__',
+                                            })
+                                        }
+                                    />
+                                </FormControl>
+                                <FormControl>
+                                    <Input
+                                        label={t('Durasi Puasa (Jam)')}
+                                        inputMode="decimal"
+                                        placeholder={t('8')}
+                                        value={form.fasting_duration_hours}
+                                        onChange={(e) =>
+                                            setForm({
+                                                ...form,
+                                                fasting_duration_hours:
+                                                    e.target.value,
+                                            })
+                                        }
+                                    />
+                                </FormControl>
+                                <FormControl>
+                                    <DateTimePicker
+                                        label={t('Waktu Pengiriman')}
+                                        value={form.transported_at}
+                                        onValueChange={(value) =>
+                                            setForm({
+                                                ...form,
+                                                transported_at: value,
+                                            })
+                                        }
+                                    />
+                                </FormControl>
+                                <FormControl>
+                                    <Input
+                                        label={t('Kondisi Spesimen')}
+                                        placeholder={t('Baik / Layak')}
+                                        value={form.specimen_condition}
+                                        onChange={(e) =>
+                                            setForm({
+                                                ...form,
+                                                specimen_condition:
+                                                    e.target.value,
+                                            })
+                                        }
+                                    />
+                                </FormControl>
+                                <FormControl>
+                                    <DateTimePicker
+                                        label={t('Batas Waktu Stabilitas')}
+                                        value={form.expires_at}
+                                        onValueChange={(value) =>
+                                            setForm({
+                                                ...form,
+                                                expires_at: value,
+                                            })
+                                        }
+                                    />
+                                </FormControl>
+                                <FormControl>
+                                    <Input
+                                        label={t(
+                                            'Nomor Spesimen Nasional / ACSN',
+                                        )}
+                                        placeholder={t(
+                                            'Opsional untuk rujukan',
+                                        )}
+                                        value={form.national_specimen_number}
+                                        onChange={(e) =>
+                                            setForm({
+                                                ...form,
+                                                national_specimen_number:
+                                                    e.target.value,
+                                            })
+                                        }
+                                    />
+                                </FormControl>
+                            </FormGrid>
+                            <FormControl>
+                                <Textarea
+                                    label={t('Catatan Spesimen')}
+                                    rows={2}
+                                    value={form.note}
+                                    onChange={(e) =>
+                                        setForm({
+                                            ...form,
+                                            note: e.target.value,
+                                        })
+                                    }
+                                />
+                            </FormControl>
+                        </div>
+                    )}
                 </div>
             )}
 
-            <div className="space-y-2">
+            <div className="space-y-2 rounded-lg border bg-card p-4">
                 <h3 className="text-sm font-semibold">
                     {t('Daftar Spesimen ({count})', {
                         count: order.specimens.length,
@@ -569,5 +681,23 @@ export function LabSpecimenTab({
                 />
             </div>
         </div>
+    );
+
+    if (!inDialog) return content;
+
+    return (
+        <>
+            <PageDialogToolbar>
+                {editable && (
+                    <ActionButton
+                        action="save"
+                        type="button"
+                        pending={busy}
+                        onClick={() => void addSpecimen()}
+                    />
+                )}
+            </PageDialogToolbar>
+            <PageDialogBody className="py-3">{content}</PageDialogBody>
+        </>
     );
 }

@@ -3,6 +3,10 @@ import { lockChargeForChange } from '@core/foundation/billing/index.ts';
 import { NumberIssuer } from '@core/foundation/number-sequence/index.ts';
 import type { Workspace } from '@core/platform/access/index.ts';
 import {
+    maskNumber,
+    PartyAddresses,
+} from '@core/platform/address-book/index.ts';
+import {
     nowSql,
     type Bind,
     type Database,
@@ -25,6 +29,7 @@ import { publishLabOrderCharges } from './lab-order.charges.ts';
 import {
     labCatalogPackageSchema,
     labCatalogProcedureSchema,
+    labOrderAddItemsInputSchema,
     labOrderCancelInputSchema,
     labOrderCancelItemInputSchema,
     labOrderCreateInputSchema,
@@ -33,6 +38,7 @@ import {
     labOrderSaveInputSchema,
     labResultRowSchema,
     labSpecimenInputSchema,
+    type labVisitOrderRowSchema,
     labSpecimenRowSchema,
 } from './lab-order.schema.ts';
 import { publishLabChanged } from './lab-order.satusehat.ts';
@@ -278,53 +284,71 @@ export class LabOrders {
             's.operating_unit_id',
             bindings,
         );
-        const sections = await this.db.rows(
-            z.object({
-                id: z.string(),
-                code: z.string(),
-                name: z.string(),
-            }),
-            `select s.id, s.kode as code, s.nama as name
-             from sim_m_section s
-             where s.tenant_id = $1 and s.deleted_at is null and s.aktif
-               and s.jenis = 'laboratorium' and ${unitFilter}
-             order by s.nama`,
-            bindings,
-        );
-        const practitioners = await this.db.rows(
-            z.object({
-                id: z.string(),
-                name: z.string(),
-                profession_name: z.string().nullable(),
-            }),
-            `select n.id, p.name, pr.nama as profession_name
-             from sim_m_nakes n
-             join parties p on p.id = n.party_id
-             left join sim_m_profesi pr on pr.tenant_id = n.tenant_id and pr.id = n.profesi_id
-             where n.tenant_id = $1 and n.deleted_at is null and n.aktif
-             order by p.name`,
-            [tenantId],
-        );
-        const specimenTypes = await this.db.rows(
-            z.object({
-                id: z.string(),
-                code: z.string(),
-                name: z.string(),
-                snomed_code: z.string(),
-                snomed_name: z.string(),
-            }),
-            `select id, kode as code, nama as name, kode_snomed as snomed_code, nama_snomed as snomed_name
-             from sim_m_lab_jenis_spesimen
-             where tenant_id = $1 and deleted_at is null and aktif
-             order by urutan, nama`,
-            [tenantId],
-        );
-        const policy = await readLabPolicy(this.db, tenantId);
+        const [sections, practitioners, specimenTypes, units, policy] =
+            await Promise.all([
+                this.db.rows(
+                    z.object({
+                        id: z.string(),
+                        code: z.string(),
+                        name: z.string(),
+                    }),
+                    `select s.id, s.kode as code, s.nama as name
+                     from sim_m_section s
+                     where s.tenant_id = $1 and s.deleted_at is null and s.aktif
+                       and s.jenis = 'laboratorium' and ${unitFilter}
+                     order by s.nama`,
+                    bindings,
+                ),
+                this.db.rows(
+                    z.object({
+                        id: z.string(),
+                        name: z.string(),
+                        profession_name: z.string().nullable(),
+                    }),
+                    `select n.id, p.name, pr.nama as profession_name
+                     from sim_m_nakes n
+                     join parties p on p.id = n.party_id
+                     left join sim_m_profesi pr on pr.tenant_id = n.tenant_id and pr.id = n.profesi_id
+                     where n.tenant_id = $1 and n.deleted_at is null and n.aktif
+                     order by p.name`,
+                    [tenantId],
+                ),
+                this.db.rows(
+                    z.object({
+                        id: z.string(),
+                        code: z.string(),
+                        name: z.string(),
+                        snomed_code: z.string(),
+                        snomed_name: z.string(),
+                    }),
+                    `select id, kode as code, nama as name, kode_snomed as snomed_code, nama_snomed as snomed_name
+                     from sim_m_lab_jenis_spesimen
+                     where tenant_id = $1 and deleted_at is null and aktif
+                     order by urutan, nama`,
+                    [tenantId],
+                ),
+                this.workspace.legalEntityId
+                    ? this.db.rows(
+                          z.object({
+                              id: z.string(),
+                              code: z.string(),
+                              name: z.string(),
+                          }),
+                          `select id, kode as code, nama as name
+                           from gd_m_satuan
+                           where tenant_id = $1 and legal_entity_id = $2 and deleted_at is null
+                           order by nama`,
+                          [tenantId, this.workspace.legalEntityId],
+                      )
+                    : Promise.resolve([]),
+                readLabPolicy(this.db, tenantId),
+            ]);
         return {
             today: new Date().toISOString().slice(0, 10),
             sections,
             practitioners,
             specimen_types: specimenTypes,
+            units,
             policy: {
                 charge_timing: policy.chargeTiming,
                 hold_cashier_until_complete: policy.holdCashierUntilComplete,
@@ -480,8 +504,14 @@ export class LabOrders {
         this.guardReadOrOrder();
         if (!lookupId(visitId)) abort(404, 'Not Found');
         const tenantId = this.workspace.tenantId;
-        const rows = await this.db.rows(
-            labOrderQueueRowSchema,
+        const headerRows = await this.db.rows(
+            labOrderQueueRowSchema.extend({
+                conclusion: z.string().nullable(),
+                examiner_name: z.string().nullable(),
+                responsible_name: z.string().nullable(),
+                external_referral: z.boolean(),
+                external_vendor_name: z.string().nullable(),
+            }),
             `select o.id, o.no_order as order_number, o.registrasi_id as visit_id,
                     r.no_reg as registration_number, o.tanggal::text as date,
                     o.dipesan_pada::text as ordered_at, o.sumber as source,
@@ -490,6 +520,11 @@ export class LabOrders {
                     pp.name as patient_name, pp.gender as patient_gender,
                     tp.nama as patient_type_name, reqp.name as requester_name,
                     o.status, o.prioritas as priority, o.hasil_kritis as critical_result,
+                    o.kesimpulan as conclusion,
+                    examp.name as examiner_name,
+                    respp.name as responsible_name,
+                    o.rujuk_eksternal as external_referral,
+                    o.nama_vendor_eksternal as external_vendor_name,
                     (select count(*)::int from sim_tr_lab_order_item i
                      where i.tenant_id = o.tenant_id and i.lab_order_id = o.id
                        and i.status = 'aktif' and i.deleted_at is null) as item_count,
@@ -505,11 +540,88 @@ export class LabOrders {
              left join sim_m_tipe_pasien tp on tp.tenant_id = r.tenant_id and tp.id = r.tipe_pasien_id
              left join sim_m_nakes reqn on reqn.tenant_id = o.tenant_id and reqn.id = o.peminta_nakes_id
              left join parties reqp on reqp.id = reqn.party_id
+             left join sim_m_nakes examn on examn.tenant_id = o.tenant_id and examn.id = o.pemeriksa_nakes_id
+             left join parties examp on examp.id = examn.party_id
+             left join sim_m_nakes respn on respn.tenant_id = o.tenant_id and respn.id = o.penanggung_jawab_nakes_id
+             left join parties respp on respp.id = respn.party_id
              where o.tenant_id = $1 and o.registrasi_id = $2 and o.deleted_at is null
              order by o.dipesan_pada desc`,
             [tenantId, visitId],
         );
-        return { data: rows };
+
+        if (headerRows.length === 0) {
+            const empty: z.infer<typeof labVisitOrderRowSchema>[] = [];
+            return { data: empty };
+        }
+
+        const orderIdsParam = `{${headerRows.map((r) => r.id).join(',')}}`;
+        const allItems = await this.db.rows(
+            labOrderItemRowSchema.extend({ order_id: z.string() }),
+            `select i.id, i.lab_order_id as order_id, i.urutan as sort_order,
+                    i.tindakan_id as procedure_id,
+                    m.kode as procedure_code, m.nama as procedure_name,
+                    c.nama as category_name, m.kode_loinc as loinc_code,
+                    trim_scale(i.tarif)::text as tariff, i.status,
+                    i.batal_pada::text as cancelled_at, i.alasan_batal as cancel_reason
+             from sim_tr_lab_order_item i
+             join sim_m_tindakan m on m.tenant_id = i.tenant_id and m.id = i.tindakan_id
+             left join sim_m_tindakan_kategori c on c.tenant_id = m.tenant_id and c.id = m.kategori_id
+             where i.tenant_id = $1 and i.lab_order_id = any($2::uuid[]) and i.deleted_at is null
+             order by i.urutan, i.id`,
+            [tenantId, orderIdsParam],
+        );
+
+        const allResults = await this.db.rows(
+            labResultRowSchema.extend({ order_id: z.string() }),
+            `select h.id, h.lab_order_id as order_id,
+                    h.lab_order_item_id as order_item_id, h.parameter_id,
+                    h.parent_hasil_id as parent_result_id, h.lab_sampel_id as specimen_id,
+                    h.kode as code, h.nama as name, h.urutan as sort_order, h.level,
+                    h.induk as is_parent, h.satuan as unit, h.kode_ucum as ucum_code,
+                    h.nilai_rujukan as reference_value,
+                    case when h.rujukan_bawah is null then null else trim_scale(h.rujukan_bawah)::text end as reference_low,
+                    case when h.rujukan_atas is null then null else trim_scale(h.rujukan_atas)::text end as reference_high,
+                    h.tipe_hasil as result_type, h.kode_loinc as loinc_code,
+                    h.hasil as value,
+                    case when h.hasil_numerik is null then null else trim_scale(h.hasil_numerik)::text end as numeric_value,
+                    h.interpretasi as interpretation, h.catatan as note,
+                    h.diperiksa_pada::text as examined_at,
+                    h.diperiksa_oleh_nakes_id as examiner_practitioner_id
+             from sim_tr_lab_hasil h
+             where h.tenant_id = $1 and h.lab_order_id = any($2::uuid[]) and h.deleted_at is null
+             order by h.urutan, h.kode, h.id`,
+            [tenantId, orderIdsParam],
+        );
+
+        const itemsByOrder = new Map<
+            string,
+            z.infer<typeof labOrderItemRowSchema>[]
+        >();
+        for (const item of allItems) {
+            const { order_id, ...rest } = item;
+            const list = itemsByOrder.get(order_id) ?? [];
+            list.push(rest);
+            itemsByOrder.set(order_id, list);
+        }
+
+        const resultsByOrder = new Map<
+            string,
+            z.infer<typeof labResultRowSchema>[]
+        >();
+        for (const result of allResults) {
+            const { order_id, ...rest } = result;
+            const list = resultsByOrder.get(order_id) ?? [];
+            list.push(rest);
+            resultsByOrder.set(order_id, list);
+        }
+
+        return {
+            data: headerRows.map((row) => ({
+                ...row,
+                items: itemsByOrder.get(row.id) ?? [],
+                results: resultsByOrder.get(row.id) ?? [],
+            })),
+        };
     }
 
     async show(id: string) {
@@ -558,11 +670,28 @@ export class LabOrders {
                 cancel_reason: z.string().nullable(),
                 charges_sent_at: z.string().nullable(),
                 patient_id: z.string(),
+                patient_party_id: z.string(),
                 medical_record_number: z.string(),
+                patient_old_number: z.string().nullable(),
+                patient_document_number: z.string().nullable(),
+                patient_blood_type_code: z.string().nullable(),
+                patient_father_name: z.string().nullable(),
+                patient_mother_name: z.string().nullable(),
                 patient_name: z.string(),
                 patient_gender: z.string().nullable(),
+                patient_birth_place: z.string().nullable(),
                 patient_birth_date: z.string().nullable(),
+                patient_age_years: z.number().nullable(),
+                patient_age_months: z.number().nullable(),
+                patient_age_days: z.number().nullable(),
+                patient_marital_status_code: z.string().nullable(),
+                patient_religion_code: z.string().nullable(),
+                patient_education_code: z.string().nullable(),
+                patient_occupation_name: z.string().nullable(),
+                patient_family_status_code: z.string().nullable(),
+                patient_nationality_name: z.string().nullable(),
                 patient_type_name: z.string().nullable(),
+                patient_type_id: z.string().nullable(),
                 version: z.number(),
             }),
             `select o.id, o.no_order as order_number, o.registrasi_id as visit_id,
@@ -582,10 +711,25 @@ export class LabOrders {
                     o.mulai_pada::text as started_at, o.selesai_pada::text as completed_at,
                     o.batal_pada::text as cancelled_at, o.alasan_batal as cancel_reason,
                     o.tagihan_dikirim_pada::text as charges_sent_at,
-                    r.pasien_id as patient_id, ps.nrm as medical_record_number,
+                    r.pasien_id as patient_id, ps.party_id as patient_party_id,
+                    ps.nrm as medical_record_number, ps.nrm_lama as patient_old_number,
+                    ps.no_dokumen_rm as patient_document_number,
+                    ps.golongan_darah as patient_blood_type_code,
+                    ps.nama_ayah as patient_father_name,
+                    ps.nama_ibu as patient_mother_name,
                     pp.name as patient_name, pp.gender as patient_gender,
+                    pp.birth_place as patient_birth_place,
                     pp.birth_date::text as patient_birth_date,
-                    tp.nama as patient_type_name, o.version
+                    r.umur_tahun as patient_age_years,
+                    r.umur_bulan as patient_age_months,
+                    r.umur_hari as patient_age_days,
+                    pp.marital_status as patient_marital_status_code,
+                    pp.religion as patient_religion_code,
+                    pp.education as patient_education_code,
+                    oc.name as patient_occupation_name,
+                    ps.status_keluarga as patient_family_status_code,
+                    cr.name as patient_nationality_name,
+                    tp.nama as patient_type_name, r.tipe_pasien_id as patient_type_id, o.version
              from sim_tr_lab_order o
              join sim_tr_registrasi r on r.tenant_id = o.tenant_id and r.id = o.registrasi_id
              join sim_m_pasien ps on ps.tenant_id = r.tenant_id and ps.id = r.pasien_id
@@ -596,90 +740,198 @@ export class LabOrders {
              left join sim_m_tipe_pasien tp on tp.tenant_id = r.tenant_id and tp.id = r.tipe_pasien_id
              left join sim_m_nakes reqn on reqn.tenant_id = o.tenant_id and reqn.id = o.peminta_nakes_id
              left join parties reqp on reqp.id = reqn.party_id
+             left join occupations oc on oc.id = pp.occupation_id
+             left join country_regions cr on cr.code = pp.nationality_country_code
              where o.tenant_id = $1 and o.legal_entity_id = $2 and o.id = $3
                and o.deleted_at is null and ${unitFilter}`,
             bindings,
         );
         if (!order) abort(404, 'Not Found');
 
-        const items = await this.db.rows(
-            labOrderItemRowSchema,
-            `select i.id, i.urutan as sort_order, i.tindakan_id as procedure_id,
-                    m.kode as procedure_code, m.nama as procedure_name,
-                    c.nama as category_name, m.kode_loinc as loinc_code,
-                    trim_scale(i.tarif)::text as tariff, i.status,
-                    i.batal_pada::text as cancelled_at, i.alasan_batal as cancel_reason
-             from sim_tr_lab_order_item i
-             join sim_m_tindakan m on m.tenant_id = i.tenant_id and m.id = i.tindakan_id
-             left join sim_m_tindakan_kategori c on c.tenant_id = m.tenant_id and c.id = m.kategori_id
-             where i.tenant_id = $1 and i.lab_order_id = $2 and i.deleted_at is null
-             order by i.urutan, i.id`,
-            [tenantId, order.id],
-        );
+        const [
+            items,
+            results,
+            specimens,
+            referenceRows,
+            identifications,
+            locations,
+            contacts,
+            policy,
+        ] = await Promise.all([
+            this.db.rows(
+                labOrderItemRowSchema,
+                `select i.id, i.urutan as sort_order, i.tindakan_id as procedure_id,
+                        m.kode as procedure_code, m.nama as procedure_name,
+                        c.nama as category_name, m.kode_loinc as loinc_code,
+                        trim_scale(i.tarif)::text as tariff, i.status,
+                        i.batal_pada::text as cancelled_at, i.alasan_batal as cancel_reason
+                 from sim_tr_lab_order_item i
+                 join sim_m_tindakan m on m.tenant_id = i.tenant_id and m.id = i.tindakan_id
+                 left join sim_m_tindakan_kategori c on c.tenant_id = m.tenant_id and c.id = m.kategori_id
+                 where i.tenant_id = $1 and i.lab_order_id = $2 and i.deleted_at is null
+                 order by i.urutan, i.id`,
+                [tenantId, order.id],
+            ),
+            this.db.rows(
+                labResultRowSchema,
+                `select h.id, h.lab_order_item_id as order_item_id, h.parameter_id,
+                        h.parent_hasil_id as parent_result_id, h.lab_sampel_id as specimen_id,
+                        h.kode as code, h.nama as name, h.urutan as sort_order, h.level,
+                        h.induk as is_parent, h.satuan as unit, h.kode_ucum as ucum_code,
+                        h.nilai_rujukan as reference_value,
+                        case when h.rujukan_bawah is null then null else trim_scale(h.rujukan_bawah)::text end as reference_low,
+                        case when h.rujukan_atas is null then null else trim_scale(h.rujukan_atas)::text end as reference_high,
+                        h.tipe_hasil as result_type, h.kode_loinc as loinc_code,
+                        h.hasil as value,
+                        case when h.hasil_numerik is null then null else trim_scale(h.hasil_numerik)::text end as numeric_value,
+                        h.interpretasi as interpretation, h.catatan as note,
+                        h.diperiksa_pada::text as examined_at,
+                        h.diperiksa_oleh_nakes_id as examiner_practitioner_id
+                 from sim_tr_lab_hasil h
+                 where h.tenant_id = $1 and h.lab_order_id = $2 and h.deleted_at is null
+                 order by h.urutan, h.kode, h.id`,
+                [tenantId, order.id],
+            ),
+            this.db.rows(
+                labSpecimenRowSchema,
+                `select sp.id, sp.no_sampel as sample_number,
+                        sp.nomor_spesimen_nasional as national_specimen_number,
+                        sp.status, sp.jenis_spesimen_id as specimen_type_id,
+                        sp.jenis_spesimen_nama as specimen_type_name,
+                        sp.kode_snomed as snomed_code,
+                        case when sp.jumlah is null then null else trim_scale(sp.jumlah)::text end as quantity,
+                        sp.satuan_takaran as quantity_unit, sp.kode_ucum as ucum_code,
+                        sp.diambil_pada::text as collected_at,
+                        sp.diambil_oleh_nakes_id as collector_practitioner_id,
+                        cp.name as collector_name,
+                        sp.metode_pengambilan as collection_method,
+                        sp.kode_metode_snomed as collection_method_snomed,
+                        sp.lokasi_tubuh as body_site, sp.kode_lokasi_snomed as body_site_snomed,
+                        sp.status_puasa as fasting_status,
+                        case when sp.durasi_puasa_jam is null then null else trim_scale(sp.durasi_puasa_jam)::text end as fasting_duration_hours,
+                        sp.dikirim_pada::text as transported_at,
+                        sp.diterima_pada::text as received_at,
+                        sp.diterima_oleh_nakes_id as receiver_practitioner_id,
+                        rp.name as receiver_name,
+                        sp.kondisi_spesimen as specimen_condition,
+                        sp.batas_waktu_pada::text as expires_at,
+                        sp.penanggung_jawab_nakes_id as responsible_practitioner_id,
+                        pjp.name as responsible_name,
+                        sp.catatan as note, sp.version
+                 from sim_tr_lab_sampel sp
+                 left join sim_m_nakes cn on cn.tenant_id = sp.tenant_id and cn.id = sp.diambil_oleh_nakes_id
+                 left join parties cp on cp.id = cn.party_id
+                 left join sim_m_nakes rn on rn.tenant_id = sp.tenant_id and rn.id = sp.diterima_oleh_nakes_id
+                 left join parties rp on rp.id = rn.party_id
+                 left join sim_m_nakes pjn on pjn.tenant_id = sp.tenant_id and pjn.id = sp.penanggung_jawab_nakes_id
+                 left join parties pjp on pjp.id = pjn.party_id
+                 where sp.tenant_id = $1 and sp.lab_order_id = $2 and sp.deleted_at is null
+                 order by sp.diambil_pada desc, sp.id desc`,
+                [tenantId, order.id],
+            ),
+            this.db.rows(
+                z.object({
+                    category: z.string(),
+                    code: z.string(),
+                    name: z.string(),
+                }),
+                `select category, code, name
+                 from party_reference_values
+                 where category in ('marital_status', 'religion', 'education', 'blood_type', 'family_status', 'gender')`,
+            ),
+            this.db.rows(
+                z.object({
+                    type_code: z.string(),
+                    number: z.string(),
+                    data_sensitivity: z.string(),
+                }),
+                `select i.type_code, i.number, t.data_sensitivity
+                 from party_identifications i
+                 join party_identification_types t on t.code = i.type_code
+                 where i.tenant_id = $1 and i.party_id = $2 and i.deleted_at is null`,
+                [tenantId, order.patient_party_id],
+            ),
+            new PartyAddresses(this.db, this.workspace).locations(
+                order.patient_party_id,
+            ),
+            new PartyAddresses(this.db, this.workspace).contacts(
+                order.patient_party_id,
+            ),
+            readLabPolicy(this.db, tenantId),
+        ]);
 
-        const results = await this.db.rows(
-            labResultRowSchema,
-            `select h.id, h.lab_order_item_id as order_item_id, h.parameter_id,
-                    h.parent_hasil_id as parent_result_id, h.lab_sampel_id as specimen_id,
-                    h.kode as code, h.nama as name, h.urutan as sort_order, h.level,
-                    h.induk as is_parent, h.satuan as unit, h.kode_ucum as ucum_code,
-                    h.nilai_rujukan as reference_value,
-                    case when h.rujukan_bawah is null then null else trim_scale(h.rujukan_bawah)::text end as reference_low,
-                    case when h.rujukan_atas is null then null else trim_scale(h.rujukan_atas)::text end as reference_high,
-                    h.tipe_hasil as result_type, h.kode_loinc as loinc_code,
-                    h.hasil as value,
-                    case when h.hasil_numerik is null then null else trim_scale(h.hasil_numerik)::text end as numeric_value,
-                    h.interpretasi as interpretation, h.catatan as note,
-                    h.diperiksa_pada::text as examined_at,
-                    h.diperiksa_oleh_nakes_id as examiner_practitioner_id
-             from sim_tr_lab_hasil h
-             where h.tenant_id = $1 and h.lab_order_id = $2 and h.deleted_at is null
-             order by h.urutan, h.kode, h.id`,
-            [tenantId, order.id],
+        const refMap = new Map(
+            referenceRows.map((row) => [
+                `${row.category}:${row.code}`,
+                row.name,
+            ]),
         );
-
-        const specimens = await this.db.rows(
-            labSpecimenRowSchema,
-            `select sp.id, sp.no_sampel as sample_number,
-                    sp.nomor_spesimen_nasional as national_specimen_number,
-                    sp.status, sp.jenis_spesimen_id as specimen_type_id,
-                    sp.jenis_spesimen_nama as specimen_type_name,
-                    sp.kode_snomed as snomed_code,
-                    case when sp.jumlah is null then null else trim_scale(sp.jumlah)::text end as quantity,
-                    sp.satuan_takaran as quantity_unit, sp.kode_ucum as ucum_code,
-                    sp.diambil_pada::text as collected_at,
-                    sp.diambil_oleh_nakes_id as collector_practitioner_id,
-                    cp.name as collector_name,
-                    sp.metode_pengambilan as collection_method,
-                    sp.kode_metode_snomed as collection_method_snomed,
-                    sp.lokasi_tubuh as body_site, sp.kode_lokasi_snomed as body_site_snomed,
-                    sp.status_puasa as fasting_status,
-                    case when sp.durasi_puasa_jam is null then null else trim_scale(sp.durasi_puasa_jam)::text end as fasting_duration_hours,
-                    sp.dikirim_pada::text as transported_at,
-                    sp.diterima_pada::text as received_at,
-                    sp.diterima_oleh_nakes_id as receiver_practitioner_id,
-                    rp.name as receiver_name,
-                    sp.kondisi_spesimen as specimen_condition,
-                    sp.batas_waktu_pada::text as expires_at,
-                    sp.penanggung_jawab_nakes_id as responsible_practitioner_id,
-                    pjp.name as responsible_name,
-                    sp.catatan as note, sp.version
-             from sim_tr_lab_sampel sp
-             left join sim_m_nakes cn on cn.tenant_id = sp.tenant_id and cn.id = sp.diambil_oleh_nakes_id
-             left join parties cp on cp.id = cn.party_id
-             left join sim_m_nakes rn on rn.tenant_id = sp.tenant_id and rn.id = sp.diterima_oleh_nakes_id
-             left join parties rp on rp.id = rn.party_id
-             left join sim_m_nakes pjn on pjn.tenant_id = sp.tenant_id and pjn.id = sp.penanggung_jawab_nakes_id
-             left join parties pjp on pjp.id = pjn.party_id
-             where sp.tenant_id = $1 and sp.lab_order_id = $2 and sp.deleted_at is null
-             order by sp.diambil_pada desc, sp.id desc`,
-            [tenantId, order.id],
+        const refLabel = (category: string, code: string | null) =>
+            code ? (refMap.get(`${category}:${code}`) ?? code) : null;
+        const fullIdentification = this.workspace.permissions.has(
+            'healthcare.patient.identification',
         );
+        const identification = (type: string) => {
+            const row = identifications.find((item) => item.type_code === type);
+            if (!row) return null;
+            return row.data_sensitivity === 'sensitive' && !fullIdentification
+                ? maskNumber(row.number)
+                : row.number;
+        };
+        const chosenAddress =
+            locations.find((item) => item.purposes.includes('domicile')) ??
+            locations.find((item) => item.purposes.includes('identity_card')) ??
+            locations[0] ??
+            null;
+        const contactValue = (type: string) =>
+            contacts.find((item) => item.type === type && item.is_primary)
+                ?.value ??
+            contacts.find((item) => item.type === type)?.value ??
+            null;
 
-        const policy = await readLabPolicy(this.db, tenantId);
         return {
             data: {
                 ...order,
+                patient_profile: {
+                    old_number: order.patient_old_number,
+                    document_number: order.patient_document_number,
+                    blood_type: refLabel(
+                        'blood_type',
+                        order.patient_blood_type_code,
+                    ),
+                    email: contactValue('email'),
+                    nik: identification('nik'),
+                    family_card_number: identification('family_card'),
+                    father_name: order.patient_father_name,
+                    mother_name: order.patient_mother_name,
+                    birth_place: order.patient_birth_place,
+                    birth_date: order.patient_birth_date,
+                    age_years: order.patient_age_years,
+                    age_months: order.patient_age_months,
+                    age_days: order.patient_age_days,
+                    marital_status: refLabel(
+                        'marital_status',
+                        order.patient_marital_status_code,
+                    ),
+                    religion: refLabel('religion', order.patient_religion_code),
+                    education: refLabel(
+                        'education',
+                        order.patient_education_code,
+                    ),
+                    occupation_name: order.patient_occupation_name,
+                    phone: contactValue('phone'),
+                    gender: refLabel('gender', order.patient_gender),
+                    family_status: refLabel(
+                        'family_status',
+                        order.patient_family_status_code,
+                    ),
+                    nationality_name: order.patient_nationality_name,
+                    address: chosenAddress?.formatted ?? null,
+                    province_name: chosenAddress?.province ?? null,
+                    regency_name: chosenAddress?.city ?? null,
+                    district_name: chosenAddress?.district ?? null,
+                    village_name: chosenAddress?.village ?? null,
+                },
                 items,
                 results,
                 specimens,
@@ -782,6 +1034,7 @@ export class LabOrders {
             operatingUnitId: section.operating_unit_id,
         });
 
+        const orderDate = new Date().toISOString().slice(0, 10);
         const policy = await readLabPolicy(this.db, tenantId);
         const sendNow = policy.chargeTiming === 'saat_order';
 
@@ -796,7 +1049,7 @@ export class LabOrders {
             section_id: section.id,
             sumber: input.source,
             no_order: orderNumber,
-            tanggal: visit.date,
+            tanggal: orderDate,
             dipesan_pada: stamp,
             peminta_nakes_id: input.requesterPractitionerId ?? null,
             status: 'menunggu',
@@ -808,35 +1061,70 @@ export class LabOrders {
             updated_at: stamp,
         });
 
-        const priceLookup = new ProcedurePrices(this.db, tenantId);
-        for (const [idx, procedureId] of uniqueProcedureIds.entries()) {
+        await this.insertOrderItems({
+            tenantId,
+            orderId,
+            procedureIds: uniqueProcedureIds,
+            patientTypeId: visit.patient_type_id,
+            ktpPatient: visit.ktp_patient,
+            startSortOrder: 1,
+            stamp,
+        });
+
+        if (sendNow) {
+            await publishLabOrderCharges(this.db, tenantId, orderId);
+            if (
+                input.source === 'registrasi' &&
+                !policy.holdCashierUntilComplete
+            ) {
+                await publishVisitCompleted(this.db, tenantId, visit.id);
+            }
+        }
+
+        await this.publishChange(visit.id, section.operating_unit_id);
+        return orderId;
+    }
+
+    private async insertOrderItems(input: {
+        tenantId: string;
+        orderId: string;
+        procedureIds: string[];
+        patientTypeId: string | null;
+        ktpPatient: boolean;
+        startSortOrder: number;
+        stamp: string;
+    }) {
+        const priceLookup = new ProcedurePrices(this.db, input.tenantId);
+        for (const [idx, procedureId] of input.procedureIds.entries()) {
             const itemId = Bun.randomUUIDv7();
-            const tariffResult = await priceLookup.lookup({
-                procedureId,
-                patientTypeId: visit.patient_type_id,
-                practitionerId: null,
-                careClassId: null,
-                ktpPatient: visit.ktp_patient,
-                location: 'RJ',
-            });
+            const tariffResult = input.patientTypeId
+                ? await priceLookup.lookup({
+                      procedureId,
+                      patientTypeId: input.patientTypeId,
+                      practitionerId: null,
+                      careClassId: null,
+                      ktpPatient: input.ktpPatient,
+                      location: 'RJ',
+                  })
+                : null;
             await this.db.insert('sim_tr_lab_order_item', {
                 id: itemId,
-                tenant_id: tenantId,
-                lab_order_id: orderId,
-                urutan: idx + 1,
+                tenant_id: input.tenantId,
+                lab_order_id: input.orderId,
+                urutan: input.startSortOrder + idx,
                 tindakan_id: procedureId,
                 tarif: tariffResult?.price?.price ?? '0',
                 jenis_tarif: tariffResult?.tariff ?? 'none',
                 kelompok_harga_id: tariffResult?.priceGroupId ?? null,
                 tindakan_harga_id: tariffResult?.price?.priceRowId ?? null,
                 status: 'aktif',
-                created_at: stamp,
-                updated_at: stamp,
+                created_at: input.stamp,
+                updated_at: input.stamp,
             });
             for (const comp of tariffResult?.price?.components ?? []) {
                 await this.db.insert('sim_tr_lab_order_item_komponen', {
                     id: Bun.randomUUIDv7(),
-                    tenant_id: tenantId,
+                    tenant_id: input.tenantId,
                     lab_order_item_id: itemId,
                     komponen_biaya_id: comp.chargeComponentId,
                     qty: comp.quantity,
@@ -845,8 +1133,8 @@ export class LabOrders {
                     persen_insentif: comp.incentivePercent,
                     include_insentif: comp.includesIncentive,
                     harga: comp.price,
-                    created_at: stamp,
-                    updated_at: stamp,
+                    created_at: input.stamp,
+                    updated_at: input.stamp,
                 });
             }
 
@@ -874,7 +1162,7 @@ export class LabOrders {
                  from sim_m_tindakan_lab_parameter
                  where tenant_id = $1 and tindakan_id = $2 and aktif and deleted_at is null
                  order by level, urutan, kode, id`,
-                [tenantId, procedureId],
+                [input.tenantId, procedureId],
             );
 
             const parentParamIds = new Set(
@@ -891,8 +1179,8 @@ export class LabOrders {
                 if (!resultId) continue;
                 await this.db.insert('sim_tr_lab_hasil', {
                     id: resultId,
-                    tenant_id: tenantId,
-                    lab_order_id: orderId,
+                    tenant_id: input.tenantId,
+                    lab_order_id: input.orderId,
                     lab_order_item_id: itemId,
                     parameter_id: p.id,
                     parent_hasil_id: p.parent_id
@@ -910,24 +1198,11 @@ export class LabOrders {
                     rujukan_atas: p.reference_high,
                     tipe_hasil: p.result_type,
                     kode_loinc: p.loinc_code,
-                    created_at: stamp,
-                    updated_at: stamp,
+                    created_at: input.stamp,
+                    updated_at: input.stamp,
                 });
             }
         }
-
-        if (sendNow) {
-            await publishLabOrderCharges(this.db, tenantId, orderId);
-            if (
-                input.source === 'registrasi' &&
-                !policy.holdCashierUntilComplete
-            ) {
-                await publishVisitCompleted(this.db, tenantId, visit.id);
-            }
-        }
-
-        await this.publishChange(visit.id, section.operating_unit_id);
-        return orderId;
     }
 
     async create(body: unknown) {
@@ -1045,7 +1320,7 @@ export class LabOrders {
                      vendor_rujukan_nama = $8,
                      catatan_rujukan = $9,
                      mulai_pada = coalesce(mulai_pada, $10),
-                     selesai_pada = case when $1::varchar = 'selesai' then coalesce(selesai_pada, $10) else selesai_pada end,
+                     selesai_pada = case when $15 then coalesce(selesai_pada, $10) else selesai_pada end,
                      tagihan_dikirim_pada = case when $11 then coalesce(tagihan_dikirim_pada, $10) else tagihan_dikirim_pada end,
                      updated_at = $10
                  where tenant_id = $12 and id = $13 and version = $14 and deleted_at is null`,
@@ -1070,6 +1345,7 @@ export class LabOrders {
                     tenantId,
                     current.id,
                     expectedVersion(request, body),
+                    markComplete,
                 ],
             );
             if (!count) return 0;
@@ -1189,6 +1465,98 @@ export class LabOrders {
                 current.id,
             );
         });
+        return this.show(id);
+    }
+
+    async addItems(request: Request, id: string, body: unknown) {
+        this.workspace.guard('laboratory', 'manage');
+        const current = (await this.show(id)).data;
+        if (!isLabOrderEditableClinically(current.status))
+            validation({
+                status: 'Order laboratorium yang sudah dibatalkan tidak bisa ditambah.',
+            });
+        const parsed = labOrderAddItemsInputSchema.safeParse(body);
+        if (!parsed.success)
+            validation({
+                procedure_ids: 'Pilih minimal satu pemeriksaan laboratorium.',
+            });
+
+        const existingIds = new Set(
+            current.items
+                .filter((i) => i.status === 'aktif')
+                .map((i) => i.procedure_id),
+        );
+        const newIds = Array.from(new Set(parsed.data.procedure_ids)).filter(
+            (pid) => lookupId(pid) && !existingIds.has(pid),
+        );
+        if (newIds.length === 0)
+            validation({
+                procedure_ids:
+                    'Semua pemeriksaan yang dipilih sudah ada di order ini.',
+            });
+
+        const tenantId = this.workspace.tenantId;
+        const placeholders = newIds.map((_, i) => `$${i + 2}`).join(', ');
+        const validProcedures = await this.db.rows(
+            z.object({ id: z.string() }),
+            `select id from sim_m_tindakan
+             where tenant_id = $1 and id in (${placeholders}) and jenis = 'laboratorium'
+               and aktif and deleted_at is null`,
+            [tenantId, ...newIds],
+        );
+        if (validProcedures.length !== newIds.length)
+            validation({
+                procedure_ids:
+                    'Sebagian pemeriksaan laboratorium tidak ditemukan atau tidak aktif.',
+            });
+
+        const visitInfo = await this.db.one(
+            z.object({
+                patient_type_id: z.string().nullable(),
+                ktp_patient: z.boolean(),
+            }),
+            `select r.tipe_pasien_id as patient_type_id,
+                    coalesce(pp.nationality_country_code = 'ID', false) as ktp_patient
+             from sim_tr_registrasi r
+             join sim_m_pasien ps on ps.tenant_id = r.tenant_id and ps.id = r.pasien_id
+             join parties pp on pp.id = ps.party_id
+             where r.tenant_id = $1 and r.id = $2`,
+            [tenantId, current.visit_id],
+        );
+
+        const stamp = nowSql();
+        const updated = await this.db.transaction(async () => {
+            if (current.charges_sent_at !== null) {
+                await lockChargeForChange(this.db, this.workspace, {
+                    documentId: current.visit_id,
+                    message:
+                        'Kunjungan ini sudah dibayar di kasir. Batalkan pembayarannya dulu untuk menambah pemeriksaan lab.',
+                });
+            }
+            const count = await this.db.execute(
+                `update sim_tr_lab_order set updated_at = $1
+                 where tenant_id = $2 and id = $3 and version = $4 and deleted_at is null`,
+                [stamp, tenantId, current.id, expectedVersion(request, body)],
+            );
+            if (!count) return 0;
+
+            await this.insertOrderItems({
+                tenantId,
+                orderId: current.id,
+                procedureIds: newIds,
+                patientTypeId: visitInfo?.patient_type_id ?? null,
+                ktpPatient: visitInfo?.ktp_patient ?? false,
+                startSortOrder: current.items.length + 1,
+                stamp,
+            });
+
+            if (current.charges_sent_at !== null) {
+                await publishLabOrderCharges(this.db, tenantId, current.id);
+            }
+            return count;
+        });
+
+        if (!updated) coded(409, 'stale_version', staleMessage);
         return this.show(id);
     }
 

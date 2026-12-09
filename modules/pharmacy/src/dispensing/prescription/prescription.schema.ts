@@ -164,5 +164,7 @@ export const prescriptionSchema = prescriptionRowSchema.extend({
 export const prescriptionListQuerySchema = listParametersSchema.extend({
     location: z.string().max(100).optional(),
     date: z.string().max(10).optional(),
+    from: z.string().max(10).optional(),
+    to: z.string().max(10).optional(),
     status: z.enum(queueStatuses).optional(),
 });

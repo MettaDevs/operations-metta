@@ -185,6 +185,11 @@ export const labOrderCancelInputSchema = z.object({
     version: z.number(),
 });
 
+export const labOrderAddItemsInputSchema = z.object({
+    procedure_ids: z.array(z.string()).min(1),
+    version: z.number(),
+});
+
 export const labSpecimenInputSchema = z.object({
     specimen_type_id: z.string().nullable().optional(),
     specimen_type_name: z.string().optional(),
@@ -213,4 +218,14 @@ export const labSpecimenInputSchema = z.object({
     responsible_practitioner_id: z.string().nullable().optional(),
     note: z.string().nullable().optional(),
     version: z.number().optional(),
+});
+
+export const labVisitOrderRowSchema = labOrderQueueRowSchema.extend({
+    conclusion: z.string().nullable(),
+    examiner_name: z.string().nullable(),
+    responsible_name: z.string().nullable(),
+    external_referral: z.boolean(),
+    external_vendor_name: z.string().nullable(),
+    items: z.array(labOrderItemRowSchema),
+    results: z.array(labResultRowSchema),
 });

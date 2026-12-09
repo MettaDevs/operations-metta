@@ -131,7 +131,17 @@ export class Prescriptions {
         else if (lookupId(location))
             filter += ` and location_id = $${bindings.push(location)}`;
         const date = parameters.get('date') ?? '';
-        if (dateSchema.safeParse(date).success)
+        const from = parameters.get('from') ?? '';
+        const to = parameters.get('to') ?? '';
+        if (dateSchema.safeParse(from).success)
+            filter += ` and issued_date >= $${bindings.push(from)}::date`;
+        if (dateSchema.safeParse(to).success)
+            filter += ` and issued_date <= $${bindings.push(to)}::date`;
+        if (
+            !dateSchema.safeParse(from).success &&
+            !dateSchema.safeParse(to).success &&
+            dateSchema.safeParse(date).success
+        )
             filter += ` and issued_date = $${bindings.push(date)}`;
         // Jumlah per status mengikuti lokasi dan tanggal yang dipilih, sebelum status dan pencarian.
         const counted = await this.db.rows(

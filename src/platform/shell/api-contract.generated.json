@@ -6162,6 +6162,18 @@
             }
         }
     },
+    "healthcareLabOrderAddItems": {
+        "~orpc": {
+            "errorMap": {},
+            "meta": {},
+            "route": {
+                "method": "POST",
+                "path": "/api/modules/healthcare/v1/laboratory/orders/{id}/items",
+                "inputStructure": "detailed",
+                "outputStructure": "detailed"
+            }
+        }
+    },
     "healthcareLabOrderCancelItem": {
         "~orpc": {
             "errorMap": {},

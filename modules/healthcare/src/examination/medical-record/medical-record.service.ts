@@ -449,65 +449,6 @@ export class MedicalRecords {
     async metadata() {
         this.workspace.guard('examination', 'read');
         const tenantId = this.workspace.tenantId;
-        const options = await this.db.rows(
-            z.object({
-                group: z.string(),
-                code: z.string(),
-                name: z.string(),
-                color: z.string().nullable(),
-            }),
-            `select kelompok as group, kode as code, nama as name, warna as color from sim_m_pemeriksaan_pilihan
-             where tenant_id = $1 and deleted_at is null order by kelompok, urutan, kode`,
-            [tenantId],
-        );
-        const findings = await this.db.rows(
-            z.object({
-                id: z.string(),
-                name: z.string(),
-                gender: z.string().nullable(),
-                aspects: z.array(
-                    z.object({
-                        id: z.string(),
-                        name: z.string(),
-                        normal_text: z.string().nullable(),
-                    }),
-                ),
-            }),
-            `select b.id, b.nama as name, b.jenis_kelamin as gender,
-                    coalesce((select json_agg(json_build_object('id', a.id, 'name', a.nama, 'normal_text', a.teks_normal)
-                                              order by a.urutan, a.kode)
-                              from sim_m_keadaan_fisik_aspek a
-                              where a.tenant_id = b.tenant_id and a.bagian_id = b.id and a.deleted_at is null),
-                             '[]'::json) as aspects
-             from sim_m_keadaan_fisik_bagian b
-             where b.tenant_id = $1 and b.deleted_at is null
-             order by b.urutan, b.kode`,
-            [tenantId],
-        );
-        const required = await this.db.rows(
-            z.object({ field: z.string() }),
-            `select isian as field from sim_m_pemeriksaan_wajib
-             where tenant_id = $1 and deleted_at is null order by urutan, isian`,
-            [tenantId],
-        );
-        const practitioners = await this.db.rows(
-            z.object({
-                id: z.string(),
-                name: z.string(),
-                profession: z.string(),
-                fills_medical_staff: z.boolean(),
-                fills_nurse: z.boolean(),
-                active: z.boolean(),
-            }),
-            `select n.id, p.name, pr.nama as profession, pr.isi_tenaga_medis as fills_medical_staff,
-                    pr.isi_perawat as fills_nurse, n.aktif as active
-             from sim_m_nakes n
-             join parties p on p.tenant_id = n.tenant_id and p.id = n.party_id
-             join sim_m_profesi pr on pr.tenant_id = n.tenant_id and pr.id = n.profesi_id
-             where n.tenant_id = $1 and n.deleted_at is null
-             order by p.name`,
-            [tenantId],
-        );
         const reference = (table: string) =>
             this.db.rows(
                 referenceRowSchema,
@@ -515,18 +456,100 @@ export class MedicalRecords {
                  where tenant_id = $1 and deleted_at is null order by urutan, kode`,
                 [tenantId],
             );
+        const [
+            options,
+            findings,
+            required,
+            practitioners,
+            diagnosis_types,
+            diagnosis_cases,
+            prognoses,
+            chronic_diseases,
+            usage_instructions,
+            medication_routes,
+            dosage_forms,
+            allergies,
+            discharge_statuses,
+            discharge_conditions,
+        ] = await Promise.all([
+            this.db.rows(
+                z.object({
+                    group: z.string(),
+                    code: z.string(),
+                    name: z.string(),
+                    color: z.string().nullable(),
+                }),
+                `select kelompok as group, kode as code, nama as name, warna as color from sim_m_pemeriksaan_pilihan
+                 where tenant_id = $1 and deleted_at is null order by kelompok, urutan, kode`,
+                [tenantId],
+            ),
+            this.db.rows(
+                z.object({
+                    id: z.string(),
+                    name: z.string(),
+                    gender: z.string().nullable(),
+                    aspects: z.array(
+                        z.object({
+                            id: z.string(),
+                            name: z.string(),
+                            normal_text: z.string().nullable(),
+                        }),
+                    ),
+                }),
+                `select b.id, b.nama as name, b.jenis_kelamin as gender,
+                        coalesce((select json_agg(json_build_object('id', a.id, 'name', a.nama, 'normal_text', a.teks_normal)
+                                                  order by a.urutan, a.kode)
+                                  from sim_m_keadaan_fisik_aspek a
+                                  where a.tenant_id = b.tenant_id and a.bagian_id = b.id and a.deleted_at is null),
+                                 '[]'::json) as aspects
+                 from sim_m_keadaan_fisik_bagian b
+                 where b.tenant_id = $1 and b.deleted_at is null
+                 order by b.urutan, b.kode`,
+                [tenantId],
+            ),
+            this.db.rows(
+                z.object({ field: z.string() }),
+                `select isian as field from sim_m_pemeriksaan_wajib
+                 where tenant_id = $1 and deleted_at is null order by urutan, isian`,
+                [tenantId],
+            ),
+            this.db.rows(
+                z.object({
+                    id: z.string(),
+                    name: z.string(),
+                    profession: z.string(),
+                    fills_medical_staff: z.boolean(),
+                    fills_nurse: z.boolean(),
+                    active: z.boolean(),
+                }),
+                `select n.id, p.name, pr.nama as profession, pr.isi_tenaga_medis as fills_medical_staff,
+                        pr.isi_perawat as fills_nurse, n.aktif as active
+                 from sim_m_nakes n
+                 join parties p on p.tenant_id = n.tenant_id and p.id = n.party_id
+                 join sim_m_profesi pr on pr.tenant_id = n.tenant_id and pr.id = n.profesi_id
+                 where n.tenant_id = $1 and n.deleted_at is null
+                 order by p.name`,
+                [tenantId],
+            ),
+            reference(referenceTables.diagnosis_types),
+            reference(referenceTables.diagnosis_cases),
+            reference(referenceTables.prognoses),
+            reference(referenceTables.chronic_diseases),
+            reference(referenceTables.usage_instructions),
+            reference(referenceTables.medication_routes),
+            reference(referenceTables.dosage_forms),
+            this.allergies.allergens(),
+            this.discharges.statuses(),
+            this.discharges.conditions(),
+        ]);
         return {
-            diagnosis_types: await reference(referenceTables.diagnosis_types),
-            diagnosis_cases: await reference(referenceTables.diagnosis_cases),
-            prognoses: await reference(referenceTables.prognoses),
-            chronic_diseases: await reference(referenceTables.chronic_diseases),
-            usage_instructions: await reference(
-                referenceTables.usage_instructions,
-            ),
-            medication_routes: await reference(
-                referenceTables.medication_routes,
-            ),
-            dosage_forms: await reference(referenceTables.dosage_forms),
+            diagnosis_types,
+            diagnosis_cases,
+            prognoses,
+            chronic_diseases,
+            usage_instructions,
+            medication_routes,
+            dosage_forms,
             options: Object.fromEntries(
                 optionGroups.map((group) => [
                     group,
@@ -539,7 +562,7 @@ export class MedicalRecords {
                         })),
                 ]),
             ),
-            allergies: await this.allergies.allergens(),
+            allergies,
             findings,
             required: required.flatMap(({ field }) =>
                 isRequirableField(field)
@@ -547,8 +570,8 @@ export class MedicalRecords {
                     : [],
             ),
             practitioners,
-            discharge_statuses: await this.discharges.statuses(),
-            discharge_conditions: await this.discharges.conditions(),
+            discharge_statuses,
+            discharge_conditions,
             permissions: {
                 manage: this.workspace.permissions.has(
                     'healthcare.examination.manage',
@@ -1344,32 +1367,122 @@ export class MedicalRecords {
     // Isi rekam medis dengan panel yang dipakai section tujuan saja, dalam bentuk yang dikirim kembali saat Simpan.
     private async present(destination: Destination) {
         const tenantId = this.workspace.tenantId;
-        const active = await sectionPanels(
-            this.db,
-            tenantId,
-            destination.section_id,
-        );
+        const [active, header] = await Promise.all([
+            sectionPanels(this.db, tenantId, destination.section_id),
+            this.header(destination.id, false),
+        ]);
         const uses = (panel: ExaminationPanel) => active.includes(panel);
-        const header = await this.header(destination.id, false);
+        const activePanels = panelNames.filter((panel) => uses(panel));
+        const [
+            panelEntries,
+            first,
+            complaintSnomed,
+            domainSnomed,
+            allergyItems,
+            findingRows,
+            anatomyRows,
+            diagnosisList,
+            chronicIds,
+            procedureList,
+            prescriptionList,
+            dischargeData,
+            measurement,
+        ] = await Promise.all([
+            Promise.all(
+                activePanels.map(async (name) => ({
+                    name,
+                    row: header
+                        ? await this.panelRow(name, header.id)
+                        : undefined,
+                })),
+            ),
+            !header
+                ? this.db.rows(
+                      z.object({ group: z.string(), code: z.string() }),
+                      `select distinct on (kelompok) kelompok as group, kode as code from sim_m_pemeriksaan_pilihan
+                       where tenant_id = $1 and deleted_at is null
+                         and kelompok in ('ekspresi_emosi', 'cara_ukur_tinggi')
+                       order by kelompok, urutan, kode`,
+                      [tenantId],
+                  )
+                : Promise.resolve([]),
+            uses('anamnesis') && header
+                ? this.complaintSnomedRows(header.id)
+                : Promise.resolve([]),
+            (uses('history') || uses('other')) && header
+                ? this.domainSnomedRows(header.id)
+                : Promise.resolve([]),
+            uses('history')
+                ? this.allergies.list(destination.patient_id)
+                : Promise.resolve([]),
+            uses('findings') && header
+                ? this.db.rows(
+                      z.object({
+                          aspect_id: z.string(),
+                          result: z.string().nullable(),
+                      }),
+                      `select k.aspek_id as aspect_id, k.hasil as result
+                       from sim_tr_pemeriksaan_keadaan_fisik k
+                       join sim_m_keadaan_fisik_aspek a on a.tenant_id = k.tenant_id and a.id = k.aspek_id
+                       join sim_m_keadaan_fisik_bagian b on b.tenant_id = a.tenant_id and b.id = a.bagian_id
+                       where k.tenant_id = $1 and k.pemeriksaan_id = $2 and k.deleted_at is null
+                       order by b.urutan, b.kode, a.urutan, a.kode`,
+                      [tenantId, header.id],
+                  )
+                : Promise.resolve([]),
+            uses('anatomy') && header
+                ? this.db.rows(
+                      z.object({
+                          id: z.string(),
+                          body_part: z.string(),
+                          description: z.string(),
+                      }),
+                      `select id, bagian_tubuh as body_part, keterangan as description from sim_tr_pemeriksaan_anatomi
+                       where tenant_id = $1 and pemeriksaan_id = $2 and deleted_at is null order by urutan, id`,
+                      [tenantId, header.id],
+                  )
+                : Promise.resolve([]),
+            uses('diagnoses') && header
+                ? this.diagnosisRows(header.id)
+                : Promise.resolve([]),
+            uses('prognosis') && header
+                ? this.chronicDiseaseIds(header.id)
+                : Promise.resolve([]),
+            uses('procedures')
+                ? this.orders.procedures(header?.id ?? null)
+                : Promise.resolve([]),
+            uses('prescriptions')
+                ? this.orders.prescriptions(
+                      header?.id ?? null,
+                      destination.legal_entity_id,
+                  )
+                : Promise.resolve([]),
+            uses('discharge')
+                ? this.discharges.present(destination.id)
+                : Promise.resolve(undefined),
+            uses('physical') && header
+                ? this.db.one(
+                      z.object({
+                          measured_at: z.string(),
+                          measured_by_name: z.string().nullable(),
+                      }),
+                      `select to_char(f.diukur_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as measured_at,
+                              u.name as measured_by_name
+                       from sim_tr_pemeriksaan_fisik f
+                       left join users u on u.id = f.diukur_oleh
+                       where f.tenant_id = $1 and f.pemeriksaan_id = $2 and f.deleted_at is null`,
+                      [tenantId, header.id],
+                  )
+                : Promise.resolve(undefined),
+        ]);
         const panelValues: Partial<Record<PanelName, Values>> = {};
-        for (const name of panelNames.filter((panel) => uses(panel))) {
-            const row = header
-                ? await this.panelRow(name, header.id)
-                : undefined;
+        for (const { name, row } of panelEntries) {
             panelValues[name] = row ?? emptyValues(panels[name].fields);
         }
         // Pemeriksaan baru dibuka dengan nilai awal form sistem lama: dokter kunjungan, tinggi dan berat badan dari
         // pendaftaran, pilihan pertama pada isian yang tidak punya pilihan kosong, dan Tidak pada pertanyaan Ya/Tidak
         // status fisik.
         if (!header) {
-            const first = await this.db.rows(
-                z.object({ group: z.string(), code: z.string() }),
-                `select distinct on (kelompok) kelompok as group, kode as code from sim_m_pemeriksaan_pilihan
-                 where tenant_id = $1 and deleted_at is null
-                   and kelompok in ('ekspresi_emosi', 'cara_ukur_tinggi')
-                 order by kelompok, urutan, kode`,
-                [tenantId],
-            );
             const firstOf = (group: string) =>
                 first.find((row) => row.group === group)?.code ?? null;
             if (panelValues.physical)
@@ -1408,20 +1521,16 @@ export class MedicalRecords {
                 illness_months: header?.illness_months ?? null,
                 illness_days: header?.illness_days ?? null,
             });
-            data.complaint_snomed = header
-                ? await this.complaintSnomedRows(header.id)
-                : [];
+            data.complaint_snomed = complaintSnomed;
         }
         if (uses('history') || uses('other')) {
-            data.domain_snomed = header
-                ? await this.domainSnomedRows(header.id)
-                : [];
+            data.domain_snomed = domainSnomed;
         }
         if (uses('history')) {
             data.history = panelSchemas.history.parse(panelValues.history);
             data.allergy = {
                 none: panelValues.history?.allergy_none === true,
-                items: await this.allergies.list(destination.patient_id),
+                items: allergyItems,
                 removed: [],
             };
         }
@@ -1436,41 +1545,12 @@ export class MedicalRecords {
             );
         if (uses('dental'))
             data.dental = panelSchemas.dental.parse(panelValues.dental);
-        if (uses('findings'))
-            data.findings = header
-                ? await this.db.rows(
-                      z.object({
-                          aspect_id: z.string(),
-                          result: z.string().nullable(),
-                      }),
-                      `select k.aspek_id as aspect_id, k.hasil as result
-                       from sim_tr_pemeriksaan_keadaan_fisik k
-                       join sim_m_keadaan_fisik_aspek a on a.tenant_id = k.tenant_id and a.id = k.aspek_id
-                       join sim_m_keadaan_fisik_bagian b on b.tenant_id = a.tenant_id and b.id = a.bagian_id
-                       where k.tenant_id = $1 and k.pemeriksaan_id = $2 and k.deleted_at is null
-                       order by b.urutan, b.kode, a.urutan, a.kode`,
-                      [tenantId, header.id],
-                  )
-                : [];
-        if (uses('anatomy'))
-            data.anatomy = header
-                ? await this.db.rows(
-                      z.object({
-                          id: z.string(),
-                          body_part: z.string(),
-                          description: z.string(),
-                      }),
-                      `select id, bagian_tubuh as body_part, keterangan as description from sim_tr_pemeriksaan_anatomi
-                       where tenant_id = $1 and pemeriksaan_id = $2 and deleted_at is null order by urutan, id`,
-                      [tenantId, header.id],
-                  )
-                : [];
+        if (uses('findings')) data.findings = findingRows;
+        if (uses('anatomy')) data.anatomy = anatomyRows;
         if (uses('other'))
             data.other = panelSchemas.other.parse(panelValues.other);
         if (uses('diagnoses'))
-            data.diagnoses = (
-                header ? await this.diagnosisRows(header.id) : []
-            ).map((row) => ({
+            data.diagnoses = diagnosisList.map((row) => ({
                 icd10_id: row.icd10_id,
                 icd10_code: row.icd10_code,
                 icd10_name: row.icd10_name,
@@ -1484,34 +1564,11 @@ export class MedicalRecords {
             }));
         if (uses('prognosis')) {
             data.prognosis_id = header?.prognosis_id ?? null;
-            data.chronic_disease_ids = header
-                ? await this.chronicDiseaseIds(header.id)
-                : [];
+            data.chronic_disease_ids = chronicIds;
         }
-        if (uses('procedures'))
-            data.procedures = await this.orders.procedures(header?.id ?? null);
-        if (uses('prescriptions'))
-            data.prescriptions = await this.orders.prescriptions(
-                header?.id ?? null,
-                destination.legal_entity_id,
-            );
-        if (uses('discharge'))
-            data.discharge = await this.discharges.present(destination.id);
-        const measurement =
-            uses('physical') && header
-                ? await this.db.one(
-                      z.object({
-                          measured_at: z.string(),
-                          measured_by_name: z.string().nullable(),
-                      }),
-                      `select to_char(f.diukur_pada, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as measured_at,
-                              u.name as measured_by_name
-                       from sim_tr_pemeriksaan_fisik f
-                       left join users u on u.id = f.diukur_oleh
-                       where f.tenant_id = $1 and f.pemeriksaan_id = $2 and f.deleted_at is null`,
-                      [tenantId, header.id],
-                  )
-                : undefined;
+        if (uses('procedures')) data.procedures = procedureList;
+        if (uses('prescriptions')) data.prescriptions = prescriptionList;
+        if (uses('discharge')) data.discharge = dischargeData;
         return {
             data,
             context: {

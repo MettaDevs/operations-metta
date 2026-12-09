@@ -10,6 +10,7 @@ import {
 import { moduleId, moduleWorkspace } from '../../module.ts';
 import type {
     labCatalogQuerySchema,
+    labOrderAddItemsInputSchema,
     labOrderCancelInputSchema,
     labOrderCancelItemInputSchema,
     labOrderCreateInputSchema,
@@ -130,6 +131,22 @@ export function labOrderRoutes() {
                     await (
                         await labOrders(context)
                     ).sendCharges(input.params.id),
+                ),
+            ),
+        healthcareLabOrderAddItems: route('POST', '/orders/{id}/items')
+            .input(
+                z.object({
+                    params: z.object({ id: z.string() }),
+                    body: z.custom<
+                        z.input<typeof labOrderAddItemsInputSchema>
+                    >(),
+                }),
+            )
+            .handler(async ({ context, input }) =>
+                ok(
+                    await (
+                        await labOrders(context, input.body)
+                    ).addItems(context.request, input.params.id, input.body),
                 ),
             ),
         healthcareLabOrderCancelItem: route('POST', '/orders/{id}/cancel-item')

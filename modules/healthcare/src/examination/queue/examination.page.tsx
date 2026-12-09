@@ -12,6 +12,7 @@ import {
 import { getRouteApi } from '@tanstack/react-router';
 import {
     CheckCircle2,
+    FlaskConical,
     History,
     ListOrdered,
     Save,
@@ -39,7 +40,7 @@ import {
 } from '@core/platform/shell/index.ts';
 import {
     LabOrderPanel,
-    LabToolbarButton,
+    useVisitLabOrderCount,
 } from '../../laboratory/order/lab-order-panel.tsx';
 import {
     MedicalRecordPanels,
@@ -614,48 +615,64 @@ function ExaminationRecord({
         (canManage
             ? null
             : 'Anda dapat melihat pemeriksaan ini, tetapi belum diberi izin mengisinya.');
+    const labCount = useVisitLabOrderCount(entry.visit_id);
 
     return (
         <div className="flex h-full min-h-0 flex-col">
             {leaveGuard}
-            <RecordActionBar title={`Pemeriksaan ${entry.queue_code}`}>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="command"
-                    onClick={toQueue}
-                >
-                    <ListOrdered aria-hidden="true" />
-                    Antrean poli
-                </Button>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="command"
-                    onClick={() => setCpptOpen(true)}
-                >
-                    <History aria-hidden="true" />
-                    {t('Riwayat')}
-                </Button>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="command"
-                    onClick={() =>
-                        toast.info(
-                            t(
-                                'Integrasi BPJS i-Care belum dikonfigurasi untuk klinik ini.',
-                            ),
-                        )
-                    }
-                >
-                    <ShieldCheck aria-hidden="true" />
-                    {t('Icare')}
-                </Button>
-                <LabToolbarButton
-                    visitId={entry.visit_id}
-                    onClick={() => setLabOpen(true)}
-                />
+            <RecordActionBar
+                title={`Pemeriksaan ${entry.queue_code}`}
+                preferenceKey="healthcare.examination"
+                defaultPinned={false}
+                groups={[
+                    {
+                        id: 'home',
+                        label: t('Home'),
+                        actions: [
+                            {
+                                id: 'queue',
+                                label: t('Antrean poli'),
+                                icon: <ListOrdered aria-hidden="true" />,
+                                onSelect: toQueue,
+                            },
+                            {
+                                id: 'history',
+                                label: t('Riwayat'),
+                                icon: <History aria-hidden="true" />,
+                                onSelect: () => setCpptOpen(true),
+                            },
+                            {
+                                id: 'icare',
+                                label: t('Icare'),
+                                icon: <ShieldCheck aria-hidden="true" />,
+                                onSelect: () =>
+                                    toast.info(
+                                        t(
+                                            'Integrasi BPJS i-Care belum dikonfigurasi untuk klinik ini.',
+                                        ),
+                                    ),
+                            },
+                        ],
+                    },
+                    {
+                        id: 'form',
+                        label: t('Form'),
+                        actions: [
+                            {
+                                id: 'laboratory',
+                                label:
+                                    labCount > 0
+                                        ? t('Laboratorium ({count})', {
+                                              count: labCount,
+                                          })
+                                        : t('Laboratorium'),
+                                icon: <FlaskConical aria-hidden="true" />,
+                                onSelect: () => setLabOpen(true),
+                            },
+                        ],
+                    },
+                ]}
+            >
                 {canCall && (
                     <Button
                         type="button"

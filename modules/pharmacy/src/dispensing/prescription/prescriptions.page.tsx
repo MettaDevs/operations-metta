@@ -3,7 +3,7 @@ import { Button } from '@operations-metta/ui/button';
 import { Card, CardContent } from '@operations-metta/ui/card';
 import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
 import type { DataTableRowAction } from '@operations-metta/ui/data-table';
-import { DatePicker } from '@operations-metta/ui/date-picker';
+import { DateRangePicker } from '@operations-metta/ui/date-range-picker';
 import { FilterPane } from '@operations-metta/ui/filter-pane';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
 import { ListPageLayout } from '@operations-metta/ui/list-page-layout';
@@ -74,6 +74,8 @@ const searchSchema = z.object({
     q: z.string().max(200).optional(),
     location: z.string().max(100).optional(),
     date: z.string().max(10).optional(),
+    from: z.string().max(10).optional(),
+    to: z.string().max(10).optional(),
     status: z.enum([...queueStatuses, EVERY]).optional(),
     prescription: z.string().max(100).optional(),
 });
@@ -169,6 +171,8 @@ function PrescriptionsPage(): ReactNode {
     const transition = useRecordTransition(dirty, busy);
     const filterPanelId = useId();
     const { location, date } = search;
+    const from = search.from ?? date ?? '';
+    const to = search.to ?? date ?? '';
     const status = search.status ?? 'menunggu';
     const setSearch = useCallback(
         (next: Partial<Search>, replace = true) =>
@@ -216,7 +220,8 @@ function PrescriptionsPage(): ReactNode {
                     query: {
                         q: query,
                         ...(location ? { location } : {}),
-                        ...(date ? { date } : {}),
+                        ...(from ? { from } : {}),
+                        ...(to ? { to } : {}),
                         ...(status === EVERY ? {} : { status }),
                         ...(cursor ? { cursor } : {}),
                         ...(sort
@@ -229,7 +234,7 @@ function PrescriptionsPage(): ReactNode {
             setCounts(body.counts);
             return { items: body.data, nextCursor: body.next_cursor };
         },
-        [location, date, status],
+        [location, from, to, status],
     );
     const list = useIncrementalList({
         loadItems: loader,
@@ -358,7 +363,7 @@ function PrescriptionsPage(): ReactNode {
                         filter={{
                             open: filtersOpen,
                             onOpenChange: setFiltersOpen,
-                            active: Boolean(date),
+                            active: Boolean(from || to),
                             controls: filterPanelId,
                         }}
                         trailing={
@@ -387,24 +392,31 @@ function PrescriptionsPage(): ReactNode {
                             <div className="p-4">
                                 <FormGrid columns={1}>
                                     <FormControl>
-                                        <DatePicker
+                                        <DateRangePicker
                                             label="Tanggal resep"
-                                            value={date ?? ''}
-                                            onValueChange={(value) =>
+                                            value={{ from, to }}
+                                            onValueChange={(next) =>
                                                 setSearch({
-                                                    date: value || undefined,
+                                                    date: undefined,
+                                                    from:
+                                                        next.from || undefined,
+                                                    to: next.to || undefined,
                                                 })
                                             }
                                         />
                                     </FormControl>
-                                    {date && (
+                                    {(from || to) && (
                                         <Button
                                             type="button"
                                             variant="ghost"
                                             size="command"
                                             className="justify-self-start"
                                             onClick={() =>
-                                                setSearch({ date: undefined })
+                                                setSearch({
+                                                    date: undefined,
+                                                    from: undefined,
+                                                    to: undefined,
+                                                })
                                             }
                                         >
                                             <FilterX aria-hidden="true" />

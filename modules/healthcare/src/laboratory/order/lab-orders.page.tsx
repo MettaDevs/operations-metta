@@ -1,13 +1,14 @@
 import { Badge } from '@operations-metta/ui/badge';
 import { Button } from '@operations-metta/ui/button';
 import { DataTable, DataTableText } from '@operations-metta/ui/data-table';
-import { DatePicker } from '@operations-metta/ui/date-picker';
+import { DateRangePicker } from '@operations-metta/ui/date-range-picker';
 import { FilterPane } from '@operations-metta/ui/filter-pane';
 import { FormControl, FormGrid } from '@operations-metta/ui/form-control';
 import { useT, type TranslateFn } from '@operations-metta/ui/i18n';
 import { ListPageLayout } from '@operations-metta/ui/list-page-layout';
 import { RecordActionBar } from '@operations-metta/ui/record-action-bar';
 import { Select } from '@operations-metta/ui/select';
+import { cn } from '@operations-metta/ui/utils';
 import { useIncrementalList } from '@operations-metta/ui/use-incremental-list';
 import type { ListLoader } from '@operations-metta/ui/use-incremental-list';
 import { useSuspenseQuery } from '@tanstack/react-query';
@@ -27,7 +28,8 @@ const route = getRouteApi('/_app/healthcare/laboratory/orders');
 const ALL = 'all';
 const searchSchema = z.object({
     q: z.string().max(200).optional(),
-    date: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
     section_id: z.string().optional(),
     status: z.enum(['menunggu', 'diproses', 'selesai', 'batal']).optional(),
 });
@@ -56,6 +58,29 @@ const statusVariant: Record<
     batal: 'destructive',
 };
 
+function statusDotClass(status: LabOrderStatus): string {
+    switch (status) {
+        case 'menunggu':
+            return 'bg-muted-foreground';
+        case 'diproses':
+            return 'bg-sky-600';
+        case 'selesai':
+            return 'bg-emerald-600';
+        case 'batal':
+            return 'bg-destructive';
+    }
+}
+
+const labStatuses: readonly {
+    status: LabOrderStatus;
+    key: 'waiting' | 'in_progress' | 'done' | 'cancelled';
+}[] = [
+    { status: 'menunggu', key: 'waiting' },
+    { status: 'diproses', key: 'in_progress' },
+    { status: 'selesai', key: 'done' },
+    { status: 'batal', key: 'cancelled' },
+];
+
 function LabOrdersPage(): ReactNode {
     const t = useT();
     const { data: metadata } = useSuspenseQuery(
@@ -74,13 +99,23 @@ function LabOrdersPage(): ReactNode {
         total: 0,
     });
     const filterPanelId = useId();
-    const activeDate = search.date ?? metadata.today;
+    const allDates = search.from === ALL;
+    const from = allDates ? '' : (search.from ?? metadata.today);
+    const to = allDates ? '' : (search.to ?? from);
     const activeSection = search.section_id;
     const activeStatus = search.status;
 
     const setSearch = (next: Partial<z.infer<typeof searchSchema>>) =>
         void navigate({
-            search: (current) => ({ ...current, ...next }),
+            search: (current) =>
+                Object.fromEntries(
+                    Object.entries<string | undefined>({
+                        ...current,
+                        ...next,
+                    }).filter(
+                        ([, value]) => value !== undefined && value !== '',
+                    ),
+                ),
             replace: true,
         });
 
@@ -90,7 +125,8 @@ function LabOrdersPage(): ReactNode {
                 {
                     query: {
                         q: query,
-                        date: activeDate,
+                        ...(!allDates && from ? { date_from: from } : {}),
+                        ...(!allDates && to ? { date_to: to } : {}),
                         ...(activeSection ? { section_id: activeSection } : {}),
                         ...(activeStatus ? { status: activeStatus } : {}),
                         ...(cursor ? { cursor } : {}),
@@ -104,7 +140,7 @@ function LabOrdersPage(): ReactNode {
             setCounts(body.counts);
             return { items: body.data, nextCursor: body.next_cursor };
         },
-        [activeDate, activeSection, activeStatus],
+        [allDates, from, to, activeSection, activeStatus],
     );
 
     const list = useIncrementalList({
@@ -135,71 +171,74 @@ function LabOrdersPage(): ReactNode {
                     filter={{
                         open: filtersOpen,
                         onOpenChange: setFiltersOpen,
-                        active: Boolean(activeSection || activeStatus),
+                        active: Boolean(
+                            activeSection ||
+                            activeStatus ||
+                            search.from ||
+                            search.to,
+                        ),
                         controls: filterPanelId,
                     }}
-                >
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                                activeStatus === undefined
-                                    ? 'default'
-                                    : 'outline'
-                            }
-                            onClick={() => setSearch({ status: undefined })}
+                    trailing={
+                        <div
+                            role="group"
+                            aria-label={t('Saring menurut status')}
+                            className="flex flex-wrap items-center gap-1 text-xs"
                         >
-                            {t('Semua')} ({counts.total})
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                                activeStatus === 'menunggu'
-                                    ? 'default'
-                                    : 'outline'
-                            }
-                            onClick={() => setSearch({ status: 'menunggu' })}
-                        >
-                            {t('Menunggu')} ({counts.waiting})
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                                activeStatus === 'diproses'
-                                    ? 'default'
-                                    : 'outline'
-                            }
-                            onClick={() => setSearch({ status: 'diproses' })}
-                        >
-                            {t('Diproses')} ({counts.in_progress})
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                                activeStatus === 'selesai'
-                                    ? 'default'
-                                    : 'outline'
-                            }
-                            onClick={() => setSearch({ status: 'selesai' })}
-                        >
-                            {t('Selesai')} ({counts.done})
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                                activeStatus === 'batal' ? 'default' : 'outline'
-                            }
-                            onClick={() => setSearch({ status: 'batal' })}
-                        >
-                            {t('Batal')} ({counts.cancelled})
-                        </Button>
-                    </div>
-                </RecordActionBar>
+                            {labStatuses.map(({ status, key }) => (
+                                <Button
+                                    key={status}
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    aria-pressed={activeStatus === status}
+                                    onClick={() =>
+                                        setSearch({
+                                            status:
+                                                activeStatus === status
+                                                    ? undefined
+                                                    : status,
+                                        })
+                                    }
+                                    className={cn(
+                                        'gap-1.5 rounded-full font-normal',
+                                        activeStatus === status &&
+                                            'bg-accent font-semibold',
+                                    )}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className={cn(
+                                            'size-1.5 shrink-0 rounded-full',
+                                            statusDotClass(status),
+                                        )}
+                                    />
+                                    {statusLabel(status, t)}
+                                    <span className="font-semibold tabular-nums">
+                                        {counts[key]}
+                                    </span>
+                                </Button>
+                            ))}
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                aria-pressed={activeStatus === undefined}
+                                onClick={() => setSearch({ status: undefined })}
+                                className={cn(
+                                    'gap-1.5 rounded-full font-normal',
+                                    activeStatus === undefined &&
+                                        'bg-accent font-semibold',
+                                )}
+                            >
+                                {t('Total')}
+                                <span className="font-semibold tabular-nums">
+                                    {counts.total}
+                                </span>
+                            </Button>
+                        </div>
+                    }
+                />
             }
             filterPanel={
                 filtersOpen ? (
@@ -211,14 +250,29 @@ function LabOrdersPage(): ReactNode {
                         <div className="p-4">
                             <FormGrid columns={1}>
                                 <FormControl>
-                                    <DatePicker
+                                    <DateRangePicker
                                         label={t('Tanggal')}
-                                        value={activeDate}
-                                        onValueChange={(value) =>
+                                        value={{ from, to }}
+                                        onValueChange={(next) => {
+                                            if (!next.from && !next.to) {
+                                                setSearch({
+                                                    from: undefined,
+                                                    to: undefined,
+                                                });
+                                                return;
+                                            }
+                                            const isDefault =
+                                                next.from === metadata.today &&
+                                                next.to === metadata.today;
                                             setSearch({
-                                                date: value || metadata.today,
-                                            })
-                                        }
+                                                from: isDefault
+                                                    ? undefined
+                                                    : next.from || undefined,
+                                                to: isDefault
+                                                    ? undefined
+                                                    : next.to || undefined,
+                                            });
+                                        }}
                                     />
                                 </FormControl>
                                 {metadata.sections.length > 0 && (
