@@ -44,6 +44,7 @@ export {
     openOrDownload,
     PrintAction,
 } from './print-action.tsx';
+export { RecordAttachments } from './record-attachments.tsx';
 export {
     CountryLookup,
     ReferenceValueLookup,

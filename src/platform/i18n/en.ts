@@ -799,4 +799,42 @@ export const coreEnCatalog = {
     'aturan {rule}': 'rule {rule}',
     'ID Encounter': 'Encounter ID',
     'Rincian pengiriman SATUSEHAT': 'SATUSEHAT transmission details',
+    // Lampiran record (src/platform/attachments/, src/platform/shell/record-attachments.tsx).
+    'Simpan dulu record ini untuk melampirkan berkas.':
+        'Save this record first to attach files.',
+    'Memuat lampiran…': 'Loading attachments…',
+    'Lampiran belum bisa dimuat.': 'Attachments could not be loaded.',
+    '{name} lebih besar dari {size} MB.': '{name} is larger than {size} MB.',
+    'Lampiran ditambahkan.': 'Attachment added.',
+    'Lampiran belum ditambahkan.': 'The attachment was not added.',
+    'Arsipkan lampiran': 'Archive attachment',
+    'Lampiran "{name}" tidak tampil lagi di record ini.':
+        'Attachment "{name}" will no longer show on this record.',
+    Arsipkan: 'Archive',
+    'Lampiran diarsipkan.': 'Attachment archived.',
+    'Lampiran belum diarsipkan.': 'The attachment was not archived.',
+    'Lampiran belum bisa dibuka.': 'The attachment could not be opened.',
+    'Lampiran belum bisa diunduh.': 'The attachment could not be downloaded.',
+    'Pilih berkas lampiran': 'Choose attachment files',
+    'Lampirkan berkas': 'Attach files',
+    'Mengunggah…': 'Uploading…',
+    '{types}, paling besar {size} MB per berkas.':
+        '{types}, up to {size} MB per file.',
+    'Belum ada lampiran.': 'No attachments yet.',
+    'Buka {name}': 'Open {name}',
+    'Unduh {name}': 'Download {name}',
+    'Arsipkan {name}': 'Archive {name}',
+    'Pilih berkas PDF, JPG, PNG, DOCX, atau XLSX.':
+        'Choose a PDF, JPG, PNG, DOCX, or XLSX file.',
+    'Jenis berkas harus PDF, JPG, PNG, DOCX, atau XLSX.':
+        'The file must be PDF, JPG, PNG, DOCX, or XLSX.',
+    'Ukuran berkas paling besar 10 MB.': 'Files can be at most 10 MB.',
+    'Isi berkas tidak cocok dengan jenisnya. Simpan ulang berkasnya lalu unggah lagi.':
+        'The file content does not match its type. Save the file again, then upload it again.',
+    'Baris dokumen tidak ditemukan.': 'Document line not found.',
+    'Isi lampiran ini sudah tidak sama dengan saat diunggah, jadi tidak dikirim. Hubungi admin.':
+        'This attachment no longer matches what was uploaded, so it was not sent. Contact your admin.',
+    'Nomor vendor terbit saat disimpan.':
+        'The vendor number is assigned when saved.',
+    Nomor: 'No.',
 } as const satisfies Catalog;
