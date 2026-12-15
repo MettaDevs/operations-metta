@@ -33,7 +33,7 @@ const png = Uint8Array.from([
 ]);
 
 function form(
-    bytes: Uint8Array,
+    bytes: Uint8Array<ArrayBuffer>,
     name: string,
     extra: Record<string, string> = {},
 ) {
