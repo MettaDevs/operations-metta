@@ -7,6 +7,8 @@ import { receiptRoutes } from './receipt/receipt.routes.ts';
 import { requisitionRoutes } from './requisition/requisition.routes.ts';
 import { vendorLedgerRoutes } from './vendor-ledger/vendor-ledger.routes.ts';
 import { vendorPaymentRoutes } from './vendor-payment/vendor-payment.routes.ts';
+import { registerAttachmentRecordType } from '../../platform/attachments/index.ts';
+import { vendorAttachments } from './vendor/vendor.attachments.ts';
 import { vendorRoutes } from './vendor/vendor.routes.ts';
 
 export function purchasingRoutes() {
@@ -22,6 +24,10 @@ export function purchasingRoutes() {
         ...vendorLedgerRoutes(),
         ...vendorPaymentRoutes(),
     };
+}
+// Tabel pembelian yang boleh diberi lampiran. Dipanggil src/main.ts sekali per proses.
+export function registerPurchasingAttachments(): void {
+    registerAttachmentRecordType(vendorAttachments);
 }
 export { purchaseOrderReport } from './purchase-order/purchase-order.report.ts';
 export { purchaseReturnReport } from './purchase-return/purchase-return.report.ts';

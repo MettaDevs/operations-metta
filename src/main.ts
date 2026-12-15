@@ -90,6 +90,7 @@ import {
     purchaseReturnReport,
     purchasingRoutes,
     receiptReport,
+    registerPurchasingAttachments,
     vendorPaymentReport,
 } from './foundation/purchasing/index.ts';
 import {
@@ -124,12 +125,14 @@ import {
     verifyMcpToken,
 } from './platform/mcp/index.ts';
 import { reportCatalog, reportingRoutes } from './platform/reporting/index.ts';
+import { attachmentRoutes } from './platform/attachments/index.ts';
 
 registerOrganizationDefaults();
 registerPharmacyEventHandlers();
 registerHealthcareEventHandlers();
 registerBillingEventHandlers();
 registerSatusehatEvents();
+registerPurchasingAttachments();
 
 // Satu klien Valkey per proses Bun; ia tidak menyimpan apa pun milik request.
 function valkeySessions(config: Config): ValkeySessions | null {
@@ -230,6 +233,7 @@ export const router = {
     ...organizationRoutes(),
     ...geographyRoutes(),
     ...addressBookRoutes(),
+    ...attachmentRoutes(),
     ...numberSequenceRoutes(),
     ...dataSharingRoutes(),
     ...calendarRoutes(),
